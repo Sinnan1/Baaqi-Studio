@@ -174,7 +174,7 @@ function StudioContent() {
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
                 Moulding Finish
               </p>
-              <div className="grid grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-5 gap-2">
                 {DEFAULT_FRAME_SKINS.map((m, idx) => (
                   <button
                     key={m.id}
