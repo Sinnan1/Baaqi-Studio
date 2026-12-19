@@ -63,9 +63,9 @@ function drawSwatchRail(
 export default function FrameSwatch({
   skin,
   className = "",
-  resolution = 96,
-  pad = 6,
-  thick = 30,
+  resolution = 480,
+  pad,
+  thick,
 }: {
   skin: FrameSkin;
   className?: string;
@@ -86,53 +86,57 @@ export default function FrameSwatch({
         if (!ctx) return;
 
         const size = resolution;
+        const effPad = pad ?? Math.round(size * 0.0625);
+        const effThick = thick ?? Math.round(size * 0.3125);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = size * dpr;
         canvas.height = size * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.clearRect(0, 0, size, size);
 
-        const len = size - pad;
+        const len = size - effPad;
 
         // Subtle inner drop shadow onto the swatch ground
         ctx.save();
         ctx.shadowColor = "rgba(20, 16, 12, 0.16)";
-        ctx.shadowBlur = 6;
-        ctx.shadowOffsetX = 2;
-        ctx.shadowOffsetY = 2;
+        ctx.shadowBlur = Math.round(size * 0.04);
+        ctx.shadowOffsetX = Math.round(size * 0.015);
+        ctx.shadowOffsetY = Math.round(size * 0.015);
         ctx.fillStyle = "#2f241c";
         ctx.beginPath();
-        ctx.moveTo(pad, pad);
-        ctx.lineTo(size, pad);
-        ctx.lineTo(size, pad + thick);
-        ctx.lineTo(pad + thick, pad + thick);
-        ctx.lineTo(pad + thick, size);
-        ctx.lineTo(pad, size);
+        ctx.moveTo(effPad, effPad);
+        ctx.lineTo(size, effPad);
+        ctx.lineTo(size, effPad + effThick);
+        ctx.lineTo(effPad + effThick, effPad + effThick);
+        ctx.lineTo(effPad + effThick, size);
+        ctx.lineTo(effPad, size);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
 
         // Top horizontal rail (clipped cleanly at 45° miter)
         ctx.save();
-        ctx.translate(pad, pad);
-        drawSwatchRail(ctx, img, len, thick, skin.filterCss);
+        ctx.translate(effPad, effPad);
+        drawSwatchRail(ctx, img, len, effThick, skin.filterCss);
         ctx.restore();
 
         // Left vertical rail (rotated -90° and flipped cleanly so miter matches)
         ctx.save();
-        ctx.translate(pad, pad);
+        ctx.translate(effPad, effPad);
         ctx.rotate(Math.PI / 2);
         ctx.scale(1, -1);
-        drawSwatchRail(ctx, img, len, thick, skin.filterCss);
+        drawSwatchRail(ctx, img, len, effThick, skin.filterCss);
         ctx.restore();
 
         // Crisp 45° miter bevel line
         ctx.save();
         ctx.strokeStyle = "rgba(20, 12, 6, 0.35)";
-        ctx.lineWidth = 1;
+        ctx.lineWidth = Math.max(1, size * 0.0025);
         ctx.beginPath();
-        ctx.moveTo(pad, pad);
-        ctx.lineTo(pad + thick, pad + thick);
+        ctx.moveTo(effPad, effPad);
+        ctx.lineTo(effPad + effThick, effPad + effThick);
         ctx.stroke();
         ctx.restore();
       })
