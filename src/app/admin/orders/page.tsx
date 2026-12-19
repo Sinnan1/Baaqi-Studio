@@ -61,6 +61,12 @@ export default function AdminOrdersPage() {
         </div>
         <div className="flex items-center gap-6">
           <Link
+            href="/admin/inventory"
+            className="text-[#5b564e] hover:text-[#141413]"
+          >
+            Inventory
+          </Link>
+          <Link
             href="/admin/skins"
             className="text-[#5b564e] hover:text-[#141413]"
           >

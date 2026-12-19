@@ -1,21 +1,26 @@
 "use client";
 
-import React, { Suspense, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
 import SiteHeader from "@/components/SiteHeader";
 import { addBagItem } from "@/lib/store";
+import { getEffectiveSkins } from "@/lib/inventory";
 import {
   DEFAULT_FRAME_SKINS,
   FRAME_SIZES,
   SAMPLE_ARTWORKS,
   getFrameFamilies,
+  getSkinSizePrice,
+  isSizeAvailableForSkin,
+  isSizeInStockForSkin,
+  isSkinInStock,
+  type FrameSkin,
   type Orientation,
   type ProductMode,
 } from "@/lib/frames";
 
-const FRAME_FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
 const DOCK_SNAP_TRANSITION = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 function StudioContent() {
@@ -27,8 +32,22 @@ function StudioContent() {
     DEFAULT_FRAME_SKINS.findIndex((s) => s.slug === initialSlug)
   );
 
+  const [skins, setSkins] = useState<FrameSkin[]>(DEFAULT_FRAME_SKINS);
   const [skinIdx, setSkinIdx] = useState(initialSkinIdx);
   const [sizeIdx, setSizeIdx] = useState(1); // 8x10
+
+  useEffect(() => {
+    const sync = () => setSkins(getEffectiveSkins());
+    sync();
+    window.addEventListener("frame-atelier-inventory-update", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("frame-atelier-inventory-update", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const frameFamilies = getFrameFamilies(skins);
   const [orientation, setOrientation] = useState<Orientation>("portrait");
   const [mode, setMode] = useState<ProductMode>(
     initialMode === "empty" ? "empty" : "framed"
@@ -62,15 +81,30 @@ function StudioContent() {
   } | null>(null);
   const dockSnapTimerRef = useRef<number | null>(null);
 
-  const skin = DEFAULT_FRAME_SKINS[skinIdx];
+  const skin = skins[skinIdx] ?? skins[0];
   const activeFamily =
-    FRAME_FAMILIES.find((f) => f.familyId === skin.familyId) ?? FRAME_FAMILIES[0];
+    frameFamilies.find((f) => f.familyId === skin.familyId) ?? frameFamilies[0];
   const size = FRAME_SIZES[sizeIdx];
-  const price = mode === "framed" ? size.framedPricePkr : size.emptyPricePkr;
+  const skinAvailable = isSkinInStock(skin);
+  const currentSizeInStock = isSizeInStockForSkin(skin, size.code);
+  const canAddToBag = skinAvailable && currentSizeInStock;
+  const price = getSkinSizePrice(skin, size, mode);
   const faceInches = (skin.faceWidthMm / 25.4)
     .toFixed(1)
     .replace(/\.0$/, "");
   const widthLabel = `${faceInches} in (${skin.faceWidthMm} mm)`;
+
+  // Auto-fallback to the first available/in-stock size when switching mouldings
+  const selectSkinByIdx = (nextIdx: number) => {
+    const nextSkin = skins[nextIdx];
+    setSkinIdx(nextIdx);
+    if (nextSkin && !isSizeInStockForSkin(nextSkin, FRAME_SIZES[sizeIdx].code)) {
+      const firstInStock = FRAME_SIZES.findIndex((s) =>
+        isSizeInStockForSkin(nextSkin, s.code)
+      );
+      if (firstInStock >= 0) setSizeIdx(firstInStock);
+    }
+  };
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -402,17 +436,17 @@ function StudioContent() {
           </span>
         </div>
         <div className="grid grid-cols-4 gap-2">
-          {FRAME_FAMILIES.map((family) => {
+          {frameFamilies.map((family) => {
             const isSelected = family.familyId === activeFamily.familyId;
             const displaySkin = isSelected ? skin : family.variants[0];
             return (
               <button
                 key={family.familyId}
                 onClick={() => {
-                  const targetIdx = DEFAULT_FRAME_SKINS.findIndex(
+                  const targetIdx = skins.findIndex(
                     (s) => s.id === family.variants[0].id
                   );
-                  if (targetIdx >= 0) setSkinIdx(targetIdx);
+                  if (targetIdx >= 0) selectSkinByIdx(targetIdx);
                 }}
                 title={family.familyName}
                 className={`aspect-square border-2 p-0.5 bg-[#f6f5f1] transition-all overflow-hidden ${
@@ -433,6 +467,7 @@ function StudioContent() {
             Color ·{" "}
             <strong className="text-[#141413] normal-case tracking-normal font-medium">
               {skin.finishTag}
+              {!skinAvailable ? " (Out of Stock)" : ""}
             </strong>
           </span>
           <div className="flex items-center justify-end gap-2 min-w-[152px] sm:min-w-[120px]">
@@ -441,23 +476,26 @@ function StudioContent() {
               : [skin]
             ).map((variant) => {
               const active = variant.id === skin.id;
+              const inStock = isSkinInStock(variant);
               return (
                 <button
                   key={variant.id}
                   type="button"
-                  title={variant.finishTag}
+                  title={
+                    inStock
+                      ? variant.finishTag
+                      : `${variant.finishTag} (Out of stock)`
+                  }
                   aria-label={variant.finishTag}
                   onClick={() => {
-                    const idx = DEFAULT_FRAME_SKINS.findIndex(
-                      (s) => s.id === variant.id
-                    );
-                    if (idx >= 0) setSkinIdx(idx);
+                    const idx = skins.findIndex((s) => s.id === variant.id);
+                    if (idx >= 0) selectSkinByIdx(idx);
                   }}
-                  className={`w-8 h-8 sm:w-6 sm:h-6 rounded-full border-2 transition-transform ${
+                  className={`relative w-8 h-8 sm:w-6 sm:h-6 rounded-full border-2 transition-transform ${
                     active
                       ? "border-[#141413] scale-110 ring-2 ring-[#141413]/20"
                       : "border-white shadow-sm hover:scale-105"
-                  }`}
+                  } ${inStock ? "" : "opacity-45"}`}
                   style={{ backgroundColor: variant.accentHex }}
                 />
               );
@@ -473,13 +511,26 @@ function StudioContent() {
         </p>
         <div className="grid grid-cols-4 gap-2">
           {FRAME_SIZES.map((s, idx) => {
-            const btnPrice = mode === "framed" ? s.framedPricePkr : s.emptyPricePkr;
+            const available = isSizeAvailableForSkin(skin, s.code);
+            const inStock = isSizeInStockForSkin(skin, s.code);
+            const btnPrice = getSkinSizePrice(skin, s, mode);
+            const selected = idx === sizeIdx && inStock;
             return (
               <button
                 key={s.id}
+                disabled={!available || !inStock}
                 onClick={() => setSizeIdx(idx)}
+                title={
+                  !available
+                    ? `${s.code} not offered in ${skin.finishTag}`
+                    : !inStock
+                    ? `${s.code} sold out`
+                    : `${s.label}`
+                }
                 className={`py-2 px-1 text-center border transition-colors ${
-                  idx === sizeIdx
+                  !available || !inStock
+                    ? "bg-[var(--paper)] text-[var(--ink-soft)]/50 border-[var(--ink)]/10 cursor-not-allowed line-through"
+                    : selected
                     ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
                     : "bg-white text-[var(--ink)] border-[var(--ink)]/15 hover:border-[var(--ink)]/40"
                 }`}
@@ -487,10 +538,16 @@ function StudioContent() {
                 <span className="block text-xs font-semibold">{s.code}</span>
                 <span
                   className={`block text-[10px] tabular-nums mt-0.5 ${
-                    idx === sizeIdx ? "text-[var(--paper)]/80" : "text-[var(--ink-soft)]"
+                    selected
+                      ? "text-[var(--paper)]/80"
+                      : "text-[var(--ink-soft)]"
                   }`}
                 >
-                  {btnPrice.toLocaleString()}
+                  {!available
+                    ? "N/A"
+                    : !inStock
+                    ? "Sold out"
+                    : btnPrice.toLocaleString()}
                 </span>
               </button>
             );
@@ -750,9 +807,12 @@ function StudioContent() {
             </div>
             <button
               onClick={handleAddToBag}
-              className="w-full py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
+              disabled={!canAddToBag}
+              className="w-full py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >
-              {addedFlash
+              {!canAddToBag
+                ? "Out of Stock"
+                : addedFlash
                 ? "Added to Bag"
                 : mode === "framed"
                 ? "Add Framed Print"

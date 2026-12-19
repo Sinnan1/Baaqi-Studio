@@ -74,9 +74,17 @@ export default function AdminSkinsPage() {
           </Link>
           <span className="text-[#5b564e]">/ Admin / Frame Skin Maker</span>
         </div>
-        <Link href="/studio" className="text-[#5b564e] hover:text-[#141413]">
-          Back to Studio
-        </Link>
+        <div className="flex items-center gap-6">
+          <Link
+            href="/admin/inventory"
+            className="text-[#5b564e] hover:text-[#141413]"
+          >
+            Inventory
+          </Link>
+          <Link href="/studio" className="text-[#5b564e] hover:text-[#141413]">
+            Back to Studio
+          </Link>
+        </div>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-57px)]">

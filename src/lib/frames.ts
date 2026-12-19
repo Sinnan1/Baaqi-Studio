@@ -2,6 +2,11 @@ export type FrameRenderMode = "miter_rail" | "corner_cap";
 export type ProductMode = "framed" | "empty";
 export type Orientation = "portrait" | "landscape";
 
+export interface SizePriceOverride {
+  emptyPricePkr?: number;
+  framedPricePkr?: number;
+}
+
 export interface FrameSkin {
   id: string;
   slug: string;
@@ -19,6 +24,42 @@ export interface FrameSkin {
   faceWidthMm: number;
   rabbetDepthMm: number;
   accentHex: string;
+  /** Optional list of supported size codes (omit = all sizes supported) */
+  availableSizes?: string[];
+  /** Optional list of currently in-stock size codes (omit = all available sizes in stock) */
+  inStockSizes?: string[];
+  /** Whether this color finish is currently in stock (default true) */
+  inStock?: boolean;
+  /** Optional per-size PKR price overrides for this moulding */
+  priceOverrides?: Record<string, SizePriceOverride>;
+}
+
+export function isSkinInStock(skin: FrameSkin): boolean {
+  return skin.inStock !== false;
+}
+
+export function isSizeAvailableForSkin(skin: FrameSkin, sizeCode: string): boolean {
+  if (!skin.availableSizes) return true;
+  return skin.availableSizes.includes(sizeCode);
+}
+
+export function isSizeInStockForSkin(skin: FrameSkin, sizeCode: string): boolean {
+  if (!isSkinInStock(skin)) return false;
+  if (!isSizeAvailableForSkin(skin, sizeCode)) return false;
+  if (!skin.inStockSizes) return true;
+  return skin.inStockSizes.includes(sizeCode);
+}
+
+export function getSkinSizePrice(
+  skin: FrameSkin,
+  size: FrameSizeSpec,
+  mode: ProductMode
+): number {
+  const override = skin.priceOverrides?.[size.code];
+  if (mode === "framed") {
+    return override?.framedPricePkr ?? size.framedPricePkr;
+  }
+  return override?.emptyPricePkr ?? size.emptyPricePkr;
 }
 
 export interface FrameFamily {
