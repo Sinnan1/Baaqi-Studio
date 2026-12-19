@@ -14,6 +14,7 @@ export interface FrameCanvasProps {
   lightStrength?: number;
   faceWidthOverrideMm?: number;
   backdrop?: "gallery" | "room";
+  cornerZoom?: boolean;
   className?: string;
 }
 
@@ -117,11 +118,13 @@ export default function FrameCanvas({
   lightStrength = 0.85,
   faceWidthOverrideMm,
   backdrop = "gallery",
+  cornerZoom = false,
   className = "",
 }: FrameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const depthBufRef = useRef<HTMLCanvasElement | null>(null);
   const [pointer, setPointer] = useState({ x: 0.3, y: 0.25 });
+  const [zoomOrigin, setZoomOrigin] = useState("22% 18%");
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [loaded, setLoaded] = useState<{
     rail: HTMLImageElement | null;
@@ -231,7 +234,8 @@ export default function FrameCanvas({
     const cw = box.w;
     const ch = box.h;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr =
+      Math.min(window.devicePixelRatio || 1, 2) * (cornerZoom ? 2.35 : 1);
     const bufW = Math.round(cw * dpr);
     const bufH = Math.round(ch * dpr);
     if (canvas.width !== bufW) canvas.width = bufW;
@@ -245,6 +249,11 @@ export default function FrameCanvas({
     const fy = Math.round((ch - outerH) / 2);
     const ix = fx + thick;
     const iy = fy + thick;
+
+    const ox = Math.max(0, ((fx - 16) / cw) * 100).toFixed(2);
+    const oy = Math.max(0, ((fy - 16) / ch) * 100).toFixed(2);
+    const nextOrigin = `${ox}% ${oy}%`;
+    setZoomOrigin((prev) => (prev === nextOrigin ? prev : nextOrigin));
 
     // 1. Dual-layer realistic wall drop shadow
     ctx.save();
@@ -447,6 +456,7 @@ export default function FrameCanvas({
     lightStrength,
     faceWidthOverrideMm,
     backdrop,
+    cornerZoom,
     pointer,
     box.w,
     box.h,
@@ -465,7 +475,11 @@ export default function FrameCanvas({
       ref={canvasRef}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerMove}
-      className={`absolute inset-0 w-full h-full block cursor-crosshair ${className}`}
+      style={{
+        transform: cornerZoom ? "scale(2.35)" : "scale(1)",
+        transformOrigin: zoomOrigin,
+      }}
+      className={`absolute inset-0 w-full h-full block cursor-crosshair transition-transform duration-300 ease-out ${className}`}
     />
   );
 }

@@ -16,7 +16,6 @@ import {
 } from "@/lib/frames";
 
 const FRAME_FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
-const DOCK_PEEK = "calc(130px + env(safe-area-inset-bottom))";
 const DOCK_SNAP_TRANSITION = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 function StudioContent() {
@@ -35,12 +34,13 @@ function StudioContent() {
     initialMode === "empty" ? "empty" : "framed"
   );
   const [backdrop, setBackdrop] = useState<"gallery" | "room">("gallery");
+  const [cornerZoom, setCornerZoom] = useState(false);
   const [artworkSrc, setArtworkSrc] = useState<string>(SAMPLE_ARTWORKS[0].src);
   const [showDepthLight, setShowDepthLight] = useState(true);
   const [showGlassSheen, setShowGlassSheen] = useState(true);
   const [addedFlash, setAddedFlash] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
-  const dockPanelRef = useRef<HTMLDivElement>(null);
+  const dockHeaderRef = useRef<HTMLDivElement>(null);
   const dockBackdropRef = useRef<HTMLDivElement>(null);
   const dockControlsRef = useRef<HTMLDivElement>(null);
   const dockDragRef = useRef<{
@@ -52,8 +52,8 @@ function StudioContent() {
     lastTime: number;
     velocity: number;
     moved: boolean;
+    startedOnButton: boolean;
   } | null>(null);
-  const dockLastDragEndRef = useRef(0);
   const dockSnapTimerRef = useRef<number | null>(null);
 
   const skin = DEFAULT_FRAME_SKINS[skinIdx];
@@ -95,15 +95,32 @@ function StudioContent() {
     setTimeout(() => setAddedFlash(false), 1800);
   };
 
+  // The header bar stays in normal flow so the stage always reserves its real
+  // height; opening slides it up while the controls sheet follows beneath it.
+  const setDockTransforms = (
+    header: HTMLElement,
+    controls: HTMLElement,
+    offset: number,
+    height: number
+  ) => {
+    header.style.transform = `translateY(${offset - height}px)`;
+    controls.style.transform = `translateY(${offset}px)`;
+  };
+
   const clearDockInline = () => {
     if (dockSnapTimerRef.current !== null) {
       window.clearTimeout(dockSnapTimerRef.current);
       dockSnapTimerRef.current = null;
     }
-    const panel = dockPanelRef.current;
-    if (panel) {
-      panel.style.transition = "";
-      panel.style.transform = "";
+    const header = dockHeaderRef.current;
+    const controls = dockControlsRef.current;
+    if (header) {
+      header.style.transition = "";
+      header.style.transform = "";
+    }
+    if (controls) {
+      controls.style.transition = "";
+      controls.style.transform = "";
     }
     const backdrop = dockBackdropRef.current;
     if (backdrop) {
@@ -114,18 +131,21 @@ function StudioContent() {
   };
 
   // Animate the sheet to its open/closed resting position and hand styling
-  // back to the React class once the transition finishes.
+  // back to the React classes once the transition finishes.
   const snapDock = (open: boolean) => {
-    const panel = dockPanelRef.current;
+    const header = dockHeaderRef.current;
+    const controls = dockControlsRef.current;
     const backdrop = dockBackdropRef.current;
-    const height = dockControlsRef.current?.getBoundingClientRect().height ?? 0;
+    const height = controls?.getBoundingClientRect().height ?? 0;
     const reduceMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (panel && height > 0) {
-      panel.style.transition = reduceMotion ? "none" : DOCK_SNAP_TRANSITION;
-      panel.style.transform = `translateY(${open ? 0 : height}px)`;
+    if (header && controls && height > 0) {
+      const transition = reduceMotion ? "none" : DOCK_SNAP_TRANSITION;
+      header.style.transition = transition;
+      controls.style.transition = transition;
+      setDockTransforms(header, controls, open ? 0 : height, height);
     }
     if (backdrop) {
       backdrop.style.transition = reduceMotion ? "none" : "opacity 300ms ease";
@@ -139,11 +159,16 @@ function StudioContent() {
       window.clearTimeout(dockSnapTimerRef.current);
     }
     dockSnapTimerRef.current = window.setTimeout(() => {
-      const panelNow = dockPanelRef.current;
+      const headerNow = dockHeaderRef.current;
+      const controlsNow = dockControlsRef.current;
       const backdropNow = dockBackdropRef.current;
-      if (panelNow) {
-        panelNow.style.transition = "";
-        panelNow.style.transform = "";
+      if (headerNow) {
+        headerNow.style.transition = "";
+        headerNow.style.transform = "";
+      }
+      if (controlsNow) {
+        controlsNow.style.transition = "";
+        controlsNow.style.transform = "";
       }
       if (backdropNow) {
         backdropNow.style.transition = "";
@@ -155,17 +180,15 @@ function StudioContent() {
   };
 
   const toggleDock = () => {
-    // A drag that just ended also emits a click; ignore that one.
-    if (Date.now() - dockLastDragEndRef.current < 350) return;
     snapDock(!dockOpen);
   };
 
   const handleDockPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    const panel = dockPanelRef.current;
-    const controlsEl = dockControlsRef.current;
-    if (!panel || !controlsEl) return;
-    const height = controlsEl.getBoundingClientRect().height;
+    const header = dockHeaderRef.current;
+    const controls = dockControlsRef.current;
+    if (!header || !controls) return;
+    const height = controls.getBoundingClientRect().height;
     if (height <= 0) return;
 
     if (dockSnapTimerRef.current !== null) {
@@ -175,7 +198,7 @@ function StudioContent() {
 
     // Start from the sheet's current visual position so a drag can catch it mid-snap.
     let currentOffset = dockOpen ? 0 : height;
-    const transform = window.getComputedStyle(panel).transform;
+    const transform = window.getComputedStyle(controls).transform;
     if (transform && transform !== "none") {
       const match = transform.match(/matrix(?:3d)?\(([^)]+)\)/);
       if (match) {
@@ -187,6 +210,9 @@ function StudioContent() {
       }
     }
 
+    const button = e.currentTarget.querySelector(
+      'button[aria-controls="studio-dock-controls"]'
+    );
     dockDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
@@ -196,10 +222,12 @@ function StudioContent() {
       lastTime: performance.now(),
       velocity: 0,
       moved: false,
+      startedOnButton: !!button && button.contains(e.target as Node),
     };
 
-    panel.style.transition = "none";
-    panel.style.transform = `translateY(${currentOffset}px)`;
+    header.style.transition = "none";
+    controls.style.transition = "none";
+    setDockTransforms(header, controls, currentOffset, height);
     const backdrop = dockBackdropRef.current;
     if (backdrop) {
       backdrop.style.transition = "none";
@@ -231,10 +259,12 @@ function StudioContent() {
     drag.offset = offset;
     drag.lastTime = now;
 
-    const panel = dockPanelRef.current;
-    if (panel) {
-      panel.style.transition = "none";
-      panel.style.transform = `translateY(${offset}px)`;
+    const header = dockHeaderRef.current;
+    const controls = dockControlsRef.current;
+    if (header && controls) {
+      header.style.transition = "none";
+      controls.style.transition = "none";
+      setDockTransforms(header, controls, offset, drag.height);
     }
     const backdrop = dockBackdropRef.current;
     if (backdrop) {
@@ -259,11 +289,20 @@ function StudioContent() {
     }
 
     if (!drag.moved) {
-      if (cancelled) clearDockInline();
+      if (cancelled) {
+        clearDockInline();
+      } else if (drag.startedOnButton) {
+        // Pointer capture retargets the click to the drag surface, so the
+        // tap-to-toggle has to be resolved here from pointer-up.
+        snapDock(!dockOpen);
+      } else {
+        // A pointer-up without movement on the drag padding restores the
+        // sheet instead of leaving it unpinned.
+        snapDock(dockOpen);
+      }
       return;
     }
 
-    dockLastDragEndRef.current = Date.now();
     const shouldOpen = cancelled
       ? dockOpen
       : drag.velocity < -0.35
@@ -487,19 +526,19 @@ function StudioContent() {
   );
 
   return (
-    <div className="min-h-[100svh] lg:h-screen lg:overflow-hidden bg-[#f6f5f1] text-[#141413] flex flex-col">
+    <div className="[--dock-h:min(56svh,500px)] min-h-[100svh] lg:h-screen lg:overflow-hidden bg-[#f6f5f1] text-[#141413] flex flex-col">
       <SiteHeader sectionLabel="Studio" />
 
       {/* Main split workspace */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
         {/* Live Canvas Stage */}
         <section
-          className={`lg:col-span-8 min-h-0 flex flex-col items-center p-4 md:p-6 transition-colors relative overflow-hidden ${
+          className={`lg:col-span-8 min-h-0 flex flex-col items-center px-3 py-4 min-[360px]:px-4 md:p-6 transition-colors relative overflow-hidden ${
             backdrop === "room" ? "bg-[#ddd7ca]" : "bg-[#eeebe2]"
           }`}
         >
-          <div className="w-full flex flex-wrap items-center justify-between gap-2 font-sans-ui text-xs text-[#5b564e]">
-            <div className="flex items-center gap-2">
+          <div className="w-full flex flex-wrap items-center justify-between gap-x-1 gap-y-1.5 min-[360px]:gap-x-2 font-sans-ui text-[11px] sm:text-xs text-[#5b564e]">
+            <div className="flex items-center gap-1.5 whitespace-nowrap sm:gap-2">
               <span>
                 {orientation === "landscape"
                   ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
@@ -507,14 +546,28 @@ function StudioContent() {
               </span>
               <span>·</span>
               <span className="font-medium text-[#141413]">
-                {widthLabel} border
+                <span className="sm:hidden">{skin.faceWidthMm} mm border</span>
+                <span className="hidden sm:inline">{widthLabel} border</span>
               </span>
             </div>
 
-            <div className="flex bg-white/75 p-1 rounded-full border border-[#141413]/10">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCornerZoom((z) => !z)}
+                className={`px-2.5 py-1 text-[11px] rounded-full border transition-colors sm:px-3 sm:py-1.5 sm:text-xs ${
+                  cornerZoom
+                    ? "bg-[#141413] text-white border-[#141413]"
+                    : "bg-white/75 text-[#5b564e] border-[#141413]/10 hover:text-[#141413]"
+                }`}
+              >
+                {cornerZoom ? "Exit Zoom" : "Corner Detail"}
+              </button>
+
+              <div className="flex bg-white/75 p-0.5 rounded-full border border-[#141413]/10 sm:p-1">
               <button
                 onClick={() => setBackdrop("gallery")}
-                className={`px-3 py-1.5 rounded-full transition-colors ${
+                className={`px-2 py-1 text-[11px] rounded-full transition-colors sm:px-3 sm:py-1.5 sm:text-xs ${
                   backdrop === "gallery"
                     ? "bg-[#141413] text-white"
                     : "text-[#5b564e]"
@@ -524,18 +577,19 @@ function StudioContent() {
               </button>
               <button
                 onClick={() => setBackdrop("room")}
-                className={`px-3 py-1.5 rounded-full transition-colors ${
+                className={`px-2 py-1 text-[11px] rounded-full transition-colors sm:px-3 sm:py-1.5 sm:text-xs ${
                   backdrop === "room" ? "bg-[#141413] text-white" : "text-[#5b564e]"
                 }`}
               >
                 Room Wall
               </button>
+              </div>
             </div>
           </div>
 
           {/* min-height keeps the preview usable on short landscape phones
               (the page scrolls there instead of clipping the frame). */}
-          <div className="relative w-full flex-1 min-h-[240px] lg:min-h-0 my-2">
+          <div className="relative w-full flex-1 min-h-[240px] lg:min-h-0 my-2 overflow-hidden">
             <FrameCanvas
               skin={skin}
               size={size}
@@ -545,16 +599,17 @@ function StudioContent() {
               showDepthLight={showDepthLight}
               showGlassSheen={showGlassSheen}
               backdrop={backdrop}
+              cornerZoom={cornerZoom}
+            />
+            {/* Room wall skirting is overlaid on the canvas so it never takes
+                layout space (or shifts anything when the backdrop toggles). */}
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-[15%] bottom-0 h-3 bg-[#6d573f] transition-opacity duration-300 ${
+                backdrop === "room" ? "opacity-85" : "opacity-0"
+              }`}
             />
           </div>
-
-          {/* Always in flow so the Room Wall bar can never push content down */}
-          <div
-            aria-hidden="true"
-            className={`w-[70%] max-w-lg h-3 bg-[#6d573f] transition-opacity duration-300 ${
-              backdrop === "room" ? "opacity-85" : "opacity-0"
-            }`}
-          />
 
           <p className="mt-2 font-sans-ui text-xs text-[#5b564e]">
             <span className="hidden md:inline">
@@ -611,14 +666,9 @@ function StudioContent() {
         </aside>
       </div>
 
-      {/* Reserve the dock's collapsed height on phones so the stage never hides behind it */}
-      <div
-        aria-hidden="true"
-        className="lg:hidden shrink-0"
-        style={{ height: DOCK_PEEK }}
-      />
-
-      {/* Controls Panel — mobile bottom dock */}
+      {/* Mobile dock: the header bar stays in normal flow so the stage always
+          reserves its exact height. Opening lifts the bar and slides the
+          controls sheet in beneath it — transform-only, so zero layout shift. */}
       <div
         ref={dockBackdropRef}
         aria-hidden="true"
@@ -627,16 +677,16 @@ function StudioContent() {
           dockOpen ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
-      <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 font-sans-ui">
+      <div className="lg:hidden sticky bottom-0 z-40 shrink-0 font-sans-ui">
         <div
-          ref={dockPanelRef}
-          className={`[--dock-h:min(56svh,500px)] bg-white rounded-t-[22px] border-t border-[#141413]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] flex flex-col transition-[transform] duration-300 ease-out ${
+          ref={dockHeaderRef}
+          className={`bg-white rounded-t-[22px] border-t border-[#141413]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] transition-[transform] duration-300 ease-out ${
             dockOpen
-              ? "[transform:translateY(0px)]"
-              : "[transform:translateY(var(--dock-h))]"
+              ? "[transform:translateY(calc(-1*var(--dock-h)))]"
+              : "[transform:translateY(0px)]"
           }`}
         >
-          <div className="shrink-0 px-4 pt-2.5 pb-3">
+          <div className="px-4 pt-2 pb-2.5">
             <div
               onPointerDown={handleDockPointerDown}
               onPointerMove={handleDockPointerMove}
@@ -649,14 +699,18 @@ function StudioContent() {
             >
               <button
                 type="button"
-                onClick={toggleDock}
+                onClick={(e) => {
+                  // Pointer taps are handled on pointer-up above; this covers
+                  // keyboard and assistive-technology activation.
+                  if (e.detail === 0) toggleDock();
+                }}
                 aria-expanded={dockOpen}
                 aria-controls="studio-dock-controls"
                 className="block w-full text-left"
               >
                 <span
                   aria-hidden="true"
-                  className="mx-auto mb-2 flex h-5 w-14 items-center justify-center"
+                  className="mx-auto mb-1 flex h-4 w-14 items-center justify-center"
                 >
                   <span className="block h-1 w-10 rounded-full bg-[#141413]/25 transition-colors group-active:bg-[#141413]/50" />
                 </span>
@@ -670,7 +724,24 @@ function StudioContent() {
                     </span>
                   </span>
                   <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[#5b564e]">
-                    {dockOpen ? "Close" : "Customize"}
+                    {/* Both labels share one grid cell so the toggle width
+                        never changes when switching between Customize/Close. */}
+                    <span className="inline-grid">
+                      <span
+                        className={`col-start-1 row-start-1 text-left ${
+                          dockOpen ? "invisible" : ""
+                        }`}
+                      >
+                        Customize
+                      </span>
+                      <span
+                        className={`col-start-1 row-start-1 text-right ${
+                          dockOpen ? "" : "invisible"
+                        }`}
+                      >
+                        Close
+                      </span>
+                    </span>
                     <svg
                       viewBox="0 0 20 20"
                       fill="none"
@@ -692,43 +763,67 @@ function StudioContent() {
               </button>
             </div>
 
-            <div className="mt-3 flex items-center gap-3">
+            <div className="mt-2.5 flex items-center gap-3">
               <div className="min-w-0 flex-1 leading-tight">
-                <span className="block text-[10px] uppercase tracking-[0.12em] text-[#5b564e]">
-                  {mode === "framed"
-                    ? "Framed Print · Front Glass"
-                    : "Empty Frame · Front Glass"}
+                <span className="block whitespace-nowrap text-[10px] uppercase tracking-[0.1em] text-[#5b564e]">
+                  {mode === "framed" ? "Framed Print" : "Empty Frame"}
                 </span>
-                <span className="text-xl font-semibold">
+                <span className="block whitespace-nowrap text-xl font-semibold tabular-nums">
                   PKR {price.toLocaleString()}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={handleAddToBag}
-                className="shrink-0 px-5 py-3 bg-[#141413] text-[#f6f5f1] text-sm font-medium tracking-wide hover:bg-[#2a2824] transition-colors"
+                className="shrink-0 inline-grid place-items-center px-4 py-3 bg-[#141413] text-[#f6f5f1] text-sm font-medium tracking-wide hover:bg-[#2a2824] transition-colors"
               >
-                {addedFlash
-                  ? "Added to Bag"
-                  : mode === "framed"
-                  ? "Add Framed Print"
-                  : "Add Empty Frame"}
+                {/* Stack labels so the button keeps the widest width in every
+                    mode and after adding — no reflow of the price row. */}
+                <span
+                  className={`col-start-1 row-start-1 whitespace-nowrap ${
+                    addedFlash ? "" : "invisible"
+                  }`}
+                >
+                  Added to Bag
+                </span>
+                <span
+                  className={`col-start-1 row-start-1 whitespace-nowrap ${
+                    !addedFlash && mode === "framed" ? "" : "invisible"
+                  }`}
+                >
+                  Add Framed Print
+                </span>
+                <span
+                  className={`col-start-1 row-start-1 whitespace-nowrap ${
+                    !addedFlash && mode === "empty" ? "" : "invisible"
+                  }`}
+                >
+                  Add Empty Frame
+                </span>
               </button>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div
-            ref={dockControlsRef}
-            id="studio-dock-controls"
-            aria-hidden={dockOpen ? undefined : true}
-            inert={dockOpen ? undefined : true}
-            className="h-[var(--dock-h)] overflow-y-auto border-t border-[#141413]/10 px-4 py-4"
-          >
-            <div className="space-y-3">{controls}</div>
-            <p className="pt-3 text-[11px] text-center text-[#5b564e]">
-              100% prepaid via Safepay (Raast, Cards, Apple Pay)
-            </p>
-          </div>
+      {/* The wrapper never captures touches while closed — only the visible
+          drag bar (above) and the open controls sheet should be hit targets. */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 pointer-events-none font-sans-ui">
+        <div
+          ref={dockControlsRef}
+          id="studio-dock-controls"
+          aria-hidden={dockOpen ? undefined : true}
+          inert={dockOpen ? undefined : true}
+          className={`h-[var(--dock-h)] overflow-y-auto bg-white border-t border-[#141413]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] px-4 py-4 transition-[transform] duration-300 ease-out ${
+            dockOpen
+              ? "[transform:translateY(0px)] pointer-events-auto"
+              : "[transform:translateY(var(--dock-h))] pointer-events-none"
+          }`}
+        >
+          <div className="space-y-3">{controls}</div>
+          <p className="pt-3 text-[11px] text-center text-[#5b564e]">
+            100% prepaid via Safepay (Raast, Cards, Apple Pay)
+          </p>
         </div>
       </div>
     </div>
