@@ -85,41 +85,43 @@ function StudioContent() {
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
         {/* Live Canvas Stage */}
         <section
-          className={`lg:col-span-8 flex flex-col items-center justify-center p-4 md:p-8 transition-colors relative overflow-hidden ${
+          className={`lg:col-span-8 flex flex-col items-center justify-between p-4 md:p-6 transition-colors relative overflow-hidden ${
             backdrop === "room" ? "bg-[#ddd7ca]" : "bg-[#eeebe2]"
           }`}
         >
-          <div className="absolute top-4 left-6 font-sans-ui text-xs text-[#5b564e] flex items-center gap-2.5">
-            <span>
-              {orientation === "landscape"
-                ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
-                : `${size.innerWidthMm} × ${size.innerHeightMm} mm`}
-            </span>
-            <span>·</span>
-            <span className="font-medium text-[#141413]">
-              {widthLabel} border
-            </span>
-          </div>
+          <div className="w-full flex flex-wrap items-center justify-between gap-2 font-sans-ui text-xs text-[#5b564e]">
+            <div className="flex items-center gap-2">
+              <span>
+                {orientation === "landscape"
+                  ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
+                  : `${size.innerWidthMm} × ${size.innerHeightMm} mm`}
+              </span>
+              <span>·</span>
+              <span className="font-medium text-[#141413]">
+                {widthLabel} border
+              </span>
+            </div>
 
-          <div className="absolute top-3.5 right-6 font-sans-ui text-xs flex bg-white/75 p-1 rounded-full border border-[#141413]/10">
-            <button
-              onClick={() => setBackdrop("gallery")}
-              className={`px-3 py-1 rounded-full transition-colors ${
-                backdrop === "gallery"
-                  ? "bg-[#141413] text-white"
-                  : "text-[#5b564e]"
-              }`}
-            >
-              Gallery
-            </button>
-            <button
-              onClick={() => setBackdrop("room")}
-              className={`px-3 py-1 rounded-full transition-colors ${
-                backdrop === "room" ? "bg-[#141413] text-white" : "text-[#5b564e]"
-              }`}
-            >
-              Room Wall
-            </button>
+            <div className="flex bg-white/75 p-1 rounded-full border border-[#141413]/10">
+              <button
+                onClick={() => setBackdrop("gallery")}
+                className={`px-3 py-1.5 rounded-full transition-colors ${
+                  backdrop === "gallery"
+                    ? "bg-[#141413] text-white"
+                    : "text-[#5b564e]"
+                }`}
+              >
+                Gallery
+              </button>
+              <button
+                onClick={() => setBackdrop("room")}
+                className={`px-3 py-1.5 rounded-full transition-colors ${
+                  backdrop === "room" ? "bg-[#141413] text-white" : "text-[#5b564e]"
+                }`}
+              >
+                Room Wall
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center justify-center my-2 min-h-0">
@@ -240,7 +242,7 @@ function StudioContent() {
                             );
                             if (idx >= 0) setSkinIdx(idx);
                           }}
-                          className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                          className={`w-8 h-8 sm:w-6 sm:h-6 rounded-full border-2 transition-transform ${
                             active
                               ? "border-[#141413] scale-110 ring-2 ring-[#141413]/20"
                               : "border-white shadow-sm hover:scale-105"

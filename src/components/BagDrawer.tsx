@@ -46,7 +46,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
           <h2 className="font-serif text-2xl font-bold">Your Bag</h2>
           <button
             onClick={onClose}
-            className="text-xs uppercase tracking-widest text-[#5b564e] hover:text-[#141413]"
+            className="text-xs uppercase tracking-widest text-[#5b564e] hover:text-[#141413] py-2 px-2"
           >
             Close
           </button>
@@ -104,14 +104,14 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                     <div className="inline-flex items-center border border-[#141413]/15 text-xs">
                       <button
                         onClick={() => updateBagQty(item.id, -1)}
-                        className="px-2 py-0.5 hover:bg-[#f3f1eb]"
+                        className="px-3 py-1.5 hover:bg-[#f3f1eb]"
                       >
                         −
                       </button>
-                      <span className="px-2.5">{item.quantity}</span>
+                      <span className="px-3">{item.quantity}</span>
                       <button
                         onClick={() => updateBagQty(item.id, 1)}
-                        className="px-2 py-0.5 hover:bg-[#f3f1eb]"
+                        className="px-3 py-1.5 hover:bg-[#f3f1eb]"
                       >
                         +
                       </button>

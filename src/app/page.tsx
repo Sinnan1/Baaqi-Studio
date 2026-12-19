@@ -10,7 +10,7 @@ export default function HomePage() {
       <SiteHeader variant="overlay" />
 
       {/* 1. MONUMENTAL TWO-INK HERO */}
-      <section className="min-h-[100svh] bg-[#e5e2da] flex flex-col justify-between px-6 md:px-12 pt-28 pb-12">
+      <section className="min-h-[78svh] md:min-h-[100svh] bg-[#e5e2da] flex flex-col justify-center md:justify-between gap-10 md:gap-0 px-6 md:px-12 pt-24 pb-12">
         <div className="mt-6 md:mt-12">
           <h1 className="text-[clamp(4.4rem,15.5vw,13.5rem)] font-bold leading-[0.82] tracking-[-0.045em] select-none">
             <span className="block text-[#5f594f]">Frame</span>
@@ -49,7 +49,7 @@ export default function HomePage() {
             Heirloom Glass
           </h2>
           <p className="md:col-span-5 text-base md:text-lg text-[#4e4a42] leading-relaxed">
-            Seven launch finishes sculpted for bridal portraits, nikah
+            Eight launch finishes sculpted for bridal portraits, nikah
             keepsakes, and warm Pakistani interiors. Order framed with your
             photo or empty with front glass.
           </p>
