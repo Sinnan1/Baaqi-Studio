@@ -36,6 +36,12 @@ function StudioContent() {
   const [backdrop, setBackdrop] = useState<"gallery" | "room">("gallery");
   const [cornerZoom, setCornerZoom] = useState(false);
   const [artworkSrc, setArtworkSrc] = useState<string>(SAMPLE_ARTWORKS[0].src);
+  const [uploadMeta, setUploadMeta] = useState<{
+    name: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [showDepthLight, setShowDepthLight] = useState(true);
   const [showGlassSheen, setShowGlassSheen] = useState(true);
   const [addedFlash, setAddedFlash] = useState(false);
@@ -68,11 +74,57 @@ function StudioContent() {
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    setArtworkSrc(url);
-    setMode("framed");
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Please choose a JPG, PNG, or WebP photograph.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadError("Photo is over 15 MB. Please upload a smaller copy.");
+      return;
+    }
+    setUploadError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : null;
+      if (!dataUrl) {
+        setUploadError("Could not read this image. Please try another file.");
+        return;
+      }
+      const probe = new Image();
+      probe.onload = () => {
+        setUploadMeta({
+          name: file.name,
+          width: probe.naturalWidth,
+          height: probe.naturalHeight,
+        });
+        setArtworkSrc(dataUrl);
+        setMode("framed");
+      };
+      probe.onerror = () => {
+        setUploadError("This image file appears corrupted or unsupported.");
+      };
+      probe.src = dataUrl;
+    };
+    reader.onerror = () => {
+      setUploadError("Could not read this image. Please try another file.");
+    };
+    reader.readAsDataURL(file);
   };
+
+  const handleClearUpload = () => {
+    setUploadMeta(null);
+    setUploadError(null);
+    setArtworkSrc(SAMPLE_ARTWORKS[0].src);
+  };
+
+  const minRecommendedPx = Math.round(
+    (Math.min(size.innerWidthMm, size.innerHeightMm) / 25.4) * 150
+  );
+  const isLowRes =
+    uploadMeta !== null &&
+    Math.min(uploadMeta.width, uploadMeta.height) < minRecommendedPx;
 
   const handleAddToBag = () => {
     addBagItem({
@@ -415,24 +467,34 @@ function StudioContent() {
       </div>
 
       {/* Size */}
-      <div className="space-y-2.5">
-        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
+      <div className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ink-soft)]">
           Opening Size (A3 &amp; Below)
         </p>
         <div className="grid grid-cols-4 gap-2">
-          {FRAME_SIZES.map((s, idx) => (
-            <button
-              key={s.id}
-              onClick={() => setSizeIdx(idx)}
-              className={`py-2.5 text-xs font-medium border transition-colors ${
-                idx === sizeIdx
-                  ? "bg-[#141413] text-white border-[#141413]"
-                  : "bg-white text-[#141413] border-[#141413]/15 hover:border-[#141413]/40"
-              }`}
-            >
-              {s.code}
-            </button>
-          ))}
+          {FRAME_SIZES.map((s, idx) => {
+            const btnPrice = mode === "framed" ? s.framedPricePkr : s.emptyPricePkr;
+            return (
+              <button
+                key={s.id}
+                onClick={() => setSizeIdx(idx)}
+                className={`py-2 px-1 text-center border transition-colors ${
+                  idx === sizeIdx
+                    ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
+                    : "bg-white text-[var(--ink)] border-[var(--ink)]/15 hover:border-[var(--ink)]/40"
+                }`}
+              >
+                <span className="block text-xs font-semibold">{s.code}</span>
+                <span
+                  className={`block text-[10px] tabular-nums mt-0.5 ${
+                    idx === sizeIdx ? "text-[var(--paper)]/80" : "text-[var(--ink-soft)]"
+                  }`}
+                >
+                  {btnPrice.toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -490,8 +552,8 @@ function StudioContent() {
             </button>
           ))}
         </div>
-        <label className="block w-full text-center py-2 text-[11px] font-medium border border-dashed border-[#141413]/30 bg-[#f6f5f1] hover:bg-[#ece9e0] cursor-pointer transition-colors">
-          Upload High-Res Photo
+        <label className="block w-full text-center py-2 text-xs font-medium border border-dashed border-[var(--ink)]/30 bg-[var(--paper)] hover:bg-[var(--stone)] cursor-pointer transition-colors">
+          {uploadMeta ? "Replace Photograph" : "Upload High-Res Photo"}
           <input
             type="file"
             accept="image/*"
@@ -499,6 +561,30 @@ function StudioContent() {
             className="hidden"
           />
         </label>
+        {uploadError && (
+          <p className="text-xs text-[var(--accent)] font-medium">
+            {uploadError}
+          </p>
+        )}
+        {uploadMeta && (
+          <div className="flex items-center justify-between gap-2 text-xs bg-[var(--paper)] px-2.5 py-1.5 border border-[var(--ink)]/10">
+            <span className="truncate text-[var(--ink)]">
+              {uploadMeta.name} ({uploadMeta.width}×{uploadMeta.height}px)
+            </span>
+            <button
+              type="button"
+              onClick={handleClearUpload}
+              className="shrink-0 text-[var(--accent)] font-medium hover:underline"
+            >
+              Remove
+            </button>
+          </div>
+        )}
+        {isLowRes && (
+          <p className="text-xs text-[#8a4f16]">
+            Low resolution for {size.code}. Consider a smaller size or higher-res copy for crisp print detail.
+          </p>
+        )}
       </div>
 
       {/* Realism toggles */}
@@ -526,7 +612,7 @@ function StudioContent() {
   );
 
   return (
-    <div className="[--dock-h:min(56svh,500px)] min-h-[100svh] lg:h-screen lg:overflow-hidden bg-[#f6f5f1] text-[#141413] flex flex-col">
+    <div className="[--dock-h:min(56svh,500px)] min-h-[100svh] lg:h-screen lg:overflow-hidden bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <SiteHeader sectionLabel="Studio" />
 
       {/* Main split workspace */}
@@ -622,16 +708,29 @@ function StudioContent() {
         </section>
 
         {/* Controls Panel — desktop sidebar */}
-        <aside className="hidden lg:flex lg:col-span-4 bg-white border-l border-[#141413]/10 p-4 md:p-5 overflow-y-auto flex-col justify-between gap-3 font-sans-ui">
+        <aside className="hidden lg:flex lg:col-span-4 bg-white border-l border-[var(--ink)]/10 p-4 md:p-5 overflow-y-auto flex-col justify-between gap-3 font-sans-ui">
           <div className="space-y-3">
             <div className="min-h-[80px]">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-[#5b564e]">
-                {skin.finishTag} · {widthLabel}
-              </p>
-              <h1 className="font-serif text-2xl font-bold mt-0.5 leading-tight">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+                  {skin.finishTag} · {widthLabel}
+                </p>
+                {activeFamily.urduName && (
+                  <span
+                    dir="rtl"
+                    className="font-urdu text-lg text-[var(--accent)] leading-none"
+                  >
+                    {activeFamily.urduName}
+                  </span>
+                )}
+              </div>
+              <h1
+                className="text-2xl font-bold mt-0.5 leading-tight text-[var(--ink)]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
                 {skin.name}
               </h1>
-              <p className="text-[11px] text-[#5b564e] mt-0.5 leading-snug min-h-[31px]">
+              <p className="text-xs text-[var(--ink-soft)] mt-0.5 leading-snug min-h-[31px]">
                 {skin.subtitle}
               </p>
             </div>
@@ -640,18 +739,18 @@ function StudioContent() {
           </div>
 
           {/* CTA */}
-          <div className="pt-4 border-t border-[#141413]/10 space-y-3">
+          <div className="pt-4 border-t border-[var(--ink)]/10 space-y-3">
             <div className="flex items-baseline justify-between">
-              <span className="text-xs text-[#5b564e]">
+              <span className="text-xs text-[var(--ink-soft)]">
                 {mode === "framed" ? "Framed Print · Front Glass" : "Empty Frame · Front Glass"}
               </span>
-              <span className="text-xl font-semibold">
+              <span className="text-xl font-semibold text-[var(--ink)] tabular-nums">
                 PKR {price.toLocaleString()}
               </span>
             </div>
             <button
               onClick={handleAddToBag}
-              className="w-full py-3.5 bg-[#141413] text-[#f6f5f1] text-sm font-medium tracking-wide hover:bg-[#2a2824] transition-colors"
+              className="w-full py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
             >
               {addedFlash
                 ? "Added to Bag"
@@ -659,7 +758,7 @@ function StudioContent() {
                 ? "Add Framed Print"
                 : "Add Empty Frame"}
             </button>
-            <p className="text-[11px] text-center text-[#5b564e]">
+            <p className="text-xs text-center text-[var(--ink-soft)]">
               100% prepaid via Safepay (Raast, Cards, Apple Pay)
             </p>
           </div>
@@ -775,7 +874,7 @@ function StudioContent() {
               <button
                 type="button"
                 onClick={handleAddToBag}
-                className="shrink-0 inline-grid place-items-center px-4 py-3 bg-[#141413] text-[#f6f5f1] text-sm font-medium tracking-wide hover:bg-[#2a2824] transition-colors"
+                className="shrink-0 inline-grid place-items-center px-4 py-3 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
               >
                 {/* Stack labels so the button keeps the widest width in every
                     mode and after adding — no reflow of the price row. */}

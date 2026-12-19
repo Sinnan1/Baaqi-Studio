@@ -31,6 +31,7 @@ export interface FrameFamily {
 const FAMILY_URDU: Record<string, string> = {
   "woven-tile": "بُناوٹ",
   "rounded-walnut": "اخروٹ",
+  "filigree-bevel": "بیل بوٹا",
   "baroque-scroll": "نقشِ کہن",
   "distressed-pewter": "کہنہ چاندی",
 };
@@ -163,7 +164,10 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-white-gold",
     slug: "white-gold-filigree",
-    name: "White & Gold Filigree (ZZ 30A-WH)",
+    sku: "ZZ 30A-WH",
+    familyId: "filigree-bevel",
+    familyName: "Filigree Bevel",
+    name: "White & Gold Filigree",
     subtitle: "Crisp satin white bevelled moulding with an embossed gold filigree outer border.",
     finishTag: "White & Gold",
     renderMode: "miter_rail",
@@ -177,7 +181,10 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-silver-charcoal",
     slug: "silver-charcoal-filigree",
-    name: "Brushed Silver & Charcoal (ZZ 30A-SL)",
+    sku: "ZZ 30A-SL",
+    familyId: "filigree-bevel",
+    familyName: "Filigree Bevel",
+    name: "Brushed Silver & Charcoal",
     subtitle: "Brushed champagne-silver bevelled moulding with an embossed charcoal-silver filigree border.",
     finishTag: "Silver & Charcoal",
     renderMode: "miter_rail",
