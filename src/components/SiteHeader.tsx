@@ -91,7 +91,7 @@ export default function SiteHeader({
             onClick={() => setBagOpen(true)}
             className="text-[12px] uppercase tracking-[0.16em] font-medium text-[var(--ink)] hover:text-[var(--accent)] transition-colors py-1"
           >
-            Bag <span className="text-[var(--accent)]">({bagCount})</span>
+            Bag <span className="text-[var(--accent)] tabular-nums">({bagCount})</span>
           </button>
           <Link
             href="/studio"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -9,13 +9,18 @@ import {
   type LocalOrder,
 } from "@/lib/store";
 
+// Hydrate the local order before the first paint after a client-side
+// navigation so the loading placeholder never flashes and shifts the page.
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+
 function TrackOrderContent() {
   const params = useParams<{ orderCode: string }>();
   const orderCode = params?.orderCode ?? "";
   const [order, setOrder] = useState<LocalOrder | undefined>(undefined);
   const [checked, setChecked] = useState(false);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const sync = () => {
       setOrder(getOrderByCode(orderCode));
       setChecked(true);

@@ -122,32 +122,34 @@ export default function FrameCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const depthBufRef = useRef<HTMLCanvasElement | null>(null);
   const [pointer, setPointer] = useState({ x: 0.3, y: 0.25 });
-  const [availWidth, setAvailWidth] = useState<number>(620);
+  const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [loaded, setLoaded] = useState<{
     rail: HTMLImageElement | null;
     depth: HTMLImageElement | null;
     art: HTMLImageElement | null;
   }>({ rail: null, depth: null, art: null });
 
+  // The canvas always fills its CSS box; changing frame/size/mode only redraws
+  // inside it. This keeps the layout footprint (and neighbours) completely stable.
   useEffect(() => {
-    const updateWidth = () => {
-      const parentW = canvasRef.current?.parentElement?.clientWidth;
-      if (parentW && parentW > 0) {
-        setAvailWidth(parentW);
-      } else if (typeof window !== "undefined") {
-        setAvailWidth(window.innerWidth - 32);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const updateBox = () => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w > 0 && h > 0) {
+        setBox((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
       }
     };
-    updateWidth();
-    window.addEventListener("resize", updateWidth);
-    const parent = canvasRef.current?.parentElement;
+    updateBox();
+    window.addEventListener("resize", updateBox);
     let ro: ResizeObserver | null = null;
-    if (parent && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(updateWidth);
-      ro.observe(parent);
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateBox);
+      ro.observe(canvas);
     }
     return () => {
-      window.removeEventListener("resize", updateWidth);
+      window.removeEventListener("resize", updateBox);
       ro?.disconnect();
     };
   }, []);
@@ -201,7 +203,7 @@ export default function FrameCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     const rail = loaded.rail;
-    if (!canvas || !rail) return;
+    if (!canvas || !rail || box.w === 0 || box.h === 0) return;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -210,36 +212,37 @@ export default function FrameCanvas({
     const realH = orientation === "landscape" ? size.innerWidthMm : size.innerHeightMm;
     const faceMm = faceWidthOverrideMm ?? skin.faceWidthMm;
 
-    const scaleBase = backdrop === "room" ? 0.72 : 1.0;
-    const isNarrow = availWidth < 460;
+    const isNarrow = box.w < 460;
     const pad = isNarrow ? 22 : 44;
-    const targetMaxW = Math.max(180, Math.min(620, availWidth - pad * 2));
-    const targetMaxH = isNarrow ? 300 : 490;
+    const availW = Math.max(80, box.w - pad * 2);
+    const availH = Math.max(80, box.h - pad * 2);
+    const scaleBase = backdrop === "room" ? 0.72 : 1.0;
     const rawW = realW + faceMm * 2;
     const rawH = realH + faceMm * 2;
-    const fitScale = Math.min(targetMaxW / rawW, targetMaxH / rawH, 1.06);
+    const fitScale = Math.min(availW / rawW, availH / rawH, 1.06);
     const pxPerMm = fitScale * scaleBase;
 
-    const innerW = Math.round(realW * pxPerMm);
-    const innerH = Math.round(realH * pxPerMm);
+    const innerW = Math.max(1, Math.round(realW * pxPerMm));
+    const innerH = Math.max(1, Math.round(realH * pxPerMm));
     const thick = Math.max(14, Math.round(faceMm * pxPerMm));
 
     const outerW = innerW + thick * 2;
     const outerH = innerH + thick * 2;
-    const cw = outerW + pad * 2;
-    const ch = outerH + pad * 2;
+    const cw = box.w;
+    const ch = box.h;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = cw * dpr;
-    canvas.height = ch * dpr;
-    canvas.style.width = `${cw}px`;
-    canvas.style.height = `${ch}px`;
+    const bufW = Math.round(cw * dpr);
+    const bufH = Math.round(ch * dpr);
+    if (canvas.width !== bufW) canvas.width = bufW;
+    if (canvas.height !== bufH) canvas.height = bufH;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
 
-    const fx = pad;
-    const fy = pad;
+    // Centre the frame inside the fixed canvas box (no layout movement).
+    const fx = Math.round((cw - outerW) / 2);
+    const fy = Math.round((ch - outerH) / 2);
     const ix = fx + thick;
     const iy = fy + thick;
 
@@ -445,7 +448,8 @@ export default function FrameCanvas({
     faceWidthOverrideMm,
     backdrop,
     pointer,
-    availWidth,
+    box.w,
+    box.h,
   ]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -461,7 +465,7 @@ export default function FrameCanvas({
       ref={canvasRef}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerMove}
-      className={`max-w-full h-auto cursor-crosshair ${className}`}
+      className={`absolute inset-0 w-full h-full block cursor-crosshair ${className}`}
     />
   );
 }

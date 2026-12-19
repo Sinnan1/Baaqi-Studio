@@ -52,7 +52,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable] p-6 space-y-4">
           {items.length === 0 ? (
             <div className="text-center py-16 space-y-3">
               <p className="font-serif text-2xl text-[#5b564e]">
@@ -108,7 +108,9 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                       >
                         −
                       </button>
-                      <span className="px-3">{item.quantity}</span>
+                      <span className="inline-block w-9 text-center tabular-nums">
+                        {item.quantity}
+                      </span>
                       <button
                         onClick={() => updateBagQty(item.id, 1)}
                         className="px-3 py-1.5 hover:bg-[#f3f1eb]"
@@ -116,7 +118,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                         +
                       </button>
                     </div>
-                    <span className="text-sm font-semibold">
+                    <span className="w-[124px] shrink-0 text-right text-sm font-semibold tabular-nums">
                       PKR {(item.unitPricePkr * item.quantity).toLocaleString()}
                     </span>
                   </div>
@@ -129,7 +131,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
         <div className="p-6 bg-white border-t border-[#141413]/10 space-y-4">
           <div className="flex justify-between text-sm">
             <span className="text-[#5b564e]">Subtotal</span>
-            <span className="font-semibold text-base">
+            <span className="min-w-[116px] text-right font-semibold text-base tabular-nums">
               PKR {subtotal.toLocaleString()}
             </span>
           </div>

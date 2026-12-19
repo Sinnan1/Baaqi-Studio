@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createOrder, getBag, type BagItem } from "@/lib/store";
@@ -10,9 +10,15 @@ const SHIPPING_RATES = {
   NATIONWIDE: 850,
 };
 
+// Read the local bag before the first paint on the client so the order
+// summary never paints empty and then jumps when items arrive.
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+
 export default function CheckoutPage() {
   const router = useRouter();
   const [items, setItems] = useState<BagItem[]>([]);
+  const [ready, setReady] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -24,8 +30,9 @@ export default function CheckoutPage() {
   >("RAAST");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     setItems(getBag());
+    setReady(true);
   }, []);
 
   const subtotal = items.reduce(
@@ -191,9 +198,15 @@ export default function CheckoutPage() {
             disabled={items.length === 0 || submitting}
             className="w-full py-4 bg-[#141413] text-[#f6f5f1] text-sm font-medium tracking-wide hover:bg-[#2a2824] disabled:opacity-40 transition-colors"
           >
-            {submitting
-              ? "Confirming Order..."
-              : `Pay PKR ${total.toLocaleString()} (Demo Prepaid)`}
+            {submitting ? (
+              <span key="confirming" className="inline-block">
+                Confirming Order...
+              </span>
+            ) : (
+              <span key="pay" className="inline-block tabular-nums">
+                Pay PKR {total.toLocaleString()} (Demo Prepaid)
+              </span>
+            )}
           </button>
         </form>
 
@@ -201,50 +214,102 @@ export default function CheckoutPage() {
         <aside className="lg:col-span-5 space-y-4">
           <div className="bg-white p-6 border border-[#141413]/10 space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5b564e]">
-              Order Summary ({items.length})
+              Order Summary{ready ? ` (${items.length})` : ""}
             </h2>
-            {items.length === 0 ? (
-              <p className="text-sm text-[#5b564e]">
-                Your bag is empty.{" "}
-                <Link href="/studio" className="underline text-[#141413]">
-                  Return to Studio
-                </Link>
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex justify-between gap-3 text-sm pb-3 border-b border-[#141413]/10 last:border-b-0"
-                  >
-                    <div>
-                      <p className="font-medium">{item.mouldingName}</p>
-                      <p className="text-xs text-[#5b564e]">
-                        {item.mode === "framed" ? "Framed Print" : "Empty Frame"}{" "}
-                        · {item.sizeCode} × {item.quantity}
-                      </p>
-                    </div>
-                    <span className="font-medium whitespace-nowrap">
-                      PKR {(item.unitPricePkr * item.quantity).toLocaleString()}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
 
+            {/* Totals sit above the item list so hydrating the local bag
+                never pushes them down (items only grow below). */}
             <div className="pt-3 border-t border-[#141413]/10 space-y-2 text-sm">
               <div className="flex justify-between text-[#5b564e]">
                 <span>Subtotal</span>
-                <span>PKR {subtotal.toLocaleString()}</span>
+                <span className="w-[104px] shrink-0">
+                  {ready ? (
+                    <span className="block text-right tabular-nums">
+                      PKR {subtotal.toLocaleString()}
+                    </span>
+                  ) : (
+                    <span
+                      className="block invisible text-right tabular-nums"
+                      aria-hidden
+                    >
+                      PKR 00,000
+                    </span>
+                  )}
+                </span>
               </div>
               <div className="flex justify-between text-[#5b564e]">
                 <span>Shipping ({tier === "LAHORE" ? "Lahore" : "Nationwide"})</span>
-                <span>PKR {shipping.toLocaleString()}</span>
+                <span className="w-[104px] shrink-0">
+                  {ready ? (
+                    <span className="block text-right tabular-nums">
+                      PKR {shipping.toLocaleString()}
+                    </span>
+                  ) : (
+                    <span
+                      className="block invisible text-right tabular-nums"
+                      aria-hidden
+                    >
+                      PKR 00,000
+                    </span>
+                  )}
+                </span>
               </div>
               <div className="flex justify-between font-semibold text-base pt-2 border-t border-[#141413]/10">
                 <span>Total</span>
-                <span>PKR {total.toLocaleString()}</span>
+                <span className="w-[104px] shrink-0">
+                  {ready ? (
+                    <span className="block text-right tabular-nums">
+                      PKR {total.toLocaleString()}
+                    </span>
+                  ) : (
+                    <span
+                      className="block invisible text-right tabular-nums"
+                      aria-hidden
+                    >
+                      PKR 00,000
+                    </span>
+                  )}
+                </span>
               </div>
+            </div>
+
+            <div className="pt-4 border-t border-[#141413]/10 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5b564e]">
+                {ready ? `Items (${items.length})` : "Items"}
+              </h3>
+              {!ready ? (
+                <div className="space-y-3" aria-hidden>
+                  <div className="h-9 bg-[#f6f5f1] border border-[#141413]/5" />
+                  <div className="h-9 bg-[#f6f5f1] border border-[#141413]/5" />
+                </div>
+              ) : items.length === 0 ? (
+                <p className="text-sm text-[#5b564e]">
+                  Your bag is empty.{" "}
+                  <Link href="/studio" className="underline text-[#141413]">
+                    Return to Studio
+                  </Link>
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex justify-between gap-3 text-sm pb-3 border-b border-[#141413]/10 last:border-b-0 last:pb-0"
+                    >
+                      <div>
+                        <p className="font-medium">{item.mouldingName}</p>
+                        <p className="text-xs text-[#5b564e]">
+                          {item.mode === "framed" ? "Framed Print" : "Empty Frame"}{" "}
+                          · {item.sizeCode} × {item.quantity}
+                        </p>
+                      </div>
+                      <span className="font-medium whitespace-nowrap">
+                        PKR {(item.unitPricePkr * item.quantity).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </aside>

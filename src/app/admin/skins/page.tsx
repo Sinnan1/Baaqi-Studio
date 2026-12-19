@@ -82,15 +82,17 @@ export default function AdminSkinsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-57px)]">
         {/* Live Preview */}
         <section className="lg:col-span-7 bg-[#eeebe2] flex flex-col items-center justify-center p-8">
-          <FrameCanvas
-            skin={previewSkin}
-            size={FRAME_SIZES[1]}
-            orientation="portrait"
-            mode="framed"
-            artworkSrc={SAMPLE_ARTWORKS[0].src}
-            showDepthLight={Boolean(depthUrl)}
-            showGlassSheen
-          />
+          <div className="relative w-full max-w-[680px] h-[min(70vh,590px)] min-h-[360px]">
+            <FrameCanvas
+              skin={previewSkin}
+              size={FRAME_SIZES[1]}
+              orientation="portrait"
+              mode="framed"
+              artworkSrc={SAMPLE_ARTWORKS[0].src}
+              showDepthLight={Boolean(depthUrl)}
+              showGlassSheen
+            />
+          </div>
           <p className="mt-4 font-sans-ui text-xs text-[#5b564e]">
             Live 45° miter test across your uploaded rail sprite + optional depth map
           </p>
@@ -194,12 +196,20 @@ export default function AdminSkinsPage() {
               </span>
               <button
                 onClick={copyConfig}
-                className="text-xs font-medium border-b border-[#141413]"
+                className="min-w-[80px] text-right text-xs font-medium border-b border-[#141413]"
               >
-                {copied ? "Copied!" : "Copy JSON"}
+                {copied ? (
+                  <span key="copied" className="inline-block">
+                    Copied!
+                  </span>
+                ) : (
+                  <span key="copy" className="inline-block">
+                    Copy JSON
+                  </span>
+                )}
               </button>
             </div>
-            <pre className="bg-[#141413] text-[#f6f5f1] p-3 text-[11px] overflow-x-auto leading-relaxed">
+            <pre className="bg-[#141413] text-[#f6f5f1] p-3 h-[216px] text-[11px] overflow-auto leading-relaxed">
               {exportConfig}
             </pre>
           </div>

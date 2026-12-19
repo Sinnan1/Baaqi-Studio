@@ -11,6 +11,9 @@ import {
 } from "@/lib/frames";
 
 const FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
+const ALL_SKINS = FAMILIES.flatMap((family) =>
+  family.variants.map((variant) => ({ family, skin: variant }))
+);
 
 export default function HomeShowcase() {
   const [familyIdx, setFamilyIdx] = useState(2); // Start on Baroque Scroll (iconic ornate showcase)
@@ -19,7 +22,6 @@ export default function HomeShowcase() {
   const family = FAMILIES[familyIdx] ?? FAMILIES[0];
   const skin = family.variants[variantIdx] ?? family.variants[0];
   const size = FRAME_SIZES[1]; // 8x10
-  const faceInches = (skin.faceWidthMm / 25.4).toFixed(1).replace(/\.0$/, "");
 
   const handleSelectFamily = (idx: number) => {
     setFamilyIdx(idx);
@@ -33,7 +35,7 @@ export default function HomeShowcase() {
     >
       {/* Left: Square gallery plate with live 45° miter FrameCanvas */}
       <div className="bg-[var(--stone)] flex flex-col items-center justify-center p-8 md:p-14">
-        <div className="w-full max-w-[500px] flex items-center justify-center">
+        <div className="relative w-full max-w-[500px] h-[345px] md:h-[470px]">
           <FrameCanvas
             skin={skin}
             size={size}
@@ -65,10 +67,10 @@ export default function HomeShowcase() {
                 key={fam.familyId}
                 type="button"
                 onClick={() => handleSelectFamily(idx)}
-                className={`pb-1 transition-colors ${
+                className={`pb-1 border-b transition-colors ${
                   active
-                    ? "text-[var(--ink)] font-medium border-b border-[var(--ink)]"
-                    : "text-[var(--ink-soft)]/65 hover:text-[var(--ink)]"
+                    ? "text-[var(--ink)] font-medium border-[var(--ink)]"
+                    : "text-[var(--ink-soft)]/65 hover:text-[var(--ink)] border-transparent"
                 }`}
               >
                 {fam.familyName}
@@ -77,62 +79,85 @@ export default function HomeShowcase() {
           })}
         </div>
 
-        {/* Center editorial block with Nastaliq Urdu echo */}
-        <div className="px-8 md:px-14 py-12 space-y-5">
-          <div className="flex items-center justify-between gap-4">
-            <p className="font-sans-ui text-xs uppercase tracking-[0.18em] text-[var(--ink-soft)]">
-              {faceInches} in ({skin.faceWidthMm} mm) border · Front Glass
-            </p>
-            {family.urduName && (
-              <span
-                dir="rtl"
-                className="font-urdu text-2xl text-[var(--accent)] leading-none"
-              >
-                {family.urduName}
-              </span>
-            )}
-          </div>
+        {/* Center editorial block — every finish is stacked in one grid cell so
+            switching never changes the block height or shifts the page below. */}
+        <div className="px-8 md:px-14 py-12">
+          <div className="grid">
+            {ALL_SKINS.map(({ family: fam, skin: s }) => {
+              const active = s.id === skin.id;
+              const sFaceInches = (s.faceWidthMm / 25.4)
+                .toFixed(1)
+                .replace(/\.0$/, "");
+              return (
+                <div
+                  key={s.id}
+                  aria-hidden={!active}
+                  inert={!active ? true : undefined}
+                  style={{ gridArea: "1 / 1" }}
+                  className={`space-y-5 ${
+                    active ? "visible" : "invisible pointer-events-none"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="font-sans-ui text-xs uppercase tracking-[0.18em] text-[var(--ink-soft)]">
+                      {sFaceInches} in ({s.faceWidthMm} mm) border · Front Glass
+                    </p>
+                    {fam.urduName && (
+                      <span
+                        dir="rtl"
+                        className="font-urdu text-2xl text-[var(--accent)] leading-none"
+                      >
+                        {fam.urduName}
+                      </span>
+                    )}
+                  </div>
 
-          <h2 className="text-[clamp(2.4rem,4.2vw,3.8rem)] leading-[1.0] font-bold tracking-[-0.025em]">
-            {skin.name}
-          </h2>
-          <p className="text-lg md:text-xl leading-relaxed text-[#2c2925] max-w-[38ch]">
-            {skin.subtitle}
-          </p>
+                  <h2 className="text-[clamp(2.4rem,4.2vw,3.8rem)] leading-[1.0] font-bold tracking-[-0.025em]">
+                    {s.name}
+                  </h2>
+                  <p className="text-lg md:text-xl leading-relaxed text-[#2c2925] max-w-[38ch]">
+                    {s.subtitle}
+                  </p>
 
-          {/* Color dots inside showcase when family has 2+ finishes */}
-          {family.variants.length > 1 && (
-            <div className="flex items-center gap-3 pt-1 font-sans-ui text-xs text-[var(--ink-soft)]">
-              <span className="uppercase tracking-[0.14em]">Finish</span>
-              <div className="flex items-center gap-2">
-                {family.variants.map((v, idx) => {
-                  const active = idx === variantIdx;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      title={v.finishTag}
-                      aria-label={v.finishTag}
-                      onClick={() => setVariantIdx(idx)}
-                      className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                        active
-                          ? "border-[var(--ink)] scale-110 ring-2 ring-[var(--ink)]/20"
-                          : "border-white shadow-sm hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: v.accentHex }}
-                    />
-                  );
-                })}
-              </div>
-              <span className="text-[var(--ink)] font-medium">
-                {skin.finishTag}
-              </span>
-            </div>
-          )}
+                  <div className="flex items-center gap-3 pt-1 font-sans-ui text-xs text-[var(--ink-soft)]">
+                    <span className="uppercase tracking-[0.14em]">Finish</span>
+                    <div className="flex items-center gap-2">
+                      {fam.variants.map((v, idx) => {
+                        const activeVariant = active && idx === variantIdx;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            title={v.finishTag}
+                            aria-label={v.finishTag}
+                            tabIndex={active ? 0 : -1}
+                            onClick={() => {
+                              if (active) setVariantIdx(idx);
+                            }}
+                            className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                              activeVariant
+                                ? "border-[var(--ink)] scale-110 ring-2 ring-[var(--ink)]/20"
+                                : "border-white shadow-sm hover:scale-105"
+                            }`}
+                            style={{ backgroundColor: v.accentHex }}
+                          />
+                        );
+                      })}
+                    </div>
+                    <span className="text-[var(--ink)] font-medium">
+                      {s.finishTag}
+                    </span>
+                  </div>
 
-          <div className="font-sans-ui text-sm text-[var(--ink-soft)] pt-2">
-            From <strong className="text-[var(--ink)]">PKR 2,400</strong> empty ·{" "}
-            <strong className="text-[var(--ink)]">PKR 3,600</strong> framed print
+                  <div className="font-sans-ui text-sm text-[var(--ink-soft)] pt-2">
+                    From <strong className="text-[var(--ink)]">PKR 2,400</strong>{" "}
+                    empty ·{" "}
+                    <strong className="text-[var(--ink)]">PKR 3,600</strong>{" "}
+                    framed print
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

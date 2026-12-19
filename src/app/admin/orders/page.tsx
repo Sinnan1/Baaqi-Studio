@@ -73,15 +73,23 @@ export default function AdminOrdersPage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-6 py-10 space-y-6">
-        <div className="flex items-end justify-between">
+        <div className="flex items-end justify-between gap-3">
           <div>
             <h1 className="font-serif text-4xl font-bold">Production Queue</h1>
             <p className="text-sm text-[#5b564e] mt-1">
               Manage paid orders, update workshop status, enter courier tracking, and download job tickets.
             </p>
           </div>
-          <span className="text-xs font-medium bg-white px-3 py-1.5 border border-[#141413]/10">
-            {orders.length} Order{orders.length === 1 ? "" : "s"}
+          <span className="inline-flex w-[84px] shrink-0 items-center justify-center whitespace-nowrap text-xs font-medium bg-white px-3 py-1.5 border border-[#141413]/10">
+            {orders.length === 1 ? (
+              <span key="one" className="tabular-nums">
+                1 Order
+              </span>
+            ) : (
+              <span key="many" className="tabular-nums">
+                {orders.length} Orders
+              </span>
+            )}
           </span>
         </div>
 
