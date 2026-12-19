@@ -10,9 +10,12 @@ import {
   DEFAULT_FRAME_SKINS,
   FRAME_SIZES,
   SAMPLE_ARTWORKS,
+  getFrameFamilies,
   type Orientation,
   type ProductMode,
 } from "@/lib/frames";
+
+const FRAME_FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
 
 function StudioContent() {
   const searchParams = useSearchParams();
@@ -36,6 +39,8 @@ function StudioContent() {
   const [addedFlash, setAddedFlash] = useState(false);
 
   const skin = DEFAULT_FRAME_SKINS[skinIdx];
+  const activeFamily =
+    FRAME_FAMILIES.find((f) => f.familyId === skin.familyId) ?? FRAME_FAMILIES[0];
   const size = FRAME_SIZES[sizeIdx];
   const price = mode === "framed" ? size.framedPricePkr : size.emptyPricePkr;
   const faceInches = (skin.faceWidthMm / 25.4)
@@ -178,27 +183,75 @@ function StudioContent() {
               </button>
             </div>
 
-            {/* Finish Swatches */}
-            <div className="space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
-                Moulding Finish
-              </p>
-              <div className="grid grid-cols-7 gap-1.5">
-                {DEFAULT_FRAME_SKINS.map((m, idx) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setSkinIdx(idx)}
-                    title={m.name}
-                    className={`aspect-square border-2 p-0.5 bg-[#f6f5f1] transition-all overflow-hidden ${
-                      idx === skinIdx
-                        ? "border-[#141413]"
-                        : "border-transparent hover:border-[#141413]/30"
-                    }`}
-                  >
-                    <FrameSwatch skin={m} />
-                  </button>
-                ))}
+            {/* Design Family Swatches (1 per physical moulding carving) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
+                  Moulding Design
+                </p>
+                <span className="text-[11px] text-[#141413] font-medium">
+                  {activeFamily.familyName}
+                </span>
               </div>
+              <div className="grid grid-cols-4 gap-2">
+                {FRAME_FAMILIES.map((family) => {
+                  const isSelected = family.familyId === activeFamily.familyId;
+                  const displaySkin = isSelected ? skin : family.variants[0];
+                  return (
+                    <button
+                      key={family.familyId}
+                      onClick={() => {
+                        const targetIdx = DEFAULT_FRAME_SKINS.findIndex(
+                          (s) => s.id === family.variants[0].id
+                        );
+                        if (targetIdx >= 0) setSkinIdx(targetIdx);
+                      }}
+                      title={family.familyName}
+                      className={`aspect-square border-2 p-0.5 bg-[#f6f5f1] transition-all overflow-hidden ${
+                        isSelected
+                          ? "border-[#141413]"
+                          : "border-transparent hover:border-[#141413]/30"
+                      }`}
+                    >
+                      <FrameSwatch skin={displaySkin} />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Color / Finish Swatches (only when design has multiple colors) */}
+              {activeFamily.variants.length > 1 && (
+                <div className="flex items-center justify-between pt-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
+                    Color · <strong className="text-[#141413] normal-case tracking-normal font-medium">{skin.finishTag}</strong>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {activeFamily.variants.map((variant) => {
+                      const active = variant.id === skin.id;
+                      return (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          title={variant.finishTag}
+                          aria-label={variant.finishTag}
+                          onClick={() => {
+                            const idx = DEFAULT_FRAME_SKINS.findIndex(
+                              (s) => s.id === variant.id
+                            );
+                            if (idx >= 0) setSkinIdx(idx);
+                          }}
+                          className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                            active
+                              ? "border-[#141413] scale-110 ring-2 ring-[#141413]/20"
+                              : "border-white shadow-sm hover:scale-105"
+                          }`}
+                          style={{ backgroundColor: variant.accentHex }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Size */}

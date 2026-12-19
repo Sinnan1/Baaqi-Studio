@@ -5,6 +5,8 @@ export type Orientation = "portrait" | "landscape";
 export interface FrameSkin {
   id: string;
   slug: string;
+  familyId: string;
+  familyName: string;
   name: string;
   subtitle: string;
   finishTag: string;
@@ -16,6 +18,29 @@ export interface FrameSkin {
   faceWidthMm: number;
   rabbetDepthMm: number;
   accentHex: string;
+}
+
+export interface FrameFamily {
+  familyId: string;
+  familyName: string;
+  variants: FrameSkin[];
+}
+
+export function getFrameFamilies(skins: FrameSkin[] = DEFAULT_FRAME_SKINS): FrameFamily[] {
+  const map = new Map<string, FrameFamily>();
+  for (const skin of skins) {
+    const existing = map.get(skin.familyId);
+    if (existing) {
+      existing.variants.push(skin);
+    } else {
+      map.set(skin.familyId, {
+        familyId: skin.familyId,
+        familyName: skin.familyName,
+        variants: [skin],
+      });
+    }
+  }
+  return Array.from(map.values());
 }
 
 export interface FrameSizeSpec {
@@ -76,6 +101,8 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-woven-gold",
     slug: "woven-gold-tile",
+    familyId: "woven-tile",
+    familyName: "Woven Tile",
     name: "Woven Gold Tile (ZZ 26A-GL)",
     subtitle: "Hand-textured embossed gold brick moulding with warm metallic grooves.",
     finishTag: "Woven Gold",
@@ -91,6 +118,8 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-woven-copper",
     slug: "woven-copper-tile",
+    familyId: "woven-tile",
+    familyName: "Woven Tile",
     name: "Woven Copper Tile (ZZ 26A-CO)",
     subtitle: "Dark espresso-copper embossed brick moulding with brushed wood-grain relief.",
     finishTag: "Woven Copper",
@@ -103,8 +132,26 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
     accentHex: "#5c3422",
   },
   {
+    id: "m-rounded-walnut",
+    slug: "rounded-walnut-brown",
+    familyId: "rounded-walnut",
+    familyName: "Rounded Wood",
+    name: "Rounded Walnut Brown (ZZ 88-BR)",
+    subtitle: "Smooth half-round dark walnut woodgrain moulding with a soft satin sheen.",
+    finishTag: "Walnut Brown",
+    renderMode: "miter_rail",
+    railUrl: "/skins/rounded-walnut-brown/rail.png",
+    depthUrl: "/skins/rounded-walnut-brown/depth.png",
+    filterCss: "none",
+    faceWidthMm: 38,
+    rabbetDepthMm: 18,
+    accentHex: "#4d2717",
+  },
+  {
     id: "m-bronze",
     slug: "antique-bronze-scroll",
+    familyId: "baroque-scroll",
+    familyName: "Baroque Scroll",
     name: "Antique Bronze Scroll",
     subtitle: "Hand-rubbed brown bronze with raised gilt baroque relief and beaded lip.",
     finishTag: "Antique Bronze",
@@ -120,6 +167,8 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-pewter-gold",
     slug: "distressed-pewter-gold",
+    familyId: "distressed-pewter",
+    familyName: "Distressed Pewter",
     name: "Distressed Pewter & Gold",
     subtitle: "Antiqued silver-pewter moulding with warm rust patina and a burnished gilt inner lip.",
     finishTag: "Pewter & Gold",
@@ -135,6 +184,8 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-gold",
     slug: "imperial-gilt-gold",
+    familyId: "baroque-scroll",
+    familyName: "Baroque Scroll",
     name: "Imperial Gilt Gold",
     subtitle: "Luminous warm gold finish highlighting the stippled ground and floral crest.",
     finishTag: "Warm Gold",
@@ -150,6 +201,8 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-ivory",
     slug: "champagne-ivory-scroll",
+    familyId: "baroque-scroll",
+    familyName: "Baroque Scroll",
     name: "Champagne Ivory Scroll",
     subtitle: "Soft desaturated stone-ivory patina suited to nikah and bridal portraits.",
     finishTag: "Champagne Ivory",
@@ -165,6 +218,8 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-obsidian",
     slug: "obsidian-brass-scroll",
+    familyId: "baroque-scroll",
+    familyName: "Baroque Scroll",
     name: "Obsidian & Brass Scroll",
     subtitle: "Deep charcoal bronze with quiet brass edge highlights for modern interiors.",
     finishTag: "Obsidian Brass",
