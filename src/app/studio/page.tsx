@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
@@ -17,6 +17,7 @@ import {
 
 const FRAME_FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
 const DOCK_PEEK = "calc(130px + env(safe-area-inset-bottom))";
+const DOCK_SNAP_TRANSITION = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 function StudioContent() {
   const searchParams = useSearchParams();
@@ -39,6 +40,21 @@ function StudioContent() {
   const [showGlassSheen, setShowGlassSheen] = useState(true);
   const [addedFlash, setAddedFlash] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
+  const dockPanelRef = useRef<HTMLDivElement>(null);
+  const dockBackdropRef = useRef<HTMLDivElement>(null);
+  const dockControlsRef = useRef<HTMLDivElement>(null);
+  const dockDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startOffset: number;
+    offset: number;
+    height: number;
+    lastTime: number;
+    velocity: number;
+    moved: boolean;
+  } | null>(null);
+  const dockLastDragEndRef = useRef(0);
+  const dockSnapTimerRef = useRef<number | null>(null);
 
   const skin = DEFAULT_FRAME_SKINS[skinIdx];
   const activeFamily =
@@ -77,6 +93,185 @@ function StudioContent() {
     });
     setAddedFlash(true);
     setTimeout(() => setAddedFlash(false), 1800);
+  };
+
+  const clearDockInline = () => {
+    if (dockSnapTimerRef.current !== null) {
+      window.clearTimeout(dockSnapTimerRef.current);
+      dockSnapTimerRef.current = null;
+    }
+    const panel = dockPanelRef.current;
+    if (panel) {
+      panel.style.transition = "";
+      panel.style.transform = "";
+    }
+    const backdrop = dockBackdropRef.current;
+    if (backdrop) {
+      backdrop.style.transition = "";
+      backdrop.style.opacity = "";
+      backdrop.style.pointerEvents = "";
+    }
+  };
+
+  // Animate the sheet to its open/closed resting position and hand styling
+  // back to the React class once the transition finishes.
+  const snapDock = (open: boolean) => {
+    const panel = dockPanelRef.current;
+    const backdrop = dockBackdropRef.current;
+    const height = dockControlsRef.current?.getBoundingClientRect().height ?? 0;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (panel && height > 0) {
+      panel.style.transition = reduceMotion ? "none" : DOCK_SNAP_TRANSITION;
+      panel.style.transform = `translateY(${open ? 0 : height}px)`;
+    }
+    if (backdrop) {
+      backdrop.style.transition = reduceMotion ? "none" : "opacity 300ms ease";
+      backdrop.style.opacity = open ? "1" : "0";
+      backdrop.style.pointerEvents = open ? "auto" : "none";
+    }
+
+    setDockOpen(open);
+
+    if (dockSnapTimerRef.current !== null) {
+      window.clearTimeout(dockSnapTimerRef.current);
+    }
+    dockSnapTimerRef.current = window.setTimeout(() => {
+      const panelNow = dockPanelRef.current;
+      const backdropNow = dockBackdropRef.current;
+      if (panelNow) {
+        panelNow.style.transition = "";
+        panelNow.style.transform = "";
+      }
+      if (backdropNow) {
+        backdropNow.style.transition = "";
+        backdropNow.style.opacity = "";
+        backdropNow.style.pointerEvents = "";
+      }
+      dockSnapTimerRef.current = null;
+    }, 330);
+  };
+
+  const toggleDock = () => {
+    // A drag that just ended also emits a click; ignore that one.
+    if (Date.now() - dockLastDragEndRef.current < 350) return;
+    snapDock(!dockOpen);
+  };
+
+  const handleDockPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const panel = dockPanelRef.current;
+    const controlsEl = dockControlsRef.current;
+    if (!panel || !controlsEl) return;
+    const height = controlsEl.getBoundingClientRect().height;
+    if (height <= 0) return;
+
+    if (dockSnapTimerRef.current !== null) {
+      window.clearTimeout(dockSnapTimerRef.current);
+      dockSnapTimerRef.current = null;
+    }
+
+    // Start from the sheet's current visual position so a drag can catch it mid-snap.
+    let currentOffset = dockOpen ? 0 : height;
+    const transform = window.getComputedStyle(panel).transform;
+    if (transform && transform !== "none") {
+      const match = transform.match(/matrix(?:3d)?\(([^)]+)\)/);
+      if (match) {
+        const parts = match[1].split(",");
+        const ty = parseFloat(parts[transform.startsWith("matrix3d") ? 13 : 5]);
+        if (!Number.isNaN(ty)) {
+          currentOffset = Math.max(0, Math.min(height, ty));
+        }
+      }
+    }
+
+    dockDragRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startOffset: currentOffset,
+      offset: currentOffset,
+      height,
+      lastTime: performance.now(),
+      velocity: 0,
+      moved: false,
+    };
+
+    panel.style.transition = "none";
+    panel.style.transform = `translateY(${currentOffset}px)`;
+    const backdrop = dockBackdropRef.current;
+    if (backdrop) {
+      backdrop.style.transition = "none";
+      backdrop.style.opacity = String(1 - currentOffset / height);
+      backdrop.style.pointerEvents = currentOffset < height ? "auto" : "none";
+    }
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events (tests) have no active pointer to capture.
+    }
+  };
+
+  const handleDockPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dockDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.abs(dy) < 6) return;
+      drag.moved = true;
+    }
+    e.preventDefault();
+
+    const offset = Math.max(0, Math.min(drag.height, drag.startOffset + dy));
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastTime);
+    drag.velocity = (offset - drag.offset) / dt;
+    drag.offset = offset;
+    drag.lastTime = now;
+
+    const panel = dockPanelRef.current;
+    if (panel) {
+      panel.style.transition = "none";
+      panel.style.transform = `translateY(${offset}px)`;
+    }
+    const backdrop = dockBackdropRef.current;
+    if (backdrop) {
+      const progress = 1 - offset / drag.height;
+      backdrop.style.transition = "none";
+      backdrop.style.opacity = String(progress);
+      backdrop.style.pointerEvents = progress > 0.02 ? "auto" : "none";
+    }
+  };
+
+  const finishDockDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    cancelled: boolean
+  ) => {
+    const drag = dockDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dockDragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture may already be released.
+    }
+
+    if (!drag.moved) {
+      if (cancelled) clearDockInline();
+      return;
+    }
+
+    dockLastDragEndRef.current = Date.now();
+    const shouldOpen = cancelled
+      ? dockOpen
+      : drag.velocity < -0.35
+      ? true
+      : drag.velocity > 0.35
+      ? false
+      : drag.offset < drag.height * 0.5;
+    snapDock(shouldOpen);
   };
 
   const controls = (
@@ -425,53 +620,77 @@ function StudioContent() {
 
       {/* Controls Panel — mobile bottom dock */}
       <div
+        ref={dockBackdropRef}
         aria-hidden="true"
-        onClick={() => setDockOpen(false)}
-        className={`lg:hidden fixed inset-0 z-30 bg-[#141413]/35 transition-opacity duration-200 ${
+        onClick={() => snapDock(false)}
+        className={`lg:hidden fixed inset-0 z-30 bg-[#141413]/35 transition-opacity duration-300 ${
           dockOpen ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
       <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 font-sans-ui">
-        <div className="bg-white rounded-t-[22px] border-t border-[#141413]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] flex flex-col">
+        <div
+          ref={dockPanelRef}
+          className={`[--dock-h:min(56svh,500px)] bg-white rounded-t-[22px] border-t border-[#141413]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] flex flex-col transition-[transform] duration-300 ease-out ${
+            dockOpen
+              ? "[transform:translateY(0px)]"
+              : "[transform:translateY(var(--dock-h))]"
+          }`}
+        >
           <div className="shrink-0 px-4 pt-2.5 pb-3">
-            <button
-              type="button"
-              onClick={() => setDockOpen((v) => !v)}
-              aria-expanded={dockOpen}
-              aria-controls="studio-dock-controls"
-              className="block w-full text-left"
+            <div
+              onPointerDown={handleDockPointerDown}
+              onPointerMove={handleDockPointerMove}
+              onPointerUp={(e) => finishDockDrag(e, false)}
+              onPointerCancel={(e) => finishDockDrag(e, true)}
+              onLostPointerCapture={(e) => {
+                if (dockDragRef.current) finishDockDrag(e, true);
+              }}
+              className="group cursor-grab touch-none select-none active:cursor-grabbing"
             >
-              <span className="mx-auto mb-2 block h-1 w-10 rounded-full bg-[#141413]/20" />
-              <span className="flex items-center justify-between gap-3">
-                <span className="min-w-0">
-                  <span className="block truncate text-[10px] uppercase tracking-[0.14em] text-[#5b564e]">
-                    {skin.finishTag} · {widthLabel}
+              <button
+                type="button"
+                onClick={toggleDock}
+                aria-expanded={dockOpen}
+                aria-controls="studio-dock-controls"
+                className="block w-full text-left"
+              >
+                <span
+                  aria-hidden="true"
+                  className="mx-auto mb-2 flex h-5 w-14 items-center justify-center"
+                >
+                  <span className="block h-1 w-10 rounded-full bg-[#141413]/25 transition-colors group-active:bg-[#141413]/50" />
+                </span>
+                <span className="flex items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[10px] uppercase tracking-[0.14em] text-[#5b564e]">
+                      {skin.finishTag} · {widthLabel}
+                    </span>
+                    <span className="block truncate font-serif text-lg font-bold leading-tight text-[#141413]">
+                      {skin.name}
+                    </span>
                   </span>
-                  <span className="block truncate font-serif text-lg font-bold leading-tight text-[#141413]">
-                    {skin.name}
+                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[#5b564e]">
+                    {dockOpen ? "Close" : "Customize"}
+                    <svg
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                        dockOpen ? "rotate-180" : ""
+                      }`}
+                    >
+                      <path
+                        d="M5 12.5 10 7.5l5 5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                   </span>
                 </span>
-                <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[#5b564e]">
-                  {dockOpen ? "Close" : "Customize"}
-                  <svg
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    aria-hidden="true"
-                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                      dockOpen ? "rotate-180" : ""
-                    }`}
-                  >
-                    <path
-                      d="M5 12.5 10 7.5l5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-              </span>
-            </button>
+              </button>
+            </div>
 
             <div className="mt-3 flex items-center gap-3">
               <div className="min-w-0 flex-1 leading-tight">
@@ -499,10 +718,11 @@ function StudioContent() {
           </div>
 
           <div
+            ref={dockControlsRef}
             id="studio-dock-controls"
-            className={`${
-              dockOpen ? "block" : "hidden"
-            } h-[min(56svh,500px)] overflow-y-auto border-t border-[#141413]/10 px-4 py-4`}
+            aria-hidden={dockOpen ? undefined : true}
+            inert={dockOpen ? undefined : true}
+            className="h-[var(--dock-h)] overflow-y-auto border-t border-[#141413]/10 px-4 py-4"
           >
             <div className="space-y-3">{controls}</div>
             <p className="pt-3 text-[11px] text-center text-[#5b564e]">
