@@ -3,6 +3,7 @@
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import FrameCanvas from "@/components/FrameCanvas";
+import FrameSwatch from "@/components/FrameSwatch";
 import SiteHeader from "@/components/SiteHeader";
 import { addBagItem } from "@/lib/store";
 import {
@@ -182,25 +183,19 @@ function StudioContent() {
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
                 Moulding Finish
               </p>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-7 gap-1.5">
                 {DEFAULT_FRAME_SKINS.map((m, idx) => (
                   <button
                     key={m.id}
                     onClick={() => setSkinIdx(idx)}
                     title={m.name}
-                    className={`aspect-square border-2 p-1 bg-[#f6f5f1] transition-all overflow-hidden ${
+                    className={`aspect-square border-2 p-0.5 bg-[#f6f5f1] transition-all overflow-hidden ${
                       idx === skinIdx
                         ? "border-[#141413]"
                         : "border-transparent hover:border-[#141413]/30"
                     }`}
                   >
-                    <div
-                      className="w-full h-full bg-cover bg-center"
-                      style={{
-                        backgroundImage: `url(${m.cornerUrl ?? m.railUrl})`,
-                        filter: m.filterCss,
-                      }}
-                    />
+                    <FrameSwatch skin={m} />
                   </button>
                 ))}
               </div>

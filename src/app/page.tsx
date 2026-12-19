@@ -1,6 +1,7 @@
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import HomeShowcase from "@/components/HomeShowcase";
+import FrameSwatch from "@/components/FrameSwatch";
 import { DEFAULT_FRAME_SKINS, SAMPLE_ARTWORKS } from "@/lib/frames";
 
 export default function HomePage() {
@@ -48,13 +49,13 @@ export default function HomePage() {
             Heirloom Glass
           </h2>
           <p className="md:col-span-5 text-base md:text-lg text-[#4e4a42] leading-relaxed">
-            Five launch finishes sculpted for bridal portraits, nikah
+            Seven launch finishes sculpted for bridal portraits, nikah
             keepsakes, and warm Pakistani interiors. Order framed with your
             photo or empty with front glass.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
           {DEFAULT_FRAME_SKINS.map((m, idx) => (
             <Link
               key={m.id}
@@ -62,11 +63,12 @@ export default function HomePage() {
               className="group block space-y-3"
             >
               <div className="aspect-square bg-[#ece9e0] p-6 overflow-hidden flex items-center justify-center">
-                <img
-                  src={m.cornerUrl ?? m.railUrl}
-                  alt={m.name}
-                  className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
-                  style={{ filter: m.filterCss }}
+                <FrameSwatch
+                  skin={m}
+                  resolution={280}
+                  pad={20}
+                  thick={78}
+                  className="transition-transform duration-500 group-hover:scale-[1.03]"
                 />
               </div>
               <div className="font-sans-ui flex items-baseline justify-between gap-2">
