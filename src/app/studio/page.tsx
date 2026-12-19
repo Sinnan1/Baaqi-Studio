@@ -37,6 +37,10 @@ function StudioContent() {
   const skin = DEFAULT_FRAME_SKINS[skinIdx];
   const size = FRAME_SIZES[sizeIdx];
   const price = mode === "framed" ? size.framedPricePkr : size.emptyPricePkr;
+  const faceInches = (skin.faceWidthMm / 25.4)
+    .toFixed(1)
+    .replace(/\.0$/, "");
+  const widthLabel = `${faceInches} in (${skin.faceWidthMm} mm)`;
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -68,28 +72,30 @@ function StudioContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1] text-[#141413] flex flex-col">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#f6f5f1] text-[#141413] flex flex-col">
       <SiteHeader sectionLabel="Studio" />
 
       {/* Main split workspace */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
         {/* Live Canvas Stage */}
         <section
-          className={`lg:col-span-8 flex flex-col items-center justify-center p-6 md:p-12 transition-colors relative ${
+          className={`lg:col-span-8 flex flex-col items-center justify-center p-4 md:p-8 transition-colors relative overflow-hidden ${
             backdrop === "room" ? "bg-[#ddd7ca]" : "bg-[#eeebe2]"
           }`}
         >
-          <div className="absolute top-5 left-6 font-sans-ui text-xs text-[#5b564e] flex items-center gap-3">
+          <div className="absolute top-4 left-6 font-sans-ui text-xs text-[#5b564e] flex items-center gap-2.5">
             <span>
               {orientation === "landscape"
                 ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
                 : `${size.innerWidthMm} × ${size.innerHeightMm} mm`}
             </span>
             <span>·</span>
-            <span>{skin.faceWidthMm} mm moulding</span>
+            <span className="font-medium text-[#141413]">
+              {widthLabel} border
+            </span>
           </div>
 
-          <div className="absolute top-4 right-6 font-sans-ui text-xs flex bg-white/75 p-1 rounded-full border border-[#141413]/10">
+          <div className="absolute top-3.5 right-6 font-sans-ui text-xs flex bg-white/75 p-1 rounded-full border border-[#141413]/10">
             <button
               onClick={() => setBackdrop("gallery")}
               className={`px-3 py-1 rounded-full transition-colors ${
@@ -110,7 +116,7 @@ function StudioContent() {
             </button>
           </div>
 
-          <div className="flex items-center justify-center my-8">
+          <div className="flex items-center justify-center my-4">
             <FrameCanvas
               skin={skin}
               size={size}
@@ -127,20 +133,22 @@ function StudioContent() {
             <div className="w-[70%] max-w-lg h-3 bg-[#6d573f] opacity-85" />
           )}
 
-          <p className="mt-4 font-sans-ui text-xs text-[#5b564e]">
+          <p className="mt-2 font-sans-ui text-xs text-[#5b564e]">
             Move cursor across the frame to preview moving gold relief &amp; glass sheen
           </p>
         </section>
 
         {/* Controls Panel */}
-        <aside className="lg:col-span-4 bg-white border-t lg:border-t-0 lg:border-l border-[#141413]/10 p-6 md:p-8 flex flex-col justify-between gap-6 font-sans-ui">
-          <div className="space-y-6">
+        <aside className="lg:col-span-4 bg-white border-t lg:border-t-0 lg:border-l border-[#141413]/10 p-5 md:p-6 lg:overflow-y-auto flex flex-col justify-between gap-4 font-sans-ui">
+          <div className="space-y-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.14em] text-[#5b564e]">
-                {skin.finishTag}
+              <p className="text-[11px] uppercase tracking-[0.14em] text-[#5b564e]">
+                {skin.finishTag} · {widthLabel}
               </p>
-              <h1 className="font-serif text-3xl font-bold mt-1">{skin.name}</h1>
-              <p className="text-sm text-[#5b564e] mt-1.5 leading-relaxed">
+              <h1 className="font-serif text-3xl font-bold mt-0.5 leading-tight">
+                {skin.name}
+              </h1>
+              <p className="text-xs text-[#5b564e] mt-1 leading-relaxed">
                 {skin.subtitle}
               </p>
             </div>
