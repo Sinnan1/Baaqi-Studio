@@ -28,15 +28,12 @@ export default function HomePage() {
 
         {/* Foreground editorial Roman + Urdu lockup */}
         <div className="animate-baaqi-rise relative z-10 pt-8 md:pt-14 flex flex-col items-start">
-          <p
-            dir="rtl"
-            className="font-urdu font-semibold text-[clamp(2rem,4.5vw,3.6rem)] text-[var(--brass)] leading-[1.6] mb-1"
-          >
-            باقی رہ جاتا ہے
-          </p>
-          <h1 className="text-[clamp(4.8rem,19vw,16.5rem)] font-bold leading-[0.78] tracking-[-0.048em] text-[var(--ink)] select-none">
+          <h1 className="text-[clamp(5.2rem,21vw,18rem)] font-bold leading-[0.76] tracking-[-0.05em] text-[var(--ink)] select-none">
             BAAQI
           </h1>
+          <p className="mt-4 md:mt-6 font-sans-ui text-xs md:text-sm uppercase tracking-[0.26em] text-[var(--ink-soft)]">
+            Lahore framing for what endures
+          </p>
         </div>
 
         {/* Bottom quiet statement & primary action */}
@@ -75,13 +72,11 @@ export default function HomePage() {
           <div className="lg:col-span-5 lg:pt-4">
             <p
               dir="rtl"
-              className="font-urdu font-semibold text-[clamp(2.4rem,4.6vw,4rem)] leading-[1.9] text-[var(--ink)]"
+              className="font-urdu font-semibold text-[clamp(2.5rem,4.8vw,4.2rem)] leading-[1.95] text-[var(--ink)]"
             >
-              تصویر ہی وہ شے ہے
+              لمحے گزر جاتے ہیں۔
               <br />
-              جو وقت کے بعد
-              <br />
-              باقی رہتی ہے۔
+              تصویر رہ جاتی ہے۔
             </p>
           </div>
 
@@ -262,9 +257,9 @@ export default function HomePage() {
           </h2>
           <span
             dir="rtl"
-            className="font-urdu text-[clamp(2.8rem,6vw,5rem)] text-[#c9a86a] leading-[1.2]"
+            className="font-urdu font-bold text-[clamp(4rem,10vw,8.5rem)] text-[#c9a86a] leading-[1.15] select-none"
           >
-            باقی رہ جائے
+            باقی۔
           </span>
         </div>
 
