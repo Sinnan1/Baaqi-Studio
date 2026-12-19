@@ -244,7 +244,6 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
 ];
 
 export const SAMPLE_ARTWORKS = [
+  { id: "lahore", label: "Shalimar Gardens, Lahore", src: "/samples/lahore.jpg" },
   { id: "floral", label: "Still Life Floral", src: "/samples/floral.webp" },
-  { id: "lahore", label: "Shalimar Gardens", src: "/samples/lahore.jpg" },
-  { id: "portrait", label: "Archival Portrait", src: "/samples/portrait.jpg" },
 ];

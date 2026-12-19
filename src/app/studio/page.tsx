@@ -142,7 +142,12 @@ function StudioContent() {
           )}
 
           <p className="mt-2 font-sans-ui text-xs text-[#5b564e]">
-            Move cursor across the frame to preview moving gold relief &amp; glass sheen
+            <span className="hidden md:inline">
+              Move cursor across the frame to preview moving relief &amp; glass sheen
+            </span>
+            <span className="md:hidden">
+              Slide across the frame to preview relief &amp; glass sheen
+            </span>
           </p>
         </section>
 
@@ -306,9 +311,9 @@ function StudioContent() {
             {mode === "framed" && (
               <div className="space-y-1.5">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
-                  Your Photo (Epson L18050 Borderless)
+                  Your Photograph
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {SAMPLE_ARTWORKS.map((art) => (
                     <button
                       key={art.id}

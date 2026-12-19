@@ -40,7 +40,7 @@ export default function HomePage() {
         <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-end gap-8 pt-12">
           <div className="lg:col-span-6 space-y-5">
             <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--ink-soft)]">
-              Lahore · Archival Framing &amp; Pigment Prints
+              Lahore · Archival Fine-Art Prints &amp; Framing
             </p>
             <div className="flex flex-wrap items-center gap-4">
               <Link
@@ -89,10 +89,9 @@ export default function HomePage() {
               generations.
             </p>
             <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[52ch] leading-relaxed">
-              Every photograph we print is rendered in 6-color archival dye ink
-              at 360 DPI on our Epson EcoTank L18050 in Lahore, cured, and
-              sealed behind clear front glass inside ornate mouldings chosen to
-              endure.
+              Every photograph is printed in 6-color archival color, cured
+              in-house, and hand-sealed behind clear front glass in Lahore
+              inside ornate mouldings chosen to endure.
             </p>
           </div>
         </div>
@@ -135,25 +134,29 @@ export default function HomePage() {
                   <FrameSwatch skin={lead} />
                 </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-2xl font-bold leading-none group-hover:text-[var(--brass)] transition-colors">
+                <div className="space-y-2.5">
+                  <div className="flex flex-col items-start gap-1">
+                    <h3 className="text-2xl font-bold leading-tight group-hover:text-[var(--brass)] transition-colors">
                       {family.familyName}
                     </h3>
                     {family.urduName && (
                       <span
                         dir="rtl"
-                        className="font-urdu text-lg text-[var(--ink-soft)] leading-none"
+                        className="font-urdu text-lg text-[var(--ink-soft)] leading-[1.6]"
                       >
                         {family.urduName}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between font-sans-ui text-xs text-[var(--ink-soft)]">
-                    <span>
-                      {inches} in · {family.variants.length}{" "}
-                      {family.variants.length === 1 ? "finish" : "finishes"}
+                  <div className="flex items-center justify-between font-sans-ui text-xs text-[var(--ink-soft)] pt-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{inches} in</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {family.variants.length}{" "}
+                        {family.variants.length === 1 ? "finish" : "finishes"}
+                      </span>
                     </span>
                     <div className="flex items-center gap-1.5">
                       {family.variants.map((v) => (
@@ -203,8 +206,8 @@ export default function HomePage() {
               <h3 className="text-2xl font-bold">On the first hour</h3>
               <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
                 Upload your portrait or choose an empty frame in the Studio. We
-                verify crop safety against the rabbet lip before printing
-                borderless at 360 DPI sRGB on our Epson EcoTank L18050.
+                check every edge and proportion carefully before printing in
+                6-color archival color.
               </p>
             </div>
           </article>
@@ -228,12 +231,8 @@ export default function HomePage() {
           </article>
 
           <article className="space-y-5">
-            <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)]">
-              <img
-                src={SAMPLE_ARTWORKS[2].src}
-                alt="Archival framed wedding portrait"
-                className="w-full h-full object-cover"
-              />
+            <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)] p-6 flex items-center justify-center">
+              <FrameSwatch skin={DEFAULT_FRAME_SKINS[4]} />
             </div>
             <div className="space-y-2">
               <h3 className="text-2xl font-bold">Across Pakistan</h3>
@@ -302,13 +301,13 @@ export default function HomePage() {
           </div>
           <div className="space-y-2">
             <p className="font-semibold text-[var(--paper)]">Sizes</p>
-            <p className="text-[#a8a194]">5 × 7 · 8 × 10</p>
-            <p className="text-[#a8a194]">A4 · A3</p>
+            <p className="text-[#a8a194]">5 × 7 &nbsp;·&nbsp; 8 × 10</p>
+            <p className="text-[#a8a194]">A4 &nbsp;·&nbsp; A3</p>
           </div>
           <div className="space-y-2">
             <p className="font-semibold text-[var(--paper)]">Payment</p>
             <p className="text-[#a8a194]">100% Prepaid Only</p>
-            <p className="text-[#a8a194]">Raast · Cards · Apple Pay</p>
+            <p className="text-[#a8a194]">Raast &nbsp;·&nbsp; Cards &nbsp;·&nbsp; Apple Pay</p>
           </div>
         </div>
 
@@ -323,8 +322,8 @@ export default function HomePage() {
             باقی
           </div>
         </div>
-        <p className="mt-4 font-sans-ui text-xs text-[#a8a194]">
-          © 2026 BAAQI (باقی). Standalone bespoke framing studio, Lahore.
+        <p className="mt-4 font-sans-ui text-xs text-[#a8a194]" dir="ltr">
+          © 2026 BAAQI (<span dir="rtl" className="font-urdu text-sm">باقی</span>). Standalone bespoke framing studio, Lahore.
         </p>
       </footer>
     </div>

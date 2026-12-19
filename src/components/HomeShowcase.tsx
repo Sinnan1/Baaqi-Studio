@@ -45,7 +45,12 @@ export default function HomeShowcase() {
           />
         </div>
         <p className="mt-5 font-sans-ui text-xs text-[var(--ink-soft)] tracking-wide text-center">
-          Move your cursor across the moulding to see live depth-mapped relief &amp; glass sheen
+          <span className="hidden md:inline">
+            Move your cursor across the moulding to inspect relief &amp; glass sheen
+          </span>
+          <span className="md:hidden">
+            Touch &amp; slide across the moulding or tap a finish to inspect relief
+          </span>
         </p>
       </div>
 

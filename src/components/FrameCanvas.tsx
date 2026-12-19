@@ -434,6 +434,7 @@ export default function FrameCanvas({
     <canvas
       ref={canvasRef}
       onPointerMove={handlePointerMove}
+      onPointerDown={handlePointerMove}
       className={`max-w-full h-auto cursor-crosshair ${className}`}
     />
   );
