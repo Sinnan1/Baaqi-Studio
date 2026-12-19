@@ -122,11 +122,35 @@ export default function FrameCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const depthBufRef = useRef<HTMLCanvasElement | null>(null);
   const [pointer, setPointer] = useState({ x: 0.3, y: 0.25 });
+  const [availWidth, setAvailWidth] = useState<number>(620);
   const [loaded, setLoaded] = useState<{
     rail: HTMLImageElement | null;
     depth: HTMLImageElement | null;
     art: HTMLImageElement | null;
   }>({ rail: null, depth: null, art: null });
+
+  useEffect(() => {
+    const updateWidth = () => {
+      const parentW = canvasRef.current?.parentElement?.clientWidth;
+      if (parentW && parentW > 0) {
+        setAvailWidth(parentW);
+      } else if (typeof window !== "undefined") {
+        setAvailWidth(window.innerWidth - 32);
+      }
+    };
+    updateWidth();
+    window.addEventListener("resize", updateWidth);
+    const parent = canvasRef.current?.parentElement;
+    let ro: ResizeObserver | null = null;
+    if (parent && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateWidth);
+      ro.observe(parent);
+    }
+    return () => {
+      window.removeEventListener("resize", updateWidth);
+      ro?.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -187,8 +211,10 @@ export default function FrameCanvas({
     const faceMm = faceWidthOverrideMm ?? skin.faceWidthMm;
 
     const scaleBase = backdrop === "room" ? 0.72 : 1.0;
-    const targetMaxH = 490;
-    const targetMaxW = 620;
+    const isNarrow = availWidth < 460;
+    const pad = isNarrow ? 22 : 44;
+    const targetMaxW = Math.max(180, Math.min(620, availWidth - pad * 2));
+    const targetMaxH = isNarrow ? 300 : 490;
     const rawW = realW + faceMm * 2;
     const rawH = realH + faceMm * 2;
     const fitScale = Math.min(targetMaxW / rawW, targetMaxH / rawH, 1.06);
@@ -196,8 +222,7 @@ export default function FrameCanvas({
 
     const innerW = Math.round(realW * pxPerMm);
     const innerH = Math.round(realH * pxPerMm);
-    const thick = Math.max(18, Math.round(faceMm * pxPerMm));
-    const pad = 44;
+    const thick = Math.max(14, Math.round(faceMm * pxPerMm));
 
     const outerW = innerW + thick * 2;
     const outerH = innerH + thick * 2;
@@ -420,6 +445,7 @@ export default function FrameCanvas({
     faceWidthOverrideMm,
     backdrop,
     pointer,
+    availWidth,
   ]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {

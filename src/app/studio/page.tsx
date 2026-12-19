@@ -124,7 +124,7 @@ function StudioContent() {
             </div>
           </div>
 
-          <div className="flex items-center justify-center my-2 min-h-0">
+          <div className="w-full flex items-center justify-center my-2 min-h-[344px] sm:min-h-[380px] lg:min-h-0 flex-1">
             <FrameCanvas
               skin={skin}
               size={size}
