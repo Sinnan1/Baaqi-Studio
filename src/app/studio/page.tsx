@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import FrameCanvas from "@/components/FrameCanvas";
+import BagDrawer from "@/components/BagDrawer";
+import { addBagItem, getBag } from "@/lib/store";
 import {
   DEFAULT_FRAME_SKINS,
   FRAME_SIZES,
@@ -21,7 +23,22 @@ export default function StudioPage() {
   const [showDepthLight, setShowDepthLight] = useState(true);
   const [showGlassSheen, setShowGlassSheen] = useState(true);
   const [bagCount, setBagCount] = useState(0);
+  const [bagOpen, setBagOpen] = useState(false);
   const [addedFlash, setAddedFlash] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const count = getBag().reduce((s, i) => s + i.quantity, 0);
+      setBagCount(count);
+    };
+    sync();
+    window.addEventListener("frame-atelier-store-update", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("frame-atelier-store-update", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
 
   const skin = DEFAULT_FRAME_SKINS[skinIdx];
   const size = FRAME_SIZES[sizeIdx];
@@ -36,8 +53,24 @@ export default function StudioPage() {
   };
 
   const handleAddToBag = () => {
-    setBagCount((c) => c + 1);
+    addBagItem({
+      mouldingId: skin.id,
+      mouldingName: skin.name,
+      finishTag: skin.finishTag,
+      sizeCode: size.code,
+      sizeLabel: size.label,
+      dimensionsMm:
+        orientation === "landscape"
+          ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
+          : `${size.innerWidthMm} × ${size.innerHeightMm} mm`,
+      mode,
+      orientation,
+      unitPricePkr: price,
+      artworkSrc: mode === "framed" ? artworkSrc : null,
+      cornerUrl: skin.cornerUrl,
+    });
     setAddedFlash(true);
+    setBagOpen(true);
     setTimeout(() => setAddedFlash(false), 1800);
   };
 
@@ -58,7 +91,10 @@ export default function StudioPage() {
           >
             Skin Maker
           </Link>
-          <button className="font-medium border-b border-[#141413] pb-0.5">
+          <button
+            onClick={() => setBagOpen(true)}
+            className="font-medium border-b border-[#141413] pb-0.5"
+          >
             Bag ({bagCount})
           </button>
         </div>
@@ -323,6 +359,7 @@ export default function StudioPage() {
           </div>
         </aside>
       </div>
+      <BagDrawer open={bagOpen} onClose={() => setBagOpen(false)} />
     </div>
   );
 }
