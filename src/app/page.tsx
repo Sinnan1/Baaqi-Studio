@@ -36,7 +36,7 @@ export default function HomePage() {
 
           <div className="lg:col-span-4 flex lg:justify-end items-start pt-2 lg:pt-2">
             <img
-              src="/brand/baaqi-mark-brass.png"
+              src="/brand/baaqi-mark-oxblood.png"
               alt="باقی"
               className="w-[clamp(9rem,22vw,20rem)] h-auto select-none"
             />
@@ -85,7 +85,7 @@ export default function HomePage() {
           </div>
 
           <div className="lg:col-span-6 lg:col-start-7 space-y-6 lg:pt-8">
-            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--brass)]">
+            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--accent)]">
               The Meaning of BAAQI
             </p>
             <p className="text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.15] tracking-[-0.02em] text-[var(--ink)]">
@@ -140,7 +140,7 @@ export default function HomePage() {
 
                 <div className="space-y-2.5">
                   <div className="flex flex-col items-start gap-1">
-                    <h3 className="text-2xl font-bold leading-tight group-hover:text-[var(--brass)] transition-colors">
+                    <h3 className="text-2xl font-bold leading-tight group-hover:text-[var(--accent)] transition-colors">
                       {family.familyName}
                     </h3>
                     {family.urduName && (
@@ -191,7 +191,7 @@ export default function HomePage() {
           </h2>
           <p
             dir="rtl"
-            className="md:col-span-4 md:text-right font-urdu text-2xl md:text-3xl text-[var(--brass)]"
+            className="md:col-span-4 md:text-right font-urdu text-2xl md:text-3xl text-[var(--accent)]"
           >
             لاہور میں تیار کردہ
           </p>
@@ -259,7 +259,7 @@ export default function HomePage() {
             remains.
           </h2>
           <img
-            src="/brand/baaqi-mark-gold.png"
+            src="/brand/baaqi-mark-bone.png"
             alt="باقی"
             className="w-[clamp(8rem,18vw,16rem)] h-auto select-none"
           />
@@ -319,7 +319,7 @@ export default function HomePage() {
             BAAQI
           </div>
           <img
-            src="/brand/baaqi-mark-gold.png"
+            src="/brand/baaqi-mark-bone.png"
             alt="باقی"
             className="w-[clamp(5.5rem,14vw,12rem)] h-auto opacity-90 select-none pb-2"
           />

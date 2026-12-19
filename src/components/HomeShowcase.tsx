@@ -86,7 +86,7 @@ export default function HomeShowcase() {
             {family.urduName && (
               <span
                 dir="rtl"
-                className="font-urdu text-2xl text-[var(--brass)] leading-none"
+                className="font-urdu text-2xl text-[var(--accent)] leading-none"
               >
                 {family.urduName}
               </span>

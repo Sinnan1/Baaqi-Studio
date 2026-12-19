@@ -112,7 +112,7 @@ export default function AdminOrdersPage() {
                     <div className="flex items-center gap-3">
                       <Link
                         href={`/track/${order.orderCode}`}
-                        className="font-serif text-2xl font-bold hover:text-[#8f6b29]"
+                        className="font-serif text-2xl font-bold hover:text-[var(--accent)]"
                       >
                         {order.orderCode}
                       </Link>

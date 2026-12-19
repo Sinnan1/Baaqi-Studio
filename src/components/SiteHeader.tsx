@@ -42,7 +42,7 @@ export default function SiteHeader({
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-[var(--ink)] hover:text-[var(--brass)] transition-colors"
+            className="flex items-center gap-2.5 text-[var(--ink)] hover:text-[var(--accent)] transition-colors"
           >
             <span className="font-bold tracking-[0.22em] uppercase text-sm">
               BAAQI
@@ -63,26 +63,26 @@ export default function SiteHeader({
         <nav className="flex items-center gap-6 md:gap-8 text-[var(--ink)]">
           <Link
             href="/#collection"
-            className="hidden sm:inline hover:text-[var(--brass)] transition-colors"
+            className="hidden sm:inline hover:text-[var(--accent)] transition-colors"
           >
             Collection
           </Link>
           <Link
             href="/#craft"
-            className="hidden sm:inline hover:text-[var(--brass)] transition-colors"
+            className="hidden sm:inline hover:text-[var(--accent)] transition-colors"
           >
             Craft
           </Link>
           <Link
             href="/studio"
-            className="hover:text-[var(--brass)] transition-colors"
+            className="hover:text-[var(--accent)] transition-colors"
           >
             Studio
           </Link>
           <button
             type="button"
             onClick={() => setBagOpen(true)}
-            className="font-medium border-b border-[var(--ink)] pb-0.5 hover:text-[var(--brass)] hover:border-[var(--brass)] transition-colors"
+            className="font-medium border-b border-[var(--ink)] pb-0.5 hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
           >
             Bag ({bagCount})
           </button>

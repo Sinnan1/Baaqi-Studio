@@ -159,7 +159,7 @@ export default function AdminSkinsPage() {
                 max={70}
                 value={faceWidthMm}
                 onChange={(e) => setFaceWidthMm(Number(e.target.value))}
-                className="w-full accent-[#8f6b29]"
+                className="w-full accent-[#6b1f26]"
               />
             </label>
             <label className="space-y-1">
@@ -173,7 +173,7 @@ export default function AdminSkinsPage() {
                 max={35}
                 value={rabbetDepthMm}
                 onChange={(e) => setRabbetDepthMm(Number(e.target.value))}
-                className="w-full accent-[#8f6b29]"
+                className="w-full accent-[#6b1f26]"
               />
             </label>
           </div>
