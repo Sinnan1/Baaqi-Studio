@@ -187,7 +187,12 @@ export default function FrameCanvas({
     const faceMm = faceWidthOverrideMm ?? skin.faceWidthMm;
 
     const scaleBase = backdrop === "room" ? 0.72 : 1.0;
-    const pxPerMm = 1.06 * scaleBase;
+    const targetMaxH = 490;
+    const targetMaxW = 620;
+    const rawW = realW + faceMm * 2;
+    const rawH = realH + faceMm * 2;
+    const fitScale = Math.min(targetMaxW / rawW, targetMaxH / rawH, 1.06);
+    const pxPerMm = fitScale * scaleBase;
 
     const innerW = Math.round(realW * pxPerMm);
     const innerH = Math.round(realH * pxPerMm);

@@ -116,7 +116,7 @@ function StudioContent() {
             </button>
           </div>
 
-          <div className="flex items-center justify-center my-2 min-h-0 max-h-[calc(100vh-160px)]">
+          <div className="flex items-center justify-center my-2 min-h-0">
             <FrameCanvas
               skin={skin}
               size={size}
@@ -126,7 +126,6 @@ function StudioContent() {
               showDepthLight={showDepthLight}
               showGlassSheen={showGlassSheen}
               backdrop={backdrop}
-              className="max-h-[calc(100vh-175px)] w-auto"
             />
           </div>
 
