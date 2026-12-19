@@ -99,7 +99,7 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
     depthUrl: "/skins/distressed-pewter-gold/depth.png",
     cornerUrl: "/skins/distressed-pewter-gold/corner.png",
     filterCss: "none",
-    faceWidthMm: 42,
+    faceWidthMm: 51,
     rabbetDepthMm: 18,
     accentHex: "#a88d68",
   },
