@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import React, { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import FrameCanvas from "@/components/FrameCanvas";
-import BagDrawer from "@/components/BagDrawer";
-import { addBagItem, getBag } from "@/lib/store";
+import SiteHeader from "@/components/SiteHeader";
+import { addBagItem } from "@/lib/store";
 import {
   DEFAULT_FRAME_SKINS,
   FRAME_SIZES,
@@ -13,32 +13,26 @@ import {
   type ProductMode,
 } from "@/lib/frames";
 
-export default function StudioPage() {
-  const [skinIdx, setSkinIdx] = useState(0);
+function StudioContent() {
+  const searchParams = useSearchParams();
+  const initialSlug = searchParams.get("moulding");
+  const initialMode = searchParams.get("mode");
+  const initialSkinIdx = Math.max(
+    0,
+    DEFAULT_FRAME_SKINS.findIndex((s) => s.slug === initialSlug)
+  );
+
+  const [skinIdx, setSkinIdx] = useState(initialSkinIdx);
   const [sizeIdx, setSizeIdx] = useState(1); // 8x10
   const [orientation, setOrientation] = useState<Orientation>("portrait");
-  const [mode, setMode] = useState<ProductMode>("framed");
+  const [mode, setMode] = useState<ProductMode>(
+    initialMode === "empty" ? "empty" : "framed"
+  );
   const [backdrop, setBackdrop] = useState<"gallery" | "room">("gallery");
   const [artworkSrc, setArtworkSrc] = useState<string>(SAMPLE_ARTWORKS[0].src);
   const [showDepthLight, setShowDepthLight] = useState(true);
   const [showGlassSheen, setShowGlassSheen] = useState(true);
-  const [bagCount, setBagCount] = useState(0);
-  const [bagOpen, setBagOpen] = useState(false);
   const [addedFlash, setAddedFlash] = useState(false);
-
-  useEffect(() => {
-    const sync = () => {
-      const count = getBag().reduce((s, i) => s + i.quantity, 0);
-      setBagCount(count);
-    };
-    sync();
-    window.addEventListener("frame-atelier-store-update", sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("frame-atelier-store-update", sync);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
 
   const skin = DEFAULT_FRAME_SKINS[skinIdx];
   const size = FRAME_SIZES[sizeIdx];
@@ -70,35 +64,12 @@ export default function StudioPage() {
       cornerUrl: skin.cornerUrl,
     });
     setAddedFlash(true);
-    setBagOpen(true);
     setTimeout(() => setAddedFlash(false), 1800);
   };
 
   return (
     <div className="min-h-screen bg-[#f6f5f1] text-[#141413] flex flex-col">
-      {/* Top bar */}
-      <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[#141413]/10 font-sans-ui text-sm bg-[#f6f5f1]/95 sticky top-0 z-20">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="font-semibold tracking-[0.14em] uppercase">
-            Frame Atelier
-          </Link>
-          <span className="text-[#5b564e] hidden sm:inline">/ Studio</span>
-        </div>
-        <div className="flex items-center gap-6">
-          <Link
-            href="/admin/skins"
-            className="text-[#5b564e] hover:text-[#141413] transition-colors"
-          >
-            Skin Maker
-          </Link>
-          <button
-            onClick={() => setBagOpen(true)}
-            className="font-medium border-b border-[#141413] pb-0.5"
-          >
-            Bag ({bagCount})
-          </button>
-        </div>
-      </header>
+      <SiteHeader sectionLabel="Studio" />
 
       {/* Main split workspace */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12">
@@ -359,7 +330,20 @@ export default function StudioPage() {
           </div>
         </aside>
       </div>
-      <BagDrawer open={bagOpen} onClose={() => setBagOpen(false)} />
     </div>
+  );
+}
+
+export default function StudioPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#f6f5f1] flex items-center justify-center font-sans-ui text-sm text-[#5b564e]">
+          Loading Studio…
+        </div>
+      }
+    >
+      <StudioContent />
+    </Suspense>
   );
 }
