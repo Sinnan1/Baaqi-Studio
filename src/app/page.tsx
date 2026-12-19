@@ -26,10 +26,10 @@ export default function HomePage() {
         {/* Foreground editorial Roman + sweeping Urdu lockup */}
         <div className="animate-baaqi-rise relative z-10 grid grid-cols-1 lg:grid-cols-12 items-start gap-4 pt-6 md:pt-12">
           <div className="lg:col-span-8">
-            <h1 className="text-[clamp(4.8rem,18vw,16.5rem)] font-bold leading-[0.78] tracking-[-0.05em] text-[var(--ink)] select-none">
+            <h1 className="text-[clamp(4.8rem,18vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.05em] text-[var(--ink)] select-none">
               BAAQI
             </h1>
-            <p className="mt-4 md:mt-6 font-sans-ui text-xs md:text-sm uppercase tracking-[0.26em] text-[var(--ink-soft)]">
+            <p className="mt-7 md:mt-10 font-sans-ui text-xs md:text-sm uppercase tracking-[0.26em] text-[var(--ink-soft)]">
               Lahore · Archival Fine-Art Prints &amp; Framing
             </p>
           </div>
@@ -49,7 +49,7 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-4">
               <Link
                 href="/studio"
-                className="inline-flex items-center justify-center font-sans-ui text-sm font-medium bg-[var(--ink)] text-[var(--paper)] px-8 py-4 tracking-wide hover:bg-[#2c2924] transition-colors"
+                className="inline-flex items-center justify-center font-sans-ui text-sm font-medium bg-[var(--accent)] text-[var(--paper)] px-8 py-4 tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
               >
                 Enter the Studio
               </Link>
@@ -70,13 +70,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. EDITORIAL MEANING SPREAD (ASYMMETRIC URDU / ENGLISH POSTER) */}
-      <section className="bg-[var(--paper)] px-6 md:px-12 py-28 md:py-36">
+      {/* 2. EDITORIAL MEANING SPREAD (FULL-BLEED OXBLOOD SIGNATURE BAND) */}
+      <section className="bg-[var(--accent)] text-[var(--paper)] px-6 md:px-12 py-28 md:py-36">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           <div className="lg:col-span-5 lg:pt-4">
             <p
               dir="rtl"
-              className="font-urdu font-semibold text-[clamp(2.5rem,4.8vw,4.2rem)] leading-[1.95] text-[var(--ink)]"
+              className="font-urdu font-semibold text-[clamp(2.5rem,4.8vw,4.2rem)] leading-[1.95] text-[var(--paper)]"
             >
               لمحے گزر جاتے ہیں۔
               <br />
@@ -85,14 +85,14 @@ export default function HomePage() {
           </div>
 
           <div className="lg:col-span-6 lg:col-start-7 space-y-6 lg:pt-8">
-            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--accent)]">
+            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--paper)]/70">
               The Meaning of BAAQI
             </p>
-            <p className="text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.15] tracking-[-0.02em] text-[var(--ink)]">
+            <p className="text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.15] tracking-[-0.02em] text-[var(--paper)]">
               A wedding lasts three evenings. A frame holds it for three
               generations.
             </p>
-            <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[52ch] leading-relaxed">
+            <p className="font-sans-ui text-sm md:text-base text-[var(--paper)]/80 max-w-[52ch] leading-relaxed">
               Every photograph is printed in 6-color archival color, cured
               in-house, and hand-sealed behind clear front glass in Lahore
               inside ornate mouldings chosen to endure.
