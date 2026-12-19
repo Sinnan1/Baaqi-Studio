@@ -1,67 +1,98 @@
-import Image from "next/image";
+import Link from "next/link";
+import { DEFAULT_FRAME_SKINS, FRAME_SIZES, SAMPLE_ARTWORKS } from "@/lib/frames";
+import FrameCanvas from "@/components/FrameCanvas";
 
-export default function Home() {
+export default function HomePage() {
+  const heroSkin = DEFAULT_FRAME_SKINS[0];
+  const heroSize = FRAME_SIZES[1]; // 8x10
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="min-h-screen bg-[#f6f5f1] text-[#141413]">
+      {/* Minimal top bar */}
+      <header className="flex items-center justify-between px-6 md:px-12 py-6 font-sans-ui text-sm">
+        <Link href="/" className="font-semibold tracking-[0.14em] uppercase">
+          Frame Atelier
+        </Link>
+        <nav className="flex items-center gap-7">
+          <Link href="/studio" className="hover:text-[#8f6b29] transition-colors">
+            Studio
+          </Link>
+          <Link
+            href="/admin/skins"
+            className="hover:text-[#8f6b29] transition-colors"
+          >
+            Skin Maker
+          </Link>
+          <Link
+            href="/studio"
+            className="border-b border-[#141413] pb-0.5 font-medium"
+          >
+            Frame a Print
+          </Link>
+        </nav>
+      </header>
+
+      {/* Hero Split */}
+      <main className="grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-80px)] items-center px-6 md:px-12 pb-16 gap-12">
+        <div className="lg:col-span-6 space-y-7">
+          <p className="font-sans-ui text-xs tracking-[0.18em] uppercase text-[#5b564e]">
+            Lahore · Nationwide Pakistan
           </p>
+          <h1 className="text-[clamp(3.6rem,7.8vw,6.8rem)] leading-[0.86] tracking-[-0.04em] font-bold">
+            Heirloom
+            <br />
+            <span className="text-[#6a6357] font-medium">Framing.</span>
+          </h1>
+          <p className="text-xl md:text-2xl leading-snug max-w-[38ch] text-[#2a2824]">
+            Ornate front-glass mouldings and 6-color Epson L18050 archival dye
+            prints, assembled to the millimeter in Lahore.
+          </p>
+          <div className="flex flex-wrap items-center gap-4 pt-2 font-sans-ui">
+            <Link
+              href="/studio"
+              className="px-7 py-3.5 bg-[#141413] text-[#f6f5f1] text-sm font-medium tracking-wide hover:bg-[#2a2824] transition-colors"
+            >
+              Open Live Studio
+            </Link>
+            <Link
+              href="/admin/skins"
+              className="px-7 py-3.5 bg-[#e8e5dc] text-[#141413] text-sm font-medium tracking-wide hover:bg-[#ddd8cc] transition-colors"
+            >
+              Add a Frame Skin
+            </Link>
+          </div>
+          <div className="pt-6 grid grid-cols-3 gap-6 max-w-md font-sans-ui text-xs text-[#5b564e]">
+            <div>
+              <p className="text-[#141413] font-semibold text-sm">A3 &amp; Below</p>
+              <p className="mt-1">5×7, 8×10, A4, A3</p>
+            </div>
+            <div>
+              <p className="text-[#141413] font-semibold text-sm">360 DPI sRGB</p>
+              <p className="mt-1">Borderless L18050</p>
+            </div>
+            <div>
+              <p className="text-[#141413] font-semibold text-sm">Prepaid Only</p>
+              <p className="mt-1">Safepay &amp; Raast</p>
+            </div>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+
+        <div className="lg:col-span-6 flex flex-col items-center justify-center">
+          <div className="w-full max-w-[560px] flex items-center justify-center bg-[#ece9e0] p-6 md:p-10">
+            <FrameCanvas
+              skin={heroSkin}
+              size={heroSize}
+              orientation="portrait"
+              mode="framed"
+              artworkSrc={SAMPLE_ARTWORKS[0].src}
+              showDepthLight
+              showGlassSheen
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </div>
+          <p className="mt-4 font-sans-ui text-xs text-[#5b564e] tracking-wide">
+            Move your cursor across the frame — live depth-mapped gold relief on{" "}
+            <strong className="text-[#141413]">{heroSkin.name}</strong>
+          </p>
         </div>
       </main>
     </div>

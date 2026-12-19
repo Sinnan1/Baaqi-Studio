@@ -1,0 +1,142 @@
+export type FrameRenderMode = "miter_rail" | "corner_cap";
+export type ProductMode = "framed" | "empty";
+export type Orientation = "portrait" | "landscape";
+
+export interface FrameSkin {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string;
+  finishTag: string;
+  renderMode: FrameRenderMode;
+  railUrl: string;
+  depthUrl?: string;
+  cornerUrl?: string;
+  filterCss: string;
+  faceWidthMm: number;
+  rabbetDepthMm: number;
+  accentHex: string;
+}
+
+export interface FrameSizeSpec {
+  id: string;
+  code: string;
+  label: string;
+  innerWidthMm: number;
+  innerHeightMm: number;
+  emptyPricePkr: number;
+  framedPricePkr: number;
+}
+
+export const FRAME_SIZES: FrameSizeSpec[] = [
+  {
+    id: "sz-5x7",
+    code: "5x7",
+    label: "5 × 7 in",
+    innerWidthMm: 127,
+    innerHeightMm: 178,
+    emptyPricePkr: 2400,
+    framedPricePkr: 3600,
+  },
+  {
+    id: "sz-8x10",
+    code: "8x10",
+    label: "8 × 10 in",
+    innerWidthMm: 203,
+    innerHeightMm: 254,
+    emptyPricePkr: 3400,
+    framedPricePkr: 5200,
+  },
+  {
+    id: "sz-a4",
+    code: "A4",
+    label: "A4",
+    innerWidthMm: 210,
+    innerHeightMm: 297,
+    emptyPricePkr: 3800,
+    framedPricePkr: 5800,
+  },
+  {
+    id: "sz-a3",
+    code: "A3",
+    label: "A3",
+    innerWidthMm: 297,
+    innerHeightMm: 420,
+    emptyPricePkr: 5800,
+    framedPricePkr: 8900,
+  },
+];
+
+/**
+ * Launch catalog powered by our verified Nano Banana 3 Frame Skin sprites
+ * (`/skins/antique-bronze-scroll/{rail,depth,corner}.png`).
+ * Additional variants demonstrate separating carving shape from surface finish.
+ */
+export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
+  {
+    id: "m-bronze",
+    slug: "antique-bronze-scroll",
+    name: "Antique Bronze Scroll",
+    subtitle: "Hand-rubbed brown bronze with raised gilt baroque relief and beaded lip.",
+    finishTag: "Antique Bronze",
+    renderMode: "miter_rail",
+    railUrl: "/skins/antique-bronze-scroll/rail.png",
+    depthUrl: "/skins/antique-bronze-scroll/depth.png",
+    cornerUrl: "/skins/antique-bronze-scroll/corner.png",
+    filterCss: "none",
+    faceWidthMm: 44,
+    rabbetDepthMm: 18,
+    accentHex: "#7b5a34",
+  },
+  {
+    id: "m-gold",
+    slug: "imperial-gilt-gold",
+    name: "Imperial Gilt Gold",
+    subtitle: "Luminous warm gold finish highlighting the stippled ground and floral crest.",
+    finishTag: "Warm Gold",
+    renderMode: "miter_rail",
+    railUrl: "/skins/antique-bronze-scroll/rail.png",
+    depthUrl: "/skins/antique-bronze-scroll/depth.png",
+    cornerUrl: "/skins/antique-bronze-scroll/corner.png",
+    filterCss: "brightness(1.24) saturate(1.18) hue-rotate(8deg) contrast(1.06)",
+    faceWidthMm: 44,
+    rabbetDepthMm: 18,
+    accentHex: "#b68f40",
+  },
+  {
+    id: "m-ivory",
+    slug: "champagne-ivory-scroll",
+    name: "Champagne Ivory Scroll",
+    subtitle: "Soft desaturated stone-ivory patina suited to nikah and bridal portraits.",
+    finishTag: "Champagne Ivory",
+    renderMode: "miter_rail",
+    railUrl: "/skins/antique-bronze-scroll/rail.png",
+    depthUrl: "/skins/antique-bronze-scroll/depth.png",
+    cornerUrl: "/skins/antique-bronze-scroll/corner.png",
+    filterCss: "brightness(1.52) saturate(0.32) contrast(0.92)",
+    faceWidthMm: 44,
+    rabbetDepthMm: 18,
+    accentHex: "#c9c0b0",
+  },
+  {
+    id: "m-obsidian",
+    slug: "obsidian-brass-scroll",
+    name: "Obsidian & Brass Scroll",
+    subtitle: "Deep charcoal bronze with quiet brass edge highlights for modern interiors.",
+    finishTag: "Obsidian Brass",
+    renderMode: "miter_rail",
+    railUrl: "/skins/antique-bronze-scroll/rail.png",
+    depthUrl: "/skins/antique-bronze-scroll/depth.png",
+    cornerUrl: "/skins/antique-bronze-scroll/corner.png",
+    filterCss: "brightness(0.68) saturate(0.45) contrast(1.24)",
+    faceWidthMm: 44,
+    rabbetDepthMm: 18,
+    accentHex: "#2d2a26",
+  },
+];
+
+export const SAMPLE_ARTWORKS = [
+  { id: "floral", label: "Still Life Floral", src: "/samples/floral.webp" },
+  { id: "lahore", label: "Shalimar Gardens", src: "/samples/lahore.jpg" },
+  { id: "portrait", label: "Archival Portrait", src: "/samples/portrait.jpg" },
+];
