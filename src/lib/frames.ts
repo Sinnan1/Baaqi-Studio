@@ -5,6 +5,7 @@ export type Orientation = "portrait" | "landscape";
 export interface FrameSkin {
   id: string;
   slug: string;
+  sku?: string;
   familyId: string;
   familyName: string;
   name: string;
@@ -110,9 +111,10 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-woven-gold",
     slug: "woven-gold-tile",
+    sku: "ZZ 26A-GL",
     familyId: "woven-tile",
     familyName: "Woven Tile",
-    name: "Woven Gold Tile (ZZ 26A-GL)",
+    name: "Woven Gold Tile",
     subtitle: "Hand-textured embossed gold brick moulding with warm metallic grooves.",
     finishTag: "Woven Gold",
     renderMode: "miter_rail",
@@ -127,9 +129,10 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-woven-copper",
     slug: "woven-copper-tile",
+    sku: "ZZ 26A-CO",
     familyId: "woven-tile",
     familyName: "Woven Tile",
-    name: "Woven Copper Tile (ZZ 26A-CO)",
+    name: "Woven Copper Tile",
     subtitle: "Dark espresso-copper embossed brick moulding with brushed wood-grain relief.",
     finishTag: "Woven Copper",
     renderMode: "miter_rail",
@@ -143,9 +146,10 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-rounded-walnut",
     slug: "rounded-walnut-brown",
+    sku: "ZZ 88-BR",
     familyId: "rounded-walnut",
     familyName: "Rounded Wood",
-    name: "Rounded Walnut Brown (ZZ 88-BR)",
+    name: "Rounded Walnut Brown",
     subtitle: "Smooth half-round dark walnut woodgrain moulding with a soft satin sheen.",
     finishTag: "Walnut Brown",
     renderMode: "miter_rail",
@@ -176,6 +180,7 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   {
     id: "m-pewter-gold",
     slug: "distressed-pewter-gold",
+    sku: "ZZ 45-SL",
     familyId: "distressed-pewter",
     familyName: "Distressed Pewter",
     name: "Distressed Pewter & Gold",

@@ -388,7 +388,7 @@ function StudioContent() {
                 : "Add Empty Frame"}
             </button>
             <p className="text-[11px] text-center text-[#5b564e]">
-              100% prepaid via Safepay (Raast, Apple Pay, Cards) · Placeholder PKR pricing
+              100% prepaid via Safepay (Raast, Cards, Apple Pay)
             </p>
           </div>
         </aside>

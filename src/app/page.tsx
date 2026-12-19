@@ -16,32 +16,37 @@ export default function HomePage() {
       <SiteHeader variant="overlay" />
 
       {/* 1. MONUMENTAL BAAQI / باقی EXHIBITION HERO */}
-      <section className="min-h-[90svh] md:min-h-[100svh] bg-[var(--stone)] flex flex-col justify-between px-6 md:px-12 pt-24 md:pt-28 pb-12 relative overflow-hidden">
-        {/* Background sculptural Nastaliq monument bleeding across the canvas */}
+      <section className="min-h-[88svh] md:min-h-[100svh] bg-[var(--stone)] flex flex-col justify-between px-6 md:px-12 pt-24 md:pt-28 pb-12 relative overflow-hidden">
+        {/* Hairline inner architectural frame rule (subtle, editorial) */}
         <div
           aria-hidden="true"
-          dir="rtl"
-          className="pointer-events-none select-none font-urdu font-bold absolute right-[-4%] top-[16%] md:top-[8%] text-[clamp(14rem,42vw,38rem)] leading-[1.0] text-[var(--ink)]/[0.06] whitespace-nowrap"
-        >
-          باقی
-        </div>
+          className="pointer-events-none absolute inset-4 md:inset-7 border border-[var(--ink)]/[0.08]"
+        />
 
-        {/* Foreground editorial Roman + Urdu lockup */}
-        <div className="animate-baaqi-rise relative z-10 pt-8 md:pt-14 flex flex-col items-start">
-          <h1 className="text-[clamp(5.2rem,21vw,18rem)] font-bold leading-[0.76] tracking-[-0.05em] text-[var(--ink)] select-none">
-            BAAQI
-          </h1>
-          <p className="mt-4 md:mt-6 font-sans-ui text-xs md:text-sm uppercase tracking-[0.26em] text-[var(--ink-soft)]">
-            Lahore framing for what endures
-          </p>
-        </div>
-
-        {/* Bottom quiet statement & primary action */}
-        <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-end gap-8 pt-12">
-          <div className="lg:col-span-6 space-y-5">
-            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--ink-soft)]">
+        {/* Foreground editorial Roman + sweeping Urdu lockup */}
+        <div className="animate-baaqi-rise relative z-10 grid grid-cols-1 lg:grid-cols-12 items-start gap-4 pt-6 md:pt-12">
+          <div className="lg:col-span-8">
+            <h1 className="text-[clamp(4.8rem,18vw,16.5rem)] font-bold leading-[0.78] tracking-[-0.05em] text-[var(--ink)] select-none">
+              BAAQI
+            </h1>
+            <p className="mt-4 md:mt-6 font-sans-ui text-xs md:text-sm uppercase tracking-[0.26em] text-[var(--ink-soft)]">
               Lahore · Archival Fine-Art Prints &amp; Framing
             </p>
+          </div>
+
+          <div className="lg:col-span-4 flex lg:justify-end pt-2 lg:pt-0">
+            <span
+              dir="rtl"
+              className="font-urdu font-bold text-[clamp(5.2rem,14vw,11.5rem)] leading-[1.35] text-[var(--brass)]/90 select-none"
+            >
+              باقی
+            </span>
+          </div>
+        </div>
+
+        {/* Bottom statement & primary action — zero overlap */}
+        <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-end gap-8 pt-10">
+          <div className="lg:col-span-6 space-y-5">
             <div className="flex flex-wrap items-center gap-4">
               <Link
                 href="/studio"
@@ -323,7 +328,7 @@ export default function HomePage() {
           </div>
         </div>
         <p className="mt-4 font-sans-ui text-xs text-[#a8a194]" dir="ltr">
-          © 2026 BAAQI (<span dir="rtl" className="font-urdu text-sm">باقی</span>). Standalone bespoke framing studio, Lahore.
+          © 2026 BAAQI (<bdi dir="rtl" className="font-urdu text-sm">باقی</bdi>&#x200E;). Standalone bespoke framing studio, Lahore.
         </p>
       </footer>
     </div>
