@@ -47,9 +47,11 @@ export default function SiteHeader({
             <span className="font-bold tracking-[0.22em] uppercase text-sm">
               BAAQI
             </span>
-            <span className="font-urdu text-base text-[var(--ink-soft)] leading-none -mt-1">
-              باقی
-            </span>
+            <img
+              src="/brand/baaqi-mark-ink.png"
+              alt="باقی"
+              className="h-6 w-auto opacity-85"
+            />
           </Link>
           {sectionLabel && (
             <span className="text-[var(--ink-soft)] hidden sm:inline">

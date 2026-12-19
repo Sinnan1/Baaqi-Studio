@@ -34,13 +34,12 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="lg:col-span-4 flex lg:justify-end pt-2 lg:pt-0">
-            <span
-              dir="rtl"
-              className="font-urdu font-bold text-[clamp(5.2rem,14vw,11.5rem)] leading-[1.35] text-[var(--brass)]/90 select-none"
-            >
-              باقی
-            </span>
+          <div className="lg:col-span-4 flex lg:justify-end items-start pt-2 lg:pt-2">
+            <img
+              src="/brand/baaqi-mark-brass.png"
+              alt="باقی"
+              className="w-[clamp(9rem,22vw,20rem)] h-auto select-none"
+            />
           </div>
         </div>
 
@@ -259,12 +258,11 @@ export default function HomePage() {
             <br />
             remains.
           </h2>
-          <span
-            dir="rtl"
-            className="font-urdu font-bold text-[clamp(4rem,10vw,8.5rem)] text-[#c9a86a] leading-[1.15] select-none"
-          >
-            باقی۔
-          </span>
+          <img
+            src="/brand/baaqi-mark-gold.png"
+            alt="باقی"
+            className="w-[clamp(8rem,18vw,16rem)] h-auto select-none"
+          />
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-8">
@@ -316,16 +314,15 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="flex items-baseline justify-between gap-6">
+        <div className="flex items-end justify-between gap-6">
           <div className="text-[clamp(3.2rem,14vw,12rem)] font-bold leading-none tracking-[-0.045em] text-[var(--paper)]/95 select-none">
             BAAQI
           </div>
-          <div
-            dir="rtl"
-            className="font-urdu text-[clamp(2.4rem,8vw,6.8rem)] text-[#c9a86a]/85 leading-none select-none"
-          >
-            باقی
-          </div>
+          <img
+            src="/brand/baaqi-mark-gold.png"
+            alt="باقی"
+            className="w-[clamp(5.5rem,14vw,12rem)] h-auto opacity-90 select-none pb-2"
+          />
         </div>
         <p className="mt-4 font-sans-ui text-xs text-[#a8a194]" dir="ltr">
           © 2026 BAAQI (<bdi dir="rtl" className="font-urdu text-sm">باقی</bdi>&#x200E;). Standalone bespoke framing studio, Lahore.
