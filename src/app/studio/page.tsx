@@ -116,7 +116,7 @@ function StudioContent() {
             </button>
           </div>
 
-          <div className="flex items-center justify-center my-4">
+          <div className="flex items-center justify-center my-2 min-h-0 max-h-[calc(100vh-160px)]">
             <FrameCanvas
               skin={skin}
               size={size}
@@ -126,6 +126,7 @@ function StudioContent() {
               showDepthLight={showDepthLight}
               showGlassSheen={showGlassSheen}
               backdrop={backdrop}
+              className="max-h-[calc(100vh-175px)] w-auto"
             />
           </div>
 
@@ -139,16 +140,16 @@ function StudioContent() {
         </section>
 
         {/* Controls Panel */}
-        <aside className="lg:col-span-4 bg-white border-t lg:border-t-0 lg:border-l border-[#141413]/10 p-5 md:p-6 lg:overflow-y-auto flex flex-col justify-between gap-4 font-sans-ui">
-          <div className="space-y-4">
+        <aside className="lg:col-span-4 bg-white border-t lg:border-t-0 lg:border-l border-[#141413]/10 p-4 md:p-5 lg:overflow-y-auto flex flex-col justify-between gap-3 font-sans-ui">
+          <div className="space-y-3">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.14em] text-[#5b564e]">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[#5b564e]">
                 {skin.finishTag} · {widthLabel}
               </p>
-              <h1 className="font-serif text-3xl font-bold mt-0.5 leading-tight">
+              <h1 className="font-serif text-2xl font-bold mt-0.5 leading-tight">
                 {skin.name}
               </h1>
-              <p className="text-xs text-[#5b564e] mt-1 leading-relaxed">
+              <p className="text-[11px] text-[#5b564e] mt-0.5 leading-snug">
                 {skin.subtitle}
               </p>
             </div>
@@ -254,8 +255,8 @@ function StudioContent() {
 
             {/* Artwork Upload */}
             {mode === "framed" && (
-              <div className="space-y-2.5">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b564e]">
                   Your Photo (Epson L18050 Borderless)
                 </p>
                 <div className="grid grid-cols-3 gap-2">
@@ -263,7 +264,7 @@ function StudioContent() {
                     <button
                       key={art.id}
                       onClick={() => setArtworkSrc(art.src)}
-                      className={`aspect-[4/3] overflow-hidden border-2 ${
+                      className={`aspect-[16/9] overflow-hidden border-2 ${
                         artworkSrc === art.src
                           ? "border-[#141413]"
                           : "border-transparent"
@@ -277,7 +278,7 @@ function StudioContent() {
                     </button>
                   ))}
                 </div>
-                <label className="block w-full text-center py-2.5 text-xs font-medium border border-dashed border-[#141413]/30 bg-[#f6f5f1] hover:bg-[#ece9e0] cursor-pointer transition-colors">
+                <label className="block w-full text-center py-2 text-[11px] font-medium border border-dashed border-[#141413]/30 bg-[#f6f5f1] hover:bg-[#ece9e0] cursor-pointer transition-colors">
                   Upload High-Res Photo
                   <input
                     type="file"
@@ -290,24 +291,24 @@ function StudioContent() {
             )}
 
             {/* Realism toggles */}
-            <div className="space-y-2 pt-2 border-t border-[#141413]/10 text-xs">
-              <label className="flex items-center justify-between cursor-pointer">
-                <span>Depth-Map Gold Highlight</span>
+            <div className="flex items-center justify-between gap-4 pt-1 border-t border-[#141413]/10 text-[11px]">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showDepthLight}
                   onChange={(e) => setShowDepthLight(e.target.checked)}
                   className="accent-[#141413]"
                 />
+                <span>Depth Relief</span>
               </label>
-              <label className="flex items-center justify-between cursor-pointer">
-                <span>Front Glass Sheen</span>
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showGlassSheen}
                   onChange={(e) => setShowGlassSheen(e.target.checked)}
                   className="accent-[#141413]"
                 />
+                <span>Glass Sheen</span>
               </label>
             </div>
           </div>

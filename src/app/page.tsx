@@ -48,13 +48,13 @@ export default function HomePage() {
             Heirloom Glass
           </h2>
           <p className="md:col-span-5 text-base md:text-lg text-[#4e4a42] leading-relaxed">
-            Four launch finishes sculpted for bridal portraits, nikah
+            Five launch finishes sculpted for bridal portraits, nikah
             keepsakes, and warm Pakistani interiors. Order framed with your
             photo or empty with front glass.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
           {DEFAULT_FRAME_SKINS.map((m, idx) => (
             <Link
               key={m.id}

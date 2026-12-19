@@ -99,7 +99,7 @@ export default function AdminSkinsPage() {
           <div>
             <h1 className="font-serif text-3xl font-bold">Add a Frame Skin</h1>
             <p className="text-sm text-[#5b564e] mt-1">
-              Drop in your Nano Banana straight rail sprite (`rail.png`) and optional grayscale relief map (`depth.png`) to preview immediately.
+              Drop in your Nano Banana straight rail sprite (rail.png) and optional grayscale relief map (depth.png) to preview immediately.
             </p>
           </div>
 

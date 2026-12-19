@@ -40,12 +40,6 @@ function TrackOrderContent() {
           Frame Atelier
         </Link>
         <div className="flex items-center gap-6">
-          <Link
-            href="/admin/orders"
-            className="text-[#5b564e] hover:text-[#141413]"
-          >
-            Admin Queue
-          </Link>
           <Link href="/studio" className="font-medium border-b border-[#141413]">
             Studio
           </Link>
