@@ -16,40 +16,46 @@ export default function HomePage() {
       <SiteHeader variant="overlay" />
 
       {/* 1. MONUMENTAL BAAQI / باقی EXHIBITION HERO */}
-      <section className="min-h-[88svh] md:min-h-[100svh] bg-[var(--stone)] flex flex-col justify-between px-6 md:px-12 pt-24 md:pt-28 pb-12 relative overflow-hidden">
-        {/* Hairline inner architectural frame rule (subtle, editorial) */}
+      <section className="min-h-[100svh] bg-[var(--stone)] flex flex-col justify-between px-7 md:px-12 pt-[88px] md:pt-28 pb-10 md:pb-12 relative overflow-hidden">
+        {/* Hairline inner architectural frame rule (clears fixed header on mobile) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-4 md:inset-7 border border-[var(--ink)]/[0.08]"
+          className="pointer-events-none absolute top-[68px] bottom-4 left-4 right-4 md:top-7 md:bottom-7 md:left-7 md:right-7 border border-[var(--ink)]/[0.10]"
         />
 
         {/* Foreground editorial Roman + sweeping Urdu lockup */}
-        <div className="animate-baaqi-rise relative z-10 grid grid-cols-1 lg:grid-cols-12 items-start gap-4 pt-6 md:pt-12">
-          <div className="lg:col-span-8">
-            <h1 className="text-[clamp(4.8rem,18vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.05em] text-[var(--ink)] select-none">
-              BAAQI
-            </h1>
-            <p className="mt-7 md:mt-10 font-sans-ui text-xs md:text-sm uppercase tracking-[0.26em] text-[var(--ink-soft)]">
-              Lahore · Archival Fine-Art Prints &amp; Framing
-            </p>
-          </div>
-
-          <div className="lg:col-span-4 flex lg:justify-end items-start pt-2 lg:pt-2">
+        <div className="animate-baaqi-rise relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center lg:items-start gap-3 md:gap-4 pt-4 md:pt-12 text-center lg:text-left">
+          <div className="lg:col-span-4 order-1 lg:order-2 flex justify-center lg:justify-end pt-1 lg:pt-2">
             <img
               src="/brand/baaqi-mark-oxblood.png"
               alt="باقی"
-              className="w-[clamp(9rem,22vw,20rem)] h-auto select-none"
+              className="w-[clamp(7.5rem,38vw,20rem)] lg:w-[clamp(9rem,22vw,20rem)] h-auto select-none"
             />
+          </div>
+
+          <div className="lg:col-span-8 order-2 lg:order-1">
+            <h1 className="text-[clamp(4.4rem,22vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.05em] text-[var(--ink)] select-none">
+              BAAQI
+            </h1>
+            <p className="mt-5 md:mt-10 font-sans-ui text-[11px] md:text-sm uppercase tracking-[0.24em] text-[var(--ink-soft)]">
+              Lahore · Archival Fine-Art Prints &amp; Framing
+            </p>
           </div>
         </div>
 
         {/* Bottom statement & primary action — zero overlap */}
-        <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-end gap-8 pt-10">
-          <div className="lg:col-span-6 space-y-5">
-            <div className="flex flex-wrap items-center gap-4">
+        <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center lg:items-end gap-6 lg:gap-8 pt-6 lg:pt-10 pb-2 md:pb-0 text-center lg:text-left">
+          <div className="lg:col-span-6 order-1 lg:order-2 lg:text-right">
+            <p className="text-xl md:text-3xl leading-snug text-[var(--ink)] max-w-[26ch] mx-auto lg:mx-0 lg:ml-auto">
+              What remains after the lights fade and the courtyard grows quiet.
+            </p>
+          </div>
+
+          <div className="lg:col-span-6 order-2 lg:order-1">
+            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
               <Link
                 href="/studio"
-                className="inline-flex items-center justify-center font-sans-ui text-sm font-medium bg-[var(--accent)] text-[var(--paper)] px-8 py-4 tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center font-sans-ui text-sm font-medium bg-[var(--accent)] text-[var(--paper)] px-8 py-4 tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
               >
                 Enter the Studio
               </Link>
@@ -60,12 +66,6 @@ export default function HomePage() {
                 Explore Mouldings
               </a>
             </div>
-          </div>
-
-          <div className="lg:col-span-6 lg:text-right">
-            <p className="text-xl md:text-3xl leading-snug text-[var(--ink)] max-w-[30ch] lg:ml-auto">
-              What remains after the lights fade and the courtyard grows quiet.
-            </p>
           </div>
         </div>
       </section>
