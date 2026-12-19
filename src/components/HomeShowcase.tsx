@@ -7,87 +7,141 @@ import {
   DEFAULT_FRAME_SKINS,
   FRAME_SIZES,
   SAMPLE_ARTWORKS,
+  getFrameFamilies,
 } from "@/lib/frames";
 
+const FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
+
 export default function HomeShowcase() {
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const skin = DEFAULT_FRAME_SKINS[selectedIdx];
-  const size = FRAME_SIZES[1]; // 8x10 showcase
+  const [familyIdx, setFamilyIdx] = useState(2); // Start on Baroque Scroll (iconic ornate showcase)
+  const [variantIdx, setVariantIdx] = useState(0);
+
+  const family = FAMILIES[familyIdx] ?? FAMILIES[0];
+  const skin = family.variants[variantIdx] ?? family.variants[0];
+  const size = FRAME_SIZES[1]; // 8x10
+  const faceInches = (skin.faceWidthMm / 25.4).toFixed(1).replace(/\.0$/, "");
+
+  const handleSelectFamily = (idx: number) => {
+    setFamilyIdx(idx);
+    setVariantIdx(0);
+  };
 
   return (
     <section
       id="showcase"
-      className="grid grid-cols-1 lg:grid-cols-2 min-h-[88svh] bg-[#f6f5f1]"
+      className="grid grid-cols-1 lg:grid-cols-2 min-h-[86svh] bg-[var(--paper)]"
     >
-      {/* Left: Square plate with live 45° miter FrameCanvas */}
-      <div className="bg-[#ece9e0] flex flex-col items-center justify-center p-8 md:p-14 relative">
-        <div className="w-full max-w-[520px] flex items-center justify-center">
+      {/* Left: Square gallery plate with live 45° miter FrameCanvas */}
+      <div className="bg-[var(--stone)] flex flex-col items-center justify-center p-8 md:p-14">
+        <div className="w-full max-w-[500px] flex items-center justify-center">
           <FrameCanvas
             skin={skin}
             size={size}
             orientation="portrait"
             mode="framed"
-            artworkSrc={SAMPLE_ARTWORKS[selectedIdx % SAMPLE_ARTWORKS.length].src}
+            artworkSrc={SAMPLE_ARTWORKS[familyIdx % SAMPLE_ARTWORKS.length].src}
             showDepthLight
             showGlassSheen
           />
         </div>
-        <p className="mt-4 font-sans-ui text-xs text-[#5b564e] tracking-wide">
-          Move cursor across the frame to preview moving gold relief &amp; glass reflection
+        <p className="mt-5 font-sans-ui text-xs text-[var(--ink-soft)] tracking-wide text-center">
+          Move your cursor across the moulding to see live depth-mapped relief &amp; glass sheen
         </p>
       </div>
 
       {/* Right: Spare editorial column */}
-      <div className="flex flex-col justify-between bg-[#f6f5f1]">
-        {/* Finish tabs */}
+      <div className="flex flex-col justify-between bg-[var(--paper)]">
+        {/* Family tabs */}
         <div className="flex flex-wrap gap-x-7 gap-y-3 px-8 md:px-14 pt-10 md:pt-14 font-sans-ui text-sm">
-          {DEFAULT_FRAME_SKINS.map((m, idx) => {
-            const active = idx === selectedIdx;
+          {FAMILIES.map((fam, idx) => {
+            const active = idx === familyIdx;
             return (
               <button
-                key={m.id}
+                key={fam.familyId}
                 type="button"
-                onClick={() => setSelectedIdx(idx)}
+                onClick={() => handleSelectFamily(idx)}
                 className={`pb-1 transition-colors ${
                   active
-                    ? "text-[#141413] font-medium border-b border-[#141413]"
-                    : "text-[#5b564e]/60 hover:text-[#141413]"
+                    ? "text-[var(--ink)] font-medium border-b border-[var(--ink)]"
+                    : "text-[var(--ink-soft)]/65 hover:text-[var(--ink)]"
                 }`}
               >
-                {m.finishTag}
+                {fam.familyName}
               </button>
             );
           })}
         </div>
 
-        {/* Center editorial block */}
-        <div className="px-8 md:px-14 py-14 space-y-5">
-          <p className="font-sans-ui text-xs uppercase tracking-[0.18em] text-[#5b564e]">
-            {skin.faceWidthMm} mm face · {skin.rabbetDepthMm} mm depth · Front Glass
-          </p>
-          <h2 className="text-[clamp(2.4rem,4vw,3.6rem)] leading-[1.02] font-bold tracking-[-0.02em]">
+        {/* Center editorial block with Nastaliq Urdu echo */}
+        <div className="px-8 md:px-14 py-12 space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <p className="font-sans-ui text-xs uppercase tracking-[0.18em] text-[var(--ink-soft)]">
+              {faceInches} in ({skin.faceWidthMm} mm) border · Front Glass
+            </p>
+            {family.urduName && (
+              <span
+                dir="rtl"
+                className="font-urdu text-2xl text-[var(--brass)] leading-none"
+              >
+                {family.urduName}
+              </span>
+            )}
+          </div>
+
+          <h2 className="text-[clamp(2.4rem,4.2vw,3.8rem)] leading-[1.0] font-bold tracking-[-0.025em]">
             {skin.name}
           </h2>
-          <p className="text-lg md:text-xl leading-relaxed text-[#2e2c28] max-w-[36ch]">
+          <p className="text-lg md:text-xl leading-relaxed text-[#2c2925] max-w-[38ch]">
             {skin.subtitle}
           </p>
-          <div className="font-sans-ui text-sm text-[#5b564e] pt-2">
-            From <strong className="text-[#141413]">PKR 2,400</strong> empty ·{" "}
-            <strong className="text-[#141413]">PKR 3,600</strong> framed print
+
+          {/* Color dots inside showcase when family has 2+ finishes */}
+          {family.variants.length > 1 && (
+            <div className="flex items-center gap-3 pt-1 font-sans-ui text-xs text-[var(--ink-soft)]">
+              <span className="uppercase tracking-[0.14em]">Finish</span>
+              <div className="flex items-center gap-2">
+                {family.variants.map((v, idx) => {
+                  const active = idx === variantIdx;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      title={v.finishTag}
+                      aria-label={v.finishTag}
+                      onClick={() => setVariantIdx(idx)}
+                      className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                        active
+                          ? "border-[var(--ink)] scale-110 ring-2 ring-[var(--ink)]/20"
+                          : "border-white shadow-sm hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: v.accentHex }}
+                    />
+                  );
+                })}
+              </div>
+              <span className="text-[var(--ink)] font-medium">
+                {skin.finishTag}
+              </span>
+            </div>
+          )}
+
+          <div className="font-sans-ui text-sm text-[var(--ink-soft)] pt-2">
+            From <strong className="text-[var(--ink)]">PKR 2,400</strong> empty ·{" "}
+            <strong className="text-[var(--ink)]">PKR 3,600</strong> framed print
           </div>
         </div>
 
-        {/* Bottom dual full-bleed action cells */}
+        {/* Dual full-bleed bottom action cells */}
         <div className="grid grid-cols-2 font-sans-ui text-sm font-medium">
           <Link
             href={`/studio?moulding=${skin.slug}&mode=framed`}
-            className="h-[72px] bg-[#141413] text-[#f6f5f1] flex items-center justify-center tracking-wide hover:bg-[#2a2824] transition-colors"
+            className="h-[72px] bg-[var(--ink)] text-[var(--paper)] flex items-center justify-center tracking-wide hover:bg-[#2c2924] transition-colors"
           >
             Frame a Photo
           </Link>
           <Link
             href={`/studio?moulding=${skin.slug}&mode=empty`}
-            className="h-[72px] bg-[#e5e2da] text-[#141413] flex items-center justify-center tracking-wide hover:bg-[#dad5c9] transition-colors"
+            className="h-[72px] bg-[var(--stone)] text-[var(--ink)] flex items-center justify-center tracking-wide hover:bg-[var(--stone-deep)] transition-colors"
           >
             Buy Empty Frame
           </Link>

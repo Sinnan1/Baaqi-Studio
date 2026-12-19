@@ -20,6 +20,8 @@ export default function AdminSkinsPage() {
   const previewSkin: FrameSkin = {
     id: "preview",
     slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    familyId: "custom-preview",
+    familyName: name,
     name,
     subtitle: "Previewing uploaded Frame Skin sprites.",
     finishTag,
@@ -67,8 +69,8 @@ export default function AdminSkinsPage() {
     <div className="min-h-screen bg-[#f6f5f1] text-[#141413]">
       <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[#141413]/10 font-sans-ui text-sm bg-white">
         <div className="flex items-center gap-6">
-          <Link href="/" className="font-semibold tracking-[0.14em] uppercase">
-            Frame Atelier
+          <Link href="/" className="font-bold tracking-[0.2em] uppercase">
+            BAAQI
           </Link>
           <span className="text-[#5b564e]">/ Admin / Frame Skin Maker</span>
         </div>

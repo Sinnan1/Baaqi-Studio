@@ -2,107 +2,202 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import HomeShowcase from "@/components/HomeShowcase";
 import FrameSwatch from "@/components/FrameSwatch";
-import { DEFAULT_FRAME_SKINS, SAMPLE_ARTWORKS } from "@/lib/frames";
+import {
+  DEFAULT_FRAME_SKINS,
+  SAMPLE_ARTWORKS,
+  getFrameFamilies,
+} from "@/lib/frames";
 
 export default function HomePage() {
+  const families = getFrameFamilies(DEFAULT_FRAME_SKINS);
+
   return (
-    <div className="min-h-screen bg-[#f6f5f1] text-[#141413]">
+    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)]">
       <SiteHeader variant="overlay" />
 
-      {/* 1. MONUMENTAL TWO-INK HERO */}
-      <section className="min-h-[78svh] md:min-h-[100svh] bg-[#e5e2da] flex flex-col justify-center md:justify-between gap-10 md:gap-0 px-6 md:px-12 pt-24 pb-12">
-        <div className="mt-6 md:mt-12">
-          <h1 className="text-[clamp(4.4rem,15.5vw,13.5rem)] font-bold leading-[0.82] tracking-[-0.045em] select-none">
-            <span className="block text-[#5f594f]">Frame</span>
-            <span className="block text-[#141413]">Atelier</span>
+      {/* 1. MONUMENTAL BAAQI / باقی EXHIBITION HERO */}
+      <section className="min-h-[90svh] md:min-h-[100svh] bg-[var(--stone)] flex flex-col justify-between px-6 md:px-12 pt-24 md:pt-28 pb-12 relative overflow-hidden">
+        {/* Background sculptural Nastaliq monument bleeding across the canvas */}
+        <div
+          aria-hidden="true"
+          dir="rtl"
+          className="pointer-events-none select-none font-urdu font-bold absolute right-[-4%] top-[16%] md:top-[8%] text-[clamp(14rem,42vw,38rem)] leading-[1.0] text-[var(--ink)]/[0.06] whitespace-nowrap"
+        >
+          باقی
+        </div>
+
+        {/* Foreground editorial Roman + Urdu lockup */}
+        <div className="animate-baaqi-rise relative z-10 pt-8 md:pt-14 flex flex-col items-start">
+          <p
+            dir="rtl"
+            className="font-urdu font-semibold text-[clamp(2rem,4.5vw,3.6rem)] text-[var(--brass)] leading-[1.6] mb-1"
+          >
+            باقی رہ جاتا ہے
+          </p>
+          <h1 className="text-[clamp(4.8rem,19vw,16.5rem)] font-bold leading-[0.78] tracking-[-0.048em] text-[var(--ink)] select-none">
+            BAAQI
           </h1>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-8 pt-12">
-          <div className="lg:col-span-6">
-            <Link
-              href="/studio"
-              className="inline-flex items-center gap-3 font-sans-ui text-sm font-medium bg-[#141413] text-[#f6f5f1] px-7 py-3.5 tracking-wide hover:bg-[#2a2824] transition-colors"
-            >
-              Enter the Studio
-            </Link>
+        {/* Bottom quiet statement & primary action */}
+        <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-end gap-8 pt-12">
+          <div className="lg:col-span-6 space-y-5">
+            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--ink-soft)]">
+              Lahore · Archival Framing &amp; Pigment Prints
+            </p>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/studio"
+                className="inline-flex items-center justify-center font-sans-ui text-sm font-medium bg-[var(--ink)] text-[var(--paper)] px-8 py-4 tracking-wide hover:bg-[#2c2924] transition-colors"
+              >
+                Enter the Studio
+              </Link>
+              <a
+                href="#collection"
+                className="inline-flex items-center font-sans-ui text-sm font-medium text-[var(--ink)] border-b border-[var(--ink)]/50 pb-1 hover:border-[var(--ink)] transition-colors"
+              >
+                Explore Mouldings
+              </a>
+            </div>
           </div>
+
           <div className="lg:col-span-6 lg:text-right">
-            <p className="text-lg md:text-2xl leading-snug text-[#141413] max-w-[34ch] lg:ml-auto">
-              Bespoke ornate front-glass frames and 6-color archival prints,
-              crafted in Lahore and shipped nationwide across Pakistan.
+            <p className="text-xl md:text-3xl leading-snug text-[var(--ink)] max-w-[30ch] lg:ml-auto">
+              What remains after the lights fade and the courtyard grows quiet.
             </p>
           </div>
         </div>
       </section>
 
-      {/* 2. LIVE INTERACTIVE SHOWCASE */}
-      <HomeShowcase />
-
-      {/* 3. CURATED COLLECTION (prints & mouldings) */}
-      <section
-        id="collection"
-        className="bg-[#f6f5f1] px-6 md:px-12 py-24 md:py-32 space-y-14"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-12 items-end gap-6">
-          <h2 className="md:col-span-7 text-[clamp(2.8rem,6vw,5.2rem)] leading-[0.92] font-bold tracking-[-0.03em]">
-            Heirloom Glass
-          </h2>
-          <p className="md:col-span-5 text-base md:text-lg text-[#4e4a42] leading-relaxed">
-            Eight launch finishes sculpted for bridal portraits, nikah
-            keepsakes, and warm Pakistani interiors. Order framed with your
-            photo or empty with front glass.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-          {DEFAULT_FRAME_SKINS.map((m, idx) => (
-            <Link
-              key={m.id}
-              href={`/studio?moulding=${m.slug}`}
-              className="group block space-y-3"
+      {/* 2. EDITORIAL MEANING SPREAD (ASYMMETRIC URDU / ENGLISH POSTER) */}
+      <section className="bg-[var(--paper)] px-6 md:px-12 py-28 md:py-36">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          <div className="lg:col-span-5 lg:pt-4">
+            <p
+              dir="rtl"
+              className="font-urdu font-semibold text-[clamp(2.4rem,4.6vw,4rem)] leading-[1.9] text-[var(--ink)]"
             >
-              <div className="aspect-square bg-[#ece9e0] p-6 overflow-hidden flex items-center justify-center">
-                <FrameSwatch
-                  skin={m}
-                  resolution={280}
-                  pad={20}
-                  thick={78}
-                  className="transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="font-sans-ui flex items-baseline justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-[#141413] group-hover:text-[#8f6b29] transition-colors">
-                    {m.name}
-                  </h3>
-                  <p className="text-xs text-[#5b564e] mt-0.5">
-                    {m.faceWidthMm} mm · {idx % 2 === 0 ? "5×7 to A3" : "A3 & Below"}
-                  </p>
-                </div>
-                <span className="text-xs text-[#5b564e] whitespace-nowrap">
-                  From PKR 2,400
-                </span>
-              </div>
-            </Link>
-          ))}
+              تصویر ہی وہ شے ہے
+              <br />
+              جو وقت کے بعد
+              <br />
+              باقی رہتی ہے۔
+            </p>
+          </div>
+
+          <div className="lg:col-span-6 lg:col-start-7 space-y-6 lg:pt-8">
+            <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--brass)]">
+              The Meaning of BAAQI
+            </p>
+            <p className="text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.15] tracking-[-0.02em] text-[var(--ink)]">
+              A wedding lasts three evenings. A frame holds it for three
+              generations.
+            </p>
+            <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[52ch] leading-relaxed">
+              Every photograph we print is rendered in 6-color archival dye ink
+              at 360 DPI on our Epson EcoTank L18050 in Lahore, cured, and
+              sealed behind clear front glass inside ornate mouldings chosen to
+              endure.
+            </p>
+          </div>
         </div>
       </section>
 
-      {/* 4. LAHORE CRAFT / PROCESS */}
+      {/* 3. INTERACTIVE LIVE SHOWCASE */}
+      <HomeShowcase />
+
+      {/* 4. CURATED COLLECTION (4 PHYSICAL DESIGN FAMILIES) */}
+      <section
+        id="collection"
+        className="bg-[var(--paper)] px-6 md:px-12 py-24 md:py-32 space-y-14"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-12 items-end gap-6">
+          <div className="md:col-span-7 space-y-2">
+            <h2 className="text-[clamp(2.8rem,6vw,5.2rem)] leading-[0.90] font-bold tracking-[-0.03em]">
+              The Moulding Library
+            </h2>
+          </div>
+          <p className="md:col-span-5 font-sans-ui text-sm md:text-base text-[var(--ink-soft)] leading-relaxed">
+            {families.length} architectural silhouettes across multiple finishes.
+            Select any moulding to preview your own photograph or order an empty
+            frame with front glass.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          {families.map((family) => {
+            const lead = family.variants[0];
+            const inches = (lead.faceWidthMm / 25.4)
+              .toFixed(1)
+              .replace(/\.0$/, "");
+            return (
+              <Link
+                key={family.familyId}
+                href={`/studio?moulding=${lead.slug}`}
+                className="group block space-y-4"
+              >
+                <div className="aspect-square bg-[var(--stone)] p-6 overflow-hidden transition-transform duration-500 group-hover:scale-[1.02]">
+                  <FrameSwatch skin={lead} />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-2xl font-bold leading-none group-hover:text-[var(--brass)] transition-colors">
+                      {family.familyName}
+                    </h3>
+                    {family.urduName && (
+                      <span
+                        dir="rtl"
+                        className="font-urdu text-lg text-[var(--ink-soft)] leading-none"
+                      >
+                        {family.urduName}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between font-sans-ui text-xs text-[var(--ink-soft)]">
+                    <span>
+                      {inches} in · {family.variants.length}{" "}
+                      {family.variants.length === 1 ? "finish" : "finishes"}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {family.variants.map((v) => (
+                        <span
+                          key={v.id}
+                          className="w-3 h-3 rounded-full border border-white shadow-sm"
+                          style={{ backgroundColor: v.accentHex }}
+                          title={v.finishTag}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 5. LAHORE CRAFT / PROCESS */}
       <section
         id="craft"
-        className="bg-[#e5e2da] px-6 md:px-12 py-24 md:py-32 space-y-16"
+        className="bg-[var(--stone)] px-6 md:px-12 py-24 md:py-32 space-y-16"
       >
-        <div className="max-w-2xl space-y-4">
-          <h2 className="text-[clamp(2.5rem,5vw,4.2rem)] leading-[0.95] font-bold tracking-[-0.03em]">
-            From photo to wall, finished in Lahore.
+        <div className="grid grid-cols-1 md:grid-cols-12 items-end gap-6">
+          <h2 className="md:col-span-8 text-[clamp(2.6rem,5.2vw,4.4rem)] leading-[0.94] font-bold tracking-[-0.03em]">
+            From memory to wall, finished in Lahore.
           </h2>
+          <p
+            dir="rtl"
+            className="md:col-span-4 md:text-right font-urdu text-2xl md:text-3xl text-[var(--brass)]"
+          >
+            لاہور میں تیار کردہ
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
           <article className="space-y-5">
-            <div className="aspect-[4/3] overflow-hidden bg-[#d8d3c8]">
+            <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)]">
               <img
                 src={SAMPLE_ARTWORKS[0].src}
                 alt="High-resolution archival artwork prepared for printing"
@@ -111,16 +206,16 @@ export default function HomePage() {
             </div>
             <div className="space-y-2">
               <h3 className="text-2xl font-bold">On the first hour</h3>
-              <p className="font-sans-ui text-sm leading-relaxed text-[#3d3a34]">
-                Upload your portrait or choose an empty frame in the Studio.
-                We check crop safety against the rabbet lip before printing at
-                native 360 DPI sRGB on our Epson EcoTank L18050.
+              <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
+                Upload your portrait or choose an empty frame in the Studio. We
+                verify crop safety against the rabbet lip before printing
+                borderless at 360 DPI sRGB on our Epson EcoTank L18050.
               </p>
             </div>
           </article>
 
           <article className="space-y-5">
-            <div className="aspect-[4/3] overflow-hidden bg-[#d8d3c8]">
+            <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)]">
               <img
                 src={SAMPLE_ARTWORKS[1].src}
                 alt="Shalimar Gardens, Lahore architectural light"
@@ -129,16 +224,16 @@ export default function HomePage() {
             </div>
             <div className="space-y-2">
               <h3 className="text-2xl font-bold">In the Lahore workshop</h3>
-              <p className="font-sans-ui text-sm leading-relaxed text-[#3d3a34]">
-                Each print cures before hand-assembly behind clear front glass
-                inside your chosen ornate moulding, backed and sealed against
-                humidity and dust.
+              <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
+                Every print cures before hand-assembly behind clear front
+                glass inside your chosen moulding, sealed cleanly against dust
+                and humidity.
               </p>
             </div>
           </article>
 
           <article className="space-y-5">
-            <div className="aspect-[4/3] overflow-hidden bg-[#d8d3c8]">
+            <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)]">
               <img
                 src={SAMPLE_ARTWORKS[2].src}
                 alt="Archival framed wedding portrait"
@@ -147,72 +242,94 @@ export default function HomePage() {
             </div>
             <div className="space-y-2">
               <h3 className="text-2xl font-bold">Across Pakistan</h3>
-              <p className="font-sans-ui text-sm leading-relaxed text-[#3d3a34]">
+              <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
                 Packed in 4-layer glass-safe protection with corner guards and
-                5-ply outer cartons. Dispatched by dedicated rider in Lahore and
-                insured courier nationwide.
+                5-ply cartons. Delivered by dedicated rider in Lahore and
+                tracked courier nationwide.
               </p>
             </div>
           </article>
         </div>
       </section>
 
-      {/* 5. INVERTED CLOSING CTA */}
-      <section className="bg-[#141413] text-[#f6f5f1] px-6 md:px-12 py-28 md:py-36 flex flex-col justify-between gap-20">
-        <h2 className="text-[clamp(3.2rem,8.5vw,7.6rem)] font-bold leading-[0.88] tracking-[-0.04em]">
-          Ready to
-          <br />
-          frame yours?
-        </h2>
+      {/* 6. INVERTED CLOSING CTA */}
+      <section className="bg-[var(--ink)] text-[var(--paper)] px-6 md:px-12 py-28 md:py-36 flex flex-col justify-between gap-20">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
+          <h2 className="text-[clamp(3.2rem,8.5vw,7.4rem)] font-bold leading-[0.88] tracking-[-0.04em]">
+            Frame what
+            <br />
+            remains.
+          </h2>
+          <span
+            dir="rtl"
+            className="font-urdu text-[clamp(2.8rem,6vw,5rem)] text-[#c9a86a] leading-[1.2]"
+          >
+            باقی رہ جائے
+          </span>
+        </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-8">
-          <p className="text-lg md:text-xl text-[#d6d2c9] max-w-[36ch]">
+          <p className="font-sans-ui text-base md:text-lg text-[#d6d0c4] max-w-[38ch] leading-relaxed">
             Preview your own photograph behind real ornate mouldings and front
-            glass before you checkout.
+            glass before you checkout. 100% prepaid via Safepay &amp; Raast.
           </p>
           <Link
             href="/studio"
-            className="inline-flex items-center justify-center px-9 py-4 bg-[#f6f5f1] text-[#141413] font-sans-ui text-sm font-medium tracking-wide hover:bg-[#e5e2da] transition-colors shrink-0"
+            className="inline-flex items-center justify-center px-9 py-4 bg-[var(--paper)] text-[var(--ink)] font-sans-ui text-sm font-medium tracking-wide hover:bg-[var(--stone)] transition-colors shrink-0"
           >
             Open the Studio
           </Link>
         </div>
       </section>
 
-      {/* 6. CLIENT-FACING FOOTER */}
-      <footer className="bg-[#141413] text-[#f6f5f1] px-6 md:px-12 pt-8 pb-10 border-t border-[#f6f5f1]/10">
+      {/* 7. MONUMENTAL FOOTER */}
+      <footer className="bg-[var(--ink)] text-[var(--paper)] px-6 md:px-12 pt-10 pb-12 border-t border-[var(--paper)]/10">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 font-sans-ui text-sm pb-16">
           <div className="space-y-2">
-            <p className="font-semibold text-[#f6f5f1]">Atelier</p>
-            <p className="text-[#a8a296]">Lahore, Pakistan</p>
-            <p className="text-[#a8a296]">Nationwide Delivery</p>
+            <p className="font-semibold text-[var(--paper)]">Atelier</p>
+            <p className="text-[#a8a194]">Lahore, Pakistan</p>
+            <p className="text-[#a8a194]">Nationwide Delivery</p>
           </div>
           <div className="space-y-2">
-            <p className="font-semibold text-[#f6f5f1]">Explore</p>
-            <Link href="/studio" className="block text-[#a8a296] hover:text-[#f6f5f1]">
+            <p className="font-semibold text-[var(--paper)]">Explore</p>
+            <Link
+              href="/studio"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
               Framing Studio
             </Link>
-            <Link href="/#collection" className="block text-[#a8a296] hover:text-[#f6f5f1]">
-              Moulding Collection
+            <Link
+              href="/#collection"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Moulding Library
             </Link>
           </div>
           <div className="space-y-2">
-            <p className="font-semibold text-[#f6f5f1]">Sizes</p>
-            <p className="text-[#a8a296]">5 × 7 · 8 × 10</p>
-            <p className="text-[#a8a296]">A4 · A3</p>
+            <p className="font-semibold text-[var(--paper)]">Sizes</p>
+            <p className="text-[#a8a194]">5 × 7 · 8 × 10</p>
+            <p className="text-[#a8a194]">A4 · A3</p>
           </div>
           <div className="space-y-2">
-            <p className="font-semibold text-[#f6f5f1]">Payment</p>
-            <p className="text-[#a8a296]">100% Prepaid Only</p>
-            <p className="text-[#a8a296]">Raast · Cards · Apple Pay</p>
+            <p className="font-semibold text-[var(--paper)]">Payment</p>
+            <p className="text-[#a8a194]">100% Prepaid Only</p>
+            <p className="text-[#a8a194]">Raast · Cards · Apple Pay</p>
           </div>
         </div>
 
-        <div className="text-[clamp(2.8rem,12vw,10rem)] font-bold leading-none tracking-[-0.045em] text-[#f6f5f1]/95 select-none">
-          Frame Atelier
+        <div className="flex items-baseline justify-between gap-6">
+          <div className="text-[clamp(3.2rem,14vw,12rem)] font-bold leading-none tracking-[-0.045em] text-[var(--paper)]/95 select-none">
+            BAAQI
+          </div>
+          <div
+            dir="rtl"
+            className="font-urdu text-[clamp(2.4rem,8vw,6.8rem)] text-[#c9a86a]/85 leading-none select-none"
+          >
+            باقی
+          </div>
         </div>
-        <p className="mt-4 font-sans-ui text-xs text-[#a8a296]">
-          © 2026 Frame Atelier. Standalone bespoke framing studio, Lahore.
+        <p className="mt-4 font-sans-ui text-xs text-[#a8a194]">
+          © 2026 BAAQI (باقی). Standalone bespoke framing studio, Lahore.
         </p>
       </footer>
     </div>

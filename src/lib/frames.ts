@@ -23,8 +23,16 @@ export interface FrameSkin {
 export interface FrameFamily {
   familyId: string;
   familyName: string;
+  urduName: string;
   variants: FrameSkin[];
 }
+
+const FAMILY_URDU: Record<string, string> = {
+  "woven-tile": "بُناوٹ",
+  "rounded-walnut": "اخروٹ",
+  "baroque-scroll": "نقشِ کہن",
+  "distressed-pewter": "کہنہ چاندی",
+};
 
 export function getFrameFamilies(skins: FrameSkin[] = DEFAULT_FRAME_SKINS): FrameFamily[] {
   const map = new Map<string, FrameFamily>();
@@ -36,6 +44,7 @@ export function getFrameFamilies(skins: FrameSkin[] = DEFAULT_FRAME_SKINS): Fram
       map.set(skin.familyId, {
         familyId: skin.familyId,
         familyName: skin.familyName,
+        urduName: FAMILY_URDU[skin.familyId] ?? "",
         variants: [skin],
       });
     }

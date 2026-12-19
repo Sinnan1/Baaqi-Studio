@@ -63,8 +63,8 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen bg-[#f6f5f1] text-[#141413] font-sans-ui">
       <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[#141413]/10 bg-white text-sm">
-        <Link href="/" className="font-semibold tracking-[0.14em] uppercase">
-          Frame Atelier
+        <Link href="/" className="font-bold tracking-[0.2em] uppercase">
+          BAAQI <span className="font-urdu font-normal text-[#5a5349] ml-1">باقی</span>
         </Link>
         <Link href="/studio" className="text-[#5b564e] hover:text-[#141413]">
           Back to Studio

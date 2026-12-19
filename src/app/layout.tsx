@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Frame Atelier — Bespoke Framing & Archival Prints, Lahore",
+  title: "BAAQI · باقی — Bespoke Framing & Archival Prints, Lahore",
   description:
-    "Standalone Lahore custom framing atelier and Epson L18050 archival pigment print studio. Framed prints and empty ornate front-glass frames delivered nationwide across Pakistan.",
+    "That which remains. Standalone Lahore custom framing atelier and Epson L18050 archival pigment print studio. Framed prints and empty ornate front-glass frames delivered across Pakistan.",
 };
 
 export default function RootLayout({
@@ -17,11 +17,21 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://api.fontshare.com" />
         <link
-          href="https://api.fontshare.com/v2/css?f[]=boska@400,500,700&display=swap"
+          href="https://api.fontshare.com/v2/css?f[]=boska@400,500,700&f[]=satoshi@400,500,700&display=swap"
+          rel="stylesheet"
+        />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased bg-[#f6f5f1] text-[#141413]">
+      <body className="antialiased">
         {children}
       </body>
     </html>

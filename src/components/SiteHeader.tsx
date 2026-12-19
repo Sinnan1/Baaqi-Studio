@@ -33,49 +33,54 @@ export default function SiteHeader({
 
   const baseClass =
     variant === "overlay"
-      ? "fixed top-0 left-0 right-0 z-40 px-6 md:px-12 py-5 flex items-center justify-between font-sans-ui text-sm bg-[#e5e2da]/90 backdrop-blur-sm border-b border-[#141413]/5"
-      : "sticky top-0 z-30 px-6 md:px-10 py-4 flex items-center justify-between font-sans-ui text-sm bg-[#f6f5f1]/95 backdrop-blur-sm border-b border-[#141413]/10";
+      ? "fixed top-0 left-0 right-0 z-40 px-6 md:px-12 py-4 flex items-center justify-between font-sans-ui text-sm bg-[var(--stone)]/85 backdrop-blur-md border-b border-[var(--ink)]/5"
+      : "sticky top-0 z-30 px-6 md:px-10 py-3.5 flex items-center justify-between font-sans-ui text-sm bg-[var(--paper)]/95 backdrop-blur-md border-b border-[var(--ink)]/10";
 
   return (
     <>
       <header className={baseClass}>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="font-semibold tracking-[0.16em] uppercase text-[#141413]"
+            className="flex items-center gap-2.5 text-[var(--ink)] hover:text-[var(--brass)] transition-colors"
           >
-            Frame Atelier
+            <span className="font-bold tracking-[0.22em] uppercase text-sm">
+              BAAQI
+            </span>
+            <span className="font-urdu text-base text-[var(--ink-soft)] leading-none -mt-1">
+              باقی
+            </span>
           </Link>
           {sectionLabel && (
-            <span className="text-[#5b564e] hidden sm:inline">
+            <span className="text-[var(--ink-soft)] hidden sm:inline">
               / {sectionLabel}
             </span>
           )}
         </div>
 
-        <nav className="flex items-center gap-6 md:gap-8 text-[#141413]">
+        <nav className="flex items-center gap-6 md:gap-8 text-[var(--ink)]">
           <Link
             href="/#collection"
-            className="hidden sm:inline hover:text-[#8f6b29] transition-colors"
+            className="hidden sm:inline hover:text-[var(--brass)] transition-colors"
           >
             Collection
           </Link>
           <Link
             href="/#craft"
-            className="hidden sm:inline hover:text-[#8f6b29] transition-colors"
+            className="hidden sm:inline hover:text-[var(--brass)] transition-colors"
           >
             Craft
           </Link>
           <Link
             href="/studio"
-            className="hover:text-[#8f6b29] transition-colors"
+            className="hover:text-[var(--brass)] transition-colors"
           >
             Studio
           </Link>
           <button
             type="button"
             onClick={() => setBagOpen(true)}
-            className="font-medium border-b border-[#141413] pb-0.5 hover:text-[#8f6b29] hover:border-[#8f6b29] transition-colors"
+            className="font-medium border-b border-[var(--ink)] pb-0.5 hover:text-[var(--brass)] hover:border-[var(--brass)] transition-colors"
           >
             Bag ({bagCount})
           </button>

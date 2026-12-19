@@ -26,7 +26,7 @@ export default function AdminOrdersPage() {
 
   const downloadJobCard = (order: LocalOrder) => {
     const lines = [
-      `FRAME ATELIER — WORKSHOP JOB TICKET`,
+      `BAAQI (باقی) — WORKSHOP JOB TICKET`,
       `Order: ${order.orderCode}`,
       `Status: ${order.status}`,
       `Customer: ${order.customerName} (${order.customerPhone})`,
@@ -54,8 +54,8 @@ export default function AdminOrdersPage() {
     <div className="min-h-screen bg-[#f6f5f1] text-[#141413] font-sans-ui">
       <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[#141413]/10 bg-white text-sm">
         <div className="flex items-center gap-6">
-          <Link href="/" className="font-semibold tracking-[0.14em] uppercase">
-            Frame Atelier
+          <Link href="/" className="font-bold tracking-[0.2em] uppercase">
+            BAAQI
           </Link>
           <span className="text-[#5b564e]">/ Admin / Orders Queue</span>
         </div>

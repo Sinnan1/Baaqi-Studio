@@ -36,8 +36,8 @@ function TrackOrderContent() {
   return (
     <div className="min-h-screen bg-[#f6f5f1] text-[#141413] font-sans-ui">
       <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[#141413]/10 bg-white text-sm">
-        <Link href="/" className="font-semibold tracking-[0.14em] uppercase">
-          Frame Atelier
+        <Link href="/" className="font-bold tracking-[0.2em] uppercase">
+          BAAQI <span className="font-urdu font-normal text-[#5a5349] ml-1">باقی</span>
         </Link>
         <div className="flex items-center gap-6">
           <Link href="/studio" className="font-medium border-b border-[#141413]">

@@ -127,7 +127,7 @@ export function createOrder(
   input: Omit<LocalOrder, "orderCode" | "createdAt" | "status">
 ): LocalOrder {
   const randomPart = Math.random().toString(36).slice(2, 6).toUpperCase();
-  const orderCode = `FA-${new Date().getFullYear()}-${randomPart}`;
+  const orderCode = `BQ-${new Date().getFullYear()}-${randomPart}`;
   const order: LocalOrder = {
     ...input,
     orderCode,
