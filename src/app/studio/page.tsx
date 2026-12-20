@@ -277,6 +277,14 @@ function StudioContent() {
     const height = controls.getBoundingClientRect().height;
     if (height <= 0) return;
 
+    const button = e.currentTarget.querySelector(
+      'button[aria-controls="studio-dock-controls"]'
+    );
+    // Buttons inside the drag zone (the add-to-bag CTA) keep their normal
+    // click handling; capturing the pointer here would retarget their tap.
+    const clickedButton = (e.target as Element | null)?.closest?.("button");
+    if (clickedButton && clickedButton !== button) return;
+
     if (dockSnapTimerRef.current !== null) {
       window.clearTimeout(dockSnapTimerRef.current);
       dockSnapTimerRef.current = null;
@@ -296,9 +304,6 @@ function StudioContent() {
       }
     }
 
-    const button = e.currentTarget.querySelector(
-      'button[aria-controls="studio-dock-controls"]'
-    );
     dockDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
@@ -676,11 +681,11 @@ function StudioContent() {
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
         {/* Live Canvas Stage */}
         <section
-          className={`lg:col-span-8 min-h-0 flex flex-col items-center px-3 py-4 min-[360px]:px-4 md:p-6 transition-colors relative overflow-hidden ${
+          className={`lg:col-span-8 min-h-0 flex flex-col items-center px-3 py-2.5 min-[360px]:px-4 md:p-6 transition-colors relative overflow-hidden ${
             backdrop === "room" ? "bg-[#ddd7ca]" : "bg-[#eeebe2]"
           }`}
         >
-          <div className="w-full flex flex-wrap items-center justify-between gap-x-1 gap-y-1.5 min-[360px]:gap-x-2 font-sans-ui text-[11px] sm:text-xs text-[#5b564e]">
+          <div className="w-full flex flex-wrap items-center justify-between gap-x-1 gap-y-1 min-[360px]:gap-x-2 font-sans-ui text-[11px] sm:text-xs text-[#5b564e]">
             <div className="flex items-center gap-1.5 whitespace-nowrap sm:gap-2">
               <span>
                 {orientation === "landscape"
@@ -694,17 +699,32 @@ function StudioContent() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
               <button
                 type="button"
                 onClick={() => setCornerZoom((z) => !z)}
-                className={`px-2.5 py-1 text-[11px] rounded-full border transition-colors sm:px-3 sm:py-1.5 sm:text-xs ${
+                className={`inline-grid place-items-center px-2.5 py-1 text-[11px] rounded-full border transition-colors sm:px-3 sm:py-1.5 sm:text-xs ${
                   cornerZoom
                     ? "bg-[#141413] text-white border-[#141413]"
                     : "bg-white/75 text-[#5b564e] border-[#141413]/10 hover:text-[#141413]"
                 }`}
               >
-                {cornerZoom ? "Exit Zoom" : "Corner Detail"}
+                {/* Stack both labels so the toggle keeps one width and nothing
+                    beside it shifts when entering or leaving zoom. */}
+                <span
+                  className={`col-start-1 row-start-1 ${
+                    cornerZoom ? "invisible" : ""
+                  }`}
+                >
+                  Corner Detail
+                </span>
+                <span
+                  className={`col-start-1 row-start-1 ${
+                    cornerZoom ? "" : "invisible"
+                  }`}
+                >
+                  Exit Zoom
+                </span>
               </button>
 
               <div className="flex bg-white/75 p-0.5 rounded-full border border-[#141413]/10 sm:p-1">
@@ -732,7 +752,7 @@ function StudioContent() {
 
           {/* min-height keeps the preview usable on short landscape phones
               (the page scrolls there instead of clipping the frame). */}
-          <div className="relative w-full flex-1 min-h-[240px] lg:min-h-0 my-2 overflow-hidden">
+          <div className="relative w-full flex-1 min-h-[240px] lg:min-h-0 my-1.5 overflow-hidden">
             <FrameCanvas
               skin={skin}
               size={size}
@@ -808,15 +828,42 @@ function StudioContent() {
             <button
               onClick={handleAddToBag}
               disabled={!canAddToBag}
-              className="w-full py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+              className="w-full inline-grid place-items-center py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >
-              {!canAddToBag
-                ? "Out of Stock"
-                : addedFlash
-                ? "Added to Bag"
-                : mode === "framed"
-                ? "Add Framed Print"
-                : "Add Empty Frame"}
+              {/* Stack all states in one grid cell so the label never reflows
+                  the pay row when stock, mode, or added state changes. */}
+              <span
+                className={`col-start-1 row-start-1 whitespace-nowrap ${
+                  !canAddToBag ? "" : "invisible"
+                }`}
+              >
+                Out of Stock
+              </span>
+              <span
+                className={`col-start-1 row-start-1 whitespace-nowrap ${
+                  canAddToBag && addedFlash ? "" : "invisible"
+                }`}
+              >
+                Added to Bag
+              </span>
+              <span
+                className={`col-start-1 row-start-1 whitespace-nowrap ${
+                  canAddToBag && !addedFlash && mode === "framed"
+                    ? ""
+                    : "invisible"
+                }`}
+              >
+                Add Framed Print
+              </span>
+              <span
+                className={`col-start-1 row-start-1 whitespace-nowrap ${
+                  canAddToBag && !addedFlash && mode === "empty"
+                    ? ""
+                    : "invisible"
+                }`}
+              >
+                Add Empty Frame
+              </span>
             </button>
             <p className="text-xs text-center text-[var(--ink-soft)]">
               100% prepaid via Safepay (Raast, Cards, Apple Pay)
@@ -934,27 +981,39 @@ function StudioContent() {
               <button
                 type="button"
                 onClick={handleAddToBag}
-                className="shrink-0 inline-grid place-items-center px-4 py-3 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
+                disabled={!canAddToBag}
+                className="shrink-0 inline-grid place-items-center px-4 py-3 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
               >
                 {/* Stack labels so the button keeps the widest width in every
-                    mode and after adding — no reflow of the price row. */}
+                    mode, stock state, and after adding — no reflow of the price row. */}
                 <span
                   className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    addedFlash ? "" : "invisible"
+                    !canAddToBag ? "" : "invisible"
+                  }`}
+                >
+                  Out of Stock
+                </span>
+                <span
+                  className={`col-start-1 row-start-1 whitespace-nowrap ${
+                    canAddToBag && addedFlash ? "" : "invisible"
                   }`}
                 >
                   Added to Bag
                 </span>
                 <span
                   className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    !addedFlash && mode === "framed" ? "" : "invisible"
+                    canAddToBag && !addedFlash && mode === "framed"
+                      ? ""
+                      : "invisible"
                   }`}
                 >
                   Add Framed Print
                 </span>
                 <span
                   className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    !addedFlash && mode === "empty" ? "" : "invisible"
+                    canAddToBag && !addedFlash && mode === "empty"
+                      ? ""
+                      : "invisible"
                   }`}
                 >
                   Add Empty Frame
