@@ -1,47 +1,243 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import AdminShell from "@/components/admin/AdminShell";
 import {
-  getOrders,
-  ORDER_STATUS_STEPS,
-  updateOrder,
-  type LocalOrder,
-  type OrderStatus,
-} from "@/lib/store";
+  ORDER_STATUS_LABELS,
+  type AdminOrderDTO,
+  type OrderStatusValue,
+} from "@/lib/order-types";
+
+const STATUS_FILTERS: Array<{
+  key: string;
+  label: string;
+  match: (status: OrderStatusValue) => boolean;
+}> = [
+  { key: "ALL", label: "All", match: () => true },
+  {
+    key: "AWAITING_VERIFICATION",
+    label: "To verify",
+    match: (s) => s === "AWAITING_VERIFICATION",
+  },
+  { key: "PAID", label: "Paid", match: (s) => s === "PAID" },
+  {
+    key: "PRODUCTION",
+    label: "In production",
+    match: (s) => s === "PRINT_READY" || s === "IN_FRAMING" || s === "PACKED",
+  },
+  {
+    key: "DISPATCHED",
+    label: "Dispatched",
+    match: (s) => s === "DISPATCHED",
+  },
+  {
+    key: "COMPLETED",
+    label: "Completed",
+    match: (s) => s === "DELIVERED",
+  },
+  { key: "CANCELLED", label: "Cancelled", match: (s) => s === "CANCELLED" },
+];
+
+const STATUS_STYLES: Record<OrderStatusValue, string> = {
+  PENDING_PAYMENT: "bg-[#f4ead8] text-[#7a5315] border-[#7a5315]/20",
+  AWAITING_VERIFICATION: "bg-[#f4e6e7] text-[var(--accent)] border-[var(--accent)]/25",
+  PAID: "bg-[#e7efe9] text-[#1d4e31] border-[#1d4e31]/25",
+  PRINT_READY: "bg-[#e9edf4] text-[#28456b] border-[#28456b]/20",
+  IN_FRAMING: "bg-[#e9edf4] text-[#28456b] border-[#28456b]/20",
+  PACKED: "bg-[#e9edf4] text-[#28456b] border-[#28456b]/20",
+  DISPATCHED: "bg-[#ece9e0] text-[#4c463d] border-[#4c463d]/20",
+  DELIVERED: "bg-[#e7efe9] text-[#1d4e31] border-[#1d4e31]/25",
+  CANCELLED: "bg-[#ece9e0] text-[#7b746a] border-[#7b746a]/20 line-through",
+};
+
+const NEXT_STATUS: Partial<Record<OrderStatusValue, OrderStatusValue>> = {
+  PAID: "PRINT_READY",
+  PRINT_READY: "IN_FRAMING",
+  IN_FRAMING: "PACKED",
+  PACKED: "DISPATCHED",
+  DISPATCHED: "DELIVERED",
+};
+
+const fieldClass =
+  "w-full min-h-10 border border-[var(--ink)]/20 px-2.5 py-1.5 font-sans-ui text-xs bg-white focus:outline-none focus:border-[var(--ink)]";
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("en-PK", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+async function fetchOrders(): Promise<{
+  orders?: AdminOrderDTO[];
+  error?: string;
+}> {
+  try {
+    const res = await fetch("/api/admin/orders", { cache: "no-store" });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      orders?: AdminOrderDTO[];
+      error?: string;
+    };
+    if (!res.ok || !body.ok || !body.orders) {
+      return { error: body.error || "Could not load orders." };
+    }
+    return { orders: body.orders };
+  } catch {
+    return { error: "Network error while loading orders." };
+  }
+}
 
 export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState<LocalOrder[]>([]);
+  const [orders, setOrders] = useState<AdminOrderDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const [filter, setFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  const flash = useCallback((tone: "ok" | "error", text: string) => {
+    setNotice({ tone, text });
+  }, []);
+
+  const loadOrders = useCallback(async () => {
+    const result = await fetchOrders();
+    if (result.error || !result.orders) {
+      setPageError(result.error || "Could not load orders.");
+      setLoading(false);
+      return;
+    }
+    setOrders(result.orders);
+    setPageError(null);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    const sync = () => setOrders(getOrders());
-    sync();
-    window.addEventListener("frame-atelier-store-update", sync);
-    window.addEventListener("storage", sync);
+    let cancelled = false;
+    const run = async () => {
+      const result = await fetchOrders();
+      if (cancelled) return;
+      if (result.error || !result.orders) {
+        setPageError(result.error || "Could not load orders.");
+        setLoading(false);
+        return;
+      }
+      setOrders(result.orders);
+      setLoading(false);
+    };
+    void run();
     return () => {
-      window.removeEventListener("frame-atelier-store-update", sync);
-      window.removeEventListener("storage", sync);
+      cancelled = true;
     };
   }, []);
 
-  const downloadJobCard = (order: LocalOrder) => {
+  const counts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const f of STATUS_FILTERS) {
+      map[f.key] = orders.filter((o) => f.match(o.status)).length;
+    }
+    return map;
+  }, [orders]);
+
+  const visibleOrders = useMemo(() => {
+    const activeFilter =
+      STATUS_FILTERS.find((f) => f.key === filter) ?? STATUS_FILTERS[0];
+    const q = search.trim().toLowerCase();
+    return orders.filter((order) => {
+      if (!activeFilter.match(order.status)) return false;
+      if (!q) return true;
+      return (
+        order.orderCode.toLowerCase().includes(q) ||
+        order.customerName.toLowerCase().includes(q) ||
+        order.customerPhone.toLowerCase().includes(q) ||
+        order.customerEmail.toLowerCase().includes(q) ||
+        order.shippingCity.toLowerCase().includes(q)
+      );
+    });
+  }, [orders, filter, search]);
+
+  const patchOrder = async (
+    order: AdminOrderDTO,
+    payload: Record<string, unknown>,
+    successMessage: string
+  ) => {
+    setBusyId(order.id);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        order?: AdminOrderDTO;
+        error?: string;
+      };
+      if (!res.ok || !body.ok || !body.order) {
+        flash("error", body.error || "Could not update the order.");
+        return false;
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.id === body.order!.id ? body.order! : o))
+      );
+      flash("ok", successMessage);
+      return true;
+    } catch {
+      flash("error", "Network error while updating the order.");
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const downloadJobTicket = (order: AdminOrderDTO) => {
     const lines = [
       `BAAQI (باقی) — WORKSHOP JOB TICKET`,
       `Order: ${order.orderCode}`,
-      `Status: ${order.status}`,
-      `Customer: ${order.customerName} (${order.customerPhone})`,
-      `Ship To: ${order.shippingAddress}, ${order.shippingCity} [${order.shippingTier}]`,
-      `Payment: ${order.paymentMethod} — PKR ${order.totalPkr.toLocaleString()}`,
+      `Status: ${ORDER_STATUS_LABELS[order.status] ?? order.status}`,
+      `Placed: ${formatDate(order.createdAt)}`,
+      `Customer: ${order.customerName} (${order.customerPhone}) <${order.customerEmail}>`,
+      `Ship To: ${order.shippingLine1}${
+        order.shippingLine2 ? `, ${order.shippingLine2}` : ""
+      }, ${order.shippingCity} [${order.shippingTier}]`,
+      `Payment: ${order.payment?.methodLabel ?? order.paymentMethod ?? "—"} — PKR ${order.totalPkr.toLocaleString()}`,
+      order.paymentVerifiedAt
+        ? `Payment verified: ${formatDate(order.paymentVerifiedAt)}${
+            order.paymentVerifiedBy ? ` by ${order.paymentVerifiedBy}` : ""
+          }`
+        : "Payment NOT verified yet",
+      order.courierName || order.trackingCode
+        ? `Courier: ${order.courierName ?? "—"} · Tracking: ${order.trackingCode ?? "—"}`
+        : null,
       `----------------------------------------`,
       ...order.items.map(
         (it, i) =>
-          `${i + 1}. [${it.mode === "framed" ? "FRAMED PRINT" : "EMPTY FRAME"}] ${it.mouldingName} | ${it.sizeCode} (${it.dimensionsMm}) | ${it.orientation} | Qty ${it.quantity}`
+          `${i + 1}. [${it.mode === "framed" ? "FRAMED PRINT" : "EMPTY FRAME"}] ${
+            it.mouldingName
+          }${it.finishTag ? ` (${it.finishTag})` : ""} | ${it.sizeCode} (${it.dimensionsMm}) | ${
+            it.orientation
+          } | Qty ${it.quantity} | PKR ${it.lineTotalPkr.toLocaleString()}${
+            it.uploadedArtworkId ? ` | Artwork upload: ${it.uploadedArtworkId}` : ""
+          }`
       ),
       `----------------------------------------`,
+      `Subtotal: PKR ${order.subtotalPkr.toLocaleString()} · Shipping: PKR ${order.shippingPkr.toLocaleString()} · Total: PKR ${order.totalPkr.toLocaleString()}`,
       `Printer: Epson EcoTank L18050 (Borderless Min, sRGB 360 DPI)`,
-    ].join("\n");
+    ].filter((line): line is string => line !== null);
 
-    const blob = new Blob([lines], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/plain;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -51,171 +247,455 @@ export default function AdminOrdersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1] text-[#141413] font-sans-ui">
-      <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[#141413]/10 bg-white text-sm">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="font-bold tracking-[0.2em] uppercase">
-            BAAQI
-          </Link>
-          <span className="text-[#5b564e]">/ Admin / Orders Queue</span>
-        </div>
-        <div className="flex items-center gap-6">
-          <Link
-            href="/admin/inventory"
-            className="text-[#5b564e] hover:text-[#141413]"
-          >
-            Inventory
-          </Link>
-          <Link
-            href="/admin/skins"
-            className="text-[#5b564e] hover:text-[#141413]"
-          >
-            Skin Maker
-          </Link>
-          <Link href="/studio" className="font-medium border-b border-[#141413]">
-            Studio
-          </Link>
-        </div>
-      </header>
+    <AdminShell
+      heading="Orders & Payments"
+      description="Verify Raast / bank-transfer screenshots, move paid orders through print, framing and dispatch, and record courier tracking."
+      actions={
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setPageError(null);
+            void loadOrders();
+          }}
+          className="min-h-11 px-4 border border-[var(--ink)]/20 bg-white font-sans-ui text-sm hover:bg-[var(--stone)]"
+        >
+          Refresh
+        </button>
+      }
+    >
+      {notice && (
+        <p
+          role={notice.tone === "error" ? "alert" : "status"}
+          className={`font-sans-ui text-sm px-4 py-3 border ${
+            notice.tone === "error"
+              ? "bg-[var(--accent)]/5 border-[var(--accent)]/25 text-[var(--accent)]"
+              : "bg-white border-[var(--ink)]/15 text-[var(--ink)]"
+          }`}
+        >
+          {notice.text}
+        </p>
+      )}
 
-      <main className="max-w-6xl mx-auto px-6 py-10 space-y-6">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h1 className="font-serif text-4xl font-bold">Production Queue</h1>
-            <p className="text-sm text-[#5b564e] mt-1">
-              Manage paid orders, update workshop status, enter courier tracking, and download job tickets.
-            </p>
-          </div>
-          <span className="inline-flex w-[84px] shrink-0 items-center justify-center whitespace-nowrap text-xs font-medium bg-white px-3 py-1.5 border border-[#141413]/10">
-            {orders.length === 1 ? (
-              <span key="one" className="tabular-nums">
-                1 Order
-              </span>
-            ) : (
-              <span key="many" className="tabular-nums">
-                {orders.length} Orders
-              </span>
-            )}
-          </span>
-        </div>
-
-        {orders.length === 0 ? (
-          <div className="bg-white p-12 border border-[#141413]/10 text-center space-y-3">
-            <p className="font-serif text-2xl text-[#5b564e]">
-              No orders in the queue yet
-            </p>
-            <p className="text-xs text-[#5b564e]">
-              Add a frame in the Studio and complete the demo prepaid checkout to see it appear here.
-            </p>
-            <Link
-              href="/studio"
-              className="inline-block mt-2 px-6 py-3 bg-[#141413] text-white text-sm"
-            >
-              Open Studio
-            </Link>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {orders.map((order) => (
-              <div
-                key={order.orderCode}
-                className="bg-white border border-[#141413]/10 p-6 space-y-4"
+      {/* Filters */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2 font-sans-ui text-xs">
+          {STATUS_FILTERS.map((f) => {
+            const active = filter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilter(f.key)}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 min-h-11 px-3 border transition-colors ${
+                  active
+                    ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
+                    : "bg-white text-[var(--ink)] border-[var(--ink)]/15 hover:border-[var(--ink)]/40"
+                }`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <Link
-                        href={`/track/${order.orderCode}`}
-                        className="font-serif text-2xl font-bold hover:text-[var(--accent)]"
-                      >
-                        {order.orderCode}
-                      </Link>
-                      <span className="text-[11px] px-2 py-0.5 bg-[#ece9e0] font-medium">
-                        {order.shippingTier}
+                {f.label}
+                <span
+                  className={`tabular-nums px-1.5 py-0.5 text-[10px] ${
+                    active ? "bg-[var(--paper)]/20" : "bg-[var(--stone)]"
+                  }`}
+                >
+                  {counts[f.key] ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <label className="block max-w-md">
+          <span className="sr-only">Search orders</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search order code, customer, phone, email or city…"
+            className="w-full min-h-11 border border-[var(--ink)]/20 px-3 py-2 font-sans-ui text-sm bg-white focus:outline-none focus:border-[var(--ink)]"
+          />
+        </label>
+      </section>
+
+      {pageError && (
+        <div
+          role="alert"
+          className="bg-white border border-[var(--accent)]/25 p-6 font-sans-ui text-sm space-y-3"
+        >
+          <p className="text-[var(--accent)] font-medium">{pageError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setPageError(null);
+              setLoading(true);
+              void loadOrders();
+            }}
+            className="min-h-11 px-4 bg-[var(--ink)] text-[var(--paper)] text-sm"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {loading && orders.length === 0 && !pageError && (
+        <p className="font-sans-ui text-sm text-[var(--ink-soft)]">
+          Loading orders…
+        </p>
+      )}
+
+      {!loading && !pageError && orders.length === 0 && (
+        <div className="bg-white border border-[var(--ink)]/10 p-10 text-center space-y-3">
+          <p className="text-2xl font-bold text-[var(--ink-soft)]">
+            No orders yet
+          </p>
+          <p className="font-sans-ui text-sm text-[var(--ink-soft)]">
+            Orders placed in the Studio checkout will appear here for payment
+            verification and production.
+          </p>
+        </div>
+      )}
+
+      {orders.length > 0 && visibleOrders.length === 0 && (
+        <p className="font-sans-ui text-sm text-[var(--ink-soft)] bg-white border border-[var(--ink)]/10 p-5">
+          No orders match this filter.
+        </p>
+      )}
+
+      {visibleOrders.length > 0 && (
+        <>
+          {selectedOrderId &&
+            (() => {
+              const selected = visibleOrders.find(
+                (order) => order.id === selectedOrderId
+              );
+              return selected ? (
+                <OrderDetail
+                  key={`${selected.id}:${selected.status}:${selected.courierName ?? ""}:${selected.trackingCode ?? ""}`}
+                  order={selected}
+                  busy={busyId === selected.id}
+                  onClose={() => setSelectedOrderId(null)}
+                  onPatch={patchOrder}
+                  onDownloadTicket={downloadJobTicket}
+                />
+              ) : null;
+            })()}
+
+          <div className="hidden md:block overflow-x-auto border border-[var(--ink)]/10 bg-white">
+            <table className="w-full text-left font-sans-ui text-xs">
+              <thead className="bg-[var(--paper)] text-[10px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <tr>
+                  <th className="px-4 py-3">Order</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Items</th>
+                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleOrders.map((order) => (
+                  <tr
+                    key={order.id}
+                    className={`border-t border-[var(--ink)]/10 ${
+                      selectedOrderId === order.id ? "bg-[var(--stone)]/50" : ""
+                    }`}
+                  >
+                    <td className="px-4 py-4 font-semibold">{order.orderCode}</td>
+                    <td className="px-4 py-4">
+                      <span className={`inline-block px-2 py-1 border ${STATUS_STYLES[order.status]}`}>
+                        {ORDER_STATUS_LABELS[order.status] ?? order.status}
                       </span>
-                    </div>
-                    <p className="text-xs text-[#5b564e] mt-1">
-                      {order.customerName} · {order.customerPhone} ·{" "}
-                      {order.shippingCity} · PKR{" "}
-                      {order.totalPkr.toLocaleString()}
-                    </p>
+                    </td>
+                    <td className="px-4 py-4">
+                      <p className="font-medium">{order.customerName}</p>
+                      <p className="text-[11px] text-[var(--ink-soft)]">{order.customerPhone}</p>
+                    </td>
+                    <td className="px-4 py-4">
+                      <p>{order.items.reduce((sum, item) => sum + item.quantity, 0)} items</p>
+                      <p className="max-w-48 truncate text-[11px] text-[var(--ink-soft)]">
+                        {order.items.map((item) => item.mouldingName).join(", ") || "—"}
+                      </p>
+                    </td>
+                    <td className="px-4 py-4 tabular-nums font-semibold">PKR {order.totalPkr.toLocaleString()}</td>
+                    <td className="px-4 py-4 text-[var(--ink-soft)]">{formatDate(order.createdAt)}</td>
+                    <td className="px-4 py-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedOrderId((current) =>
+                            current === order.id ? null : order.id
+                          )
+                        }
+                        className="min-h-10 px-3 border border-[var(--ink)]/20 bg-white font-medium hover:border-[var(--ink)]/50"
+                      >
+                        {selectedOrderId === order.id ? "Close" : "View order"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="md:hidden space-y-3">
+            {visibleOrders.map((order) => (
+              <article key={order.id} className="bg-white border border-[var(--ink)]/10 p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-sans-ui text-sm font-semibold">{order.orderCode}</p>
+                    <p className="font-sans-ui text-xs text-[var(--ink-soft)]">{order.customerName}</p>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={order.status}
-                      onChange={(e) =>
-                        updateOrder(order.orderCode, {
-                          status: e.target.value as OrderStatus,
-                        })
-                      }
-                      className="border border-[#141413]/20 px-3 py-1.5 text-xs bg-white font-medium"
-                    >
-                      {ORDER_STATUS_STEPS.map((step) => (
-                        <option key={step.key} value={step.key}>
-                          {step.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={() => downloadJobCard(order)}
-                      className="px-3 py-1.5 bg-[#141413] text-white text-xs font-medium hover:bg-[#2a2824]"
-                    >
-                      Job Ticket
-                    </button>
-                  </div>
+                  <span className={`px-2 py-1 border font-sans-ui text-[10px] ${STATUS_STYLES[order.status]}`}>
+                    {ORDER_STATUS_LABELS[order.status] ?? order.status}
+                  </span>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[#141413]/10">
-                  {order.items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="bg-[#f6f5f1] p-3 text-xs flex justify-between items-center"
-                    >
-                      <div>
-                        <span
-                          className={`inline-block mr-2 px-1.5 py-0.5 text-[10px] font-semibold ${
-                            item.mode === "framed"
-                              ? "bg-[#141413] text-white"
-                              : "bg-[#dcd7ca] text-[#141413]"
-                          }`}
-                        >
-                          {item.mode === "framed" ? "FRAMED" : "EMPTY"}
-                        </span>
-                        <strong>{item.mouldingName}</strong> · {item.sizeCode} (
-                        {item.orientation}) × {item.quantity}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <input
-                    placeholder="Courier (e.g. TCS, PostEx, In-House Rider)"
-                    defaultValue={order.courierName || ""}
-                    onBlur={(e) =>
-                      updateOrder(order.orderCode, {
-                        courierName: e.target.value,
-                      })
-                    }
-                    className="border border-[#141413]/15 px-3 py-1.5 text-xs"
-                  />
-                  <input
-                    placeholder="Tracking Number"
-                    defaultValue={order.trackingCode || ""}
-                    onBlur={(e) =>
-                      updateOrder(order.orderCode, {
-                        trackingCode: e.target.value,
-                      })
-                    }
-                    className="border border-[#141413]/15 px-3 py-1.5 text-xs"
-                  />
-                </div>
-              </div>
+                <p className="font-sans-ui text-xs">
+                  {order.items.reduce((sum, item) => sum + item.quantity, 0)} items · PKR {order.totalPkr.toLocaleString()}
+                </p>
+                <p className="font-sans-ui text-[11px] text-[var(--ink-soft)]">{formatDate(order.createdAt)}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedOrderId((current) =>
+                      current === order.id ? null : order.id
+                    )
+                  }
+                  className="w-full min-h-11 border border-[var(--ink)]/20 font-sans-ui text-xs font-medium"
+                >
+                  {selectedOrderId === order.id ? "Close detail" : "View order"}
+                </button>
+              </article>
             ))}
           </div>
-        )}
-      </main>
-    </div>
+        </>
+      )}
+    </AdminShell>
+  );
+}
+
+function OrderDetail({
+  order,
+  busy,
+  onClose,
+  onPatch,
+  onDownloadTicket,
+}: {
+  order: AdminOrderDTO;
+  busy: boolean;
+  onClose: () => void;
+  onPatch: (
+    order: AdminOrderDTO,
+    payload: Record<string, unknown>,
+    successMessage: string
+  ) => Promise<boolean>;
+  onDownloadTicket: (order: AdminOrderDTO) => void;
+}) {
+  const [courier, setCourier] = useState(order.courierName ?? "");
+  const [tracking, setTracking] = useState(order.trackingCode ?? "");
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const next = NEXT_STATUS[order.status];
+  const awaiting = order.status === "AWAITING_VERIFICATION";
+  const showShipping =
+    next === "DISPATCHED" ||
+    order.status === "DISPATCHED" ||
+    order.status === "DELIVERED";
+  const shippingDirty =
+    courier.trim() !== (order.courierName ?? "") ||
+    tracking.trim() !== (order.trackingCode ?? "");
+
+  const nextLabel =
+    next === "PRINT_READY"
+      ? "Start print"
+      : next === "IN_FRAMING"
+        ? "Move to framing"
+        : next === "PACKED"
+          ? "Mark packed"
+          : next === "DISPATCHED"
+            ? "Mark dispatched"
+            : next === "DELIVERED"
+              ? "Mark delivered"
+              : null;
+
+  return (
+    <article className="bg-white border border-[var(--ink)]/15 p-5 md:p-6 space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-2xl font-bold">{order.orderCode}</h2>
+            <span className={`px-2.5 py-1 font-sans-ui text-[11px] border ${STATUS_STYLES[order.status]}`}>
+              {ORDER_STATUS_LABELS[order.status] ?? order.status}
+            </span>
+          </div>
+          <p className="font-sans-ui text-xs text-[var(--ink-soft)]">
+            {formatDate(order.createdAt)} · PKR {order.totalPkr.toLocaleString()}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-10 px-3 border border-[var(--ink)]/20 font-sans-ui text-xs"
+        >
+          Close
+        </button>
+      </div>
+
+      {detailError && (
+        <p role="alert" className="font-sans-ui text-sm px-4 py-3 border border-[var(--accent)]/25 bg-[var(--accent)]/5 text-[var(--accent)]">
+          {detailError}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-4 font-sans-ui text-xs space-y-1 border border-[var(--ink)]/10 p-4">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)] mb-2">
+            Customer &amp; delivery
+          </h3>
+          <p className="font-semibold text-sm">{order.customerName}</p>
+          <p>{order.customerPhone}</p>
+          <p className="break-all">{order.customerEmail}</p>
+          <p className="pt-2">{order.shippingLine1}{order.shippingLine2 ? `, ${order.shippingLine2}` : ""}</p>
+          <p>{order.shippingCity} · {order.shippingTier}</p>
+        </div>
+
+        <div className="lg:col-span-8 space-y-2">
+          <h3 className="font-sans-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+            Items ({order.items.reduce((sum, item) => sum + item.quantity, 0)})
+          </h3>
+          {order.items.map((item) => (
+            <div key={item.id} className="flex items-start justify-between gap-3 border border-[var(--ink)]/10 p-3 font-sans-ui text-xs">
+              <div>
+                <p className="font-medium">{item.mouldingName}{item.finishTag ? ` · ${item.finishTag}` : ""}</p>
+                <p className="text-[11px] text-[var(--ink-soft)]">
+                  {item.sizeCode} ({item.dimensionsMm}) · {item.orientation} · Qty {item.quantity}
+                </p>
+              </div>
+              <span className="shrink-0 font-semibold tabular-nums">PKR {item.lineTotalPkr.toLocaleString()}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 border border-[var(--ink)]/10 p-4">
+        <div className="md:col-span-5 font-sans-ui text-xs space-y-2">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)]">Payment</h3>
+          <p><span className="text-[var(--ink-soft)]">Method:</span> <strong>{order.payment?.methodLabel ?? order.paymentMethod ?? "Bank / Raast"}</strong></p>
+          <p><span className="text-[var(--ink-soft)]">Amount:</span> <strong>PKR {(order.payment?.amountPkr ?? order.totalPkr).toLocaleString()}</strong></p>
+          {order.paymentVerifiedAt && (
+            <p className="text-[var(--ink-soft)]">Verified {formatDate(order.paymentVerifiedAt)}{order.paymentVerifiedBy ? ` · ${order.paymentVerifiedBy}` : ""}</p>
+          )}
+        </div>
+        <div className="md:col-span-7">
+          {order.proofUrl ? (
+            <a href={order.proofUrl} target="_blank" rel="noreferrer" className="block max-w-sm border border-[var(--ink)]/10 overflow-hidden">
+              <img src={order.proofUrl} alt={`Payment screenshot for ${order.orderCode}`} className="w-full max-h-[280px] object-contain bg-[var(--stone)]/50" />
+            </a>
+          ) : (
+            <p className="font-sans-ui text-xs text-[var(--ink-soft)] border border-dashed border-[var(--ink)]/20 p-5">No payment screenshot uploaded.</p>
+          )}
+        </div>
+      </div>
+
+      {awaiting && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setDetailError(null);
+              void onPatch(order, { action: "verify_payment" }, `Payment verified for ${order.orderCode} — moved to Paid.`);
+            }}
+            className="min-h-11 px-4 bg-[#1d4e31] text-white font-sans-ui text-sm font-medium disabled:opacity-50"
+          >
+            {busy ? "Saving…" : "Verify payment"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              const ok = window.confirm(`Reject the payment screenshot for ${order.orderCode}? The order returns to Pending Payment so the customer can re-upload.`);
+              if (!ok) return;
+              setDetailError(null);
+              void onPatch(order, { action: "reject_payment" }, `Payment rejected for ${order.orderCode} — returned to Pending Payment.`);
+            }}
+            className="min-h-11 px-4 border border-[var(--accent)]/40 text-[var(--accent)] font-sans-ui text-sm font-medium disabled:opacity-50"
+          >
+            Reject screenshot
+          </button>
+        </div>
+      )}
+
+      {order.status === "PENDING_PAYMENT" && !order.proofUrl && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            const ok = window.confirm(`Mark ${order.orderCode} as paid without a screenshot? Only do this if you confirmed the transfer.`);
+            if (!ok) return;
+            setDetailError(null);
+            void onPatch(order, { action: "verify_payment" }, `Payment verified for ${order.orderCode} — moved to Paid.`);
+          }}
+          className="min-h-11 px-4 border border-[var(--ink)]/25 font-sans-ui text-sm font-medium disabled:opacity-50"
+        >
+          Mark paid manually
+        </button>
+      )}
+
+      {showShipping && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[var(--ink)]/10 pt-4">
+          <label className="font-sans-ui text-[11px] font-medium text-[var(--ink-soft)]">
+            Courier
+            <input value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="TCS, PostEx, In-House Rider…" className={`${fieldClass} mt-1`} />
+          </label>
+          <label className="font-sans-ui text-[11px] font-medium text-[var(--ink-soft)]">
+            Tracking number
+            <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Tracking / CN number" className={`${fieldClass} mt-1`} />
+          </label>
+          {(order.status === "DISPATCHED" || order.status === "DELIVERED") && (
+            <button
+              type="button"
+              disabled={busy || !shippingDirty}
+              onClick={() => onPatch(order, { action: "set_shipping", courierName: courier.trim(), trackingCode: tracking.trim() }, `Courier details saved for ${order.orderCode}.`)}
+              className="sm:col-span-2 min-h-10 px-4 border border-[var(--ink)]/25 bg-white font-sans-ui text-xs font-medium disabled:opacity-40"
+            >
+              Save courier &amp; tracking
+            </button>
+          )}
+        </div>
+      )}
+
+      {next && nextLabel && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setDetailError(null);
+            if (next === "DISPATCHED" && (!courier.trim() || !tracking.trim())) {
+              setDetailError("Courier and tracking number are required before dispatch.");
+              return;
+            }
+            void onPatch(
+              order,
+              next === "DISPATCHED"
+                ? { action: "set_status", status: next, courierName: courier.trim(), trackingCode: tracking.trim() }
+                : { action: "set_status", status: next },
+              `${order.orderCode} moved to ${ORDER_STATUS_LABELS[next]}.`
+            );
+          }}
+          className="min-h-11 px-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-sm font-medium disabled:opacity-50"
+        >
+          {busy ? "Saving…" : nextLabel}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onDownloadTicket(order)}
+        className="min-h-10 px-3 border border-[var(--ink)]/20 font-sans-ui text-xs font-medium"
+      >
+        Job ticket
+      </button>
+    </article>
   );
 }
