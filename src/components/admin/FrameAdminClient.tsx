@@ -8,7 +8,13 @@ import {
   PROMPT_KIND_LIST,
   PROMPT_META,
   buildAiKit,
+  loadPipelinePrompts,
+  savePipelinePrompts,
+  UNIVERSAL_PIPELINE_PROMPTS,
+  NANO_BANANA_URL,
+  parseMouldingMetadata,
   type PromptKind,
+  type PipelinePrompts,
 } from "@/lib/prompt-templates";
 import type {
   AdminFramesData,
@@ -142,6 +148,116 @@ async function fetchFrames(): Promise<{
   }
 }
 
+function PipelineStepBadge({ n }: { n: number }) {
+  return (
+    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-xs font-semibold">
+      {n}
+    </span>
+  );
+}
+
+function PipelinePromptBox({
+  id,
+  label,
+  value,
+  onChange,
+  copied,
+  onCopy,
+  onReset,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  copied: boolean;
+  onCopy: () => void;
+  onReset: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={id} className="font-sans-ui text-xs font-medium text-[var(--ink)]">
+          {label}
+        </label>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCopy}
+            className="inline-flex min-h-9 items-center border border-[var(--ink)]/15 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]"
+          >
+            {copied ? "Copied" : "Copy prompt"}
+          </button>
+          <button
+            type="button"
+            onClick={onReset}
+            title="Reset this prompt to the studio default"
+            className="inline-flex min-h-9 items-center font-sans-ui text-xs text-[var(--ink-soft)] underline hover:text-[var(--ink)]"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+      <textarea
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={5}
+        className="w-full resize-y border border-[var(--ink)]/20 bg-white px-3 py-2 font-sans-ui text-xs leading-relaxed focus:border-[var(--ink)] focus:outline-none"
+      />
+    </div>
+  );
+}
+
+function PipelineSpriteSlot({
+  label,
+  hint,
+  file,
+  onPick,
+  onClear,
+}: {
+  label: string;
+  hint: string;
+  file: { file: File; url: string } | null;
+  onPick: (file: File | undefined) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {file && (
+        <>
+          <img
+            src={file.url}
+            alt={`${label} generated image preview`}
+            className="h-12 w-16 border border-[var(--ink)]/15 bg-white object-contain"
+          />
+          <span className="max-w-[220px] truncate font-sans-ui text-xs text-[var(--ink)]">
+            {file.file.name}
+          </span>
+          <button
+            type="button"
+            onClick={onClear}
+            className="font-sans-ui text-xs text-[var(--ink-soft)] underline hover:text-[var(--accent)]"
+          >
+            Remove
+          </button>
+        </>
+      )}
+      {!file && (
+        <p className="font-sans-ui text-xs text-[var(--ink-soft)]">{hint}</p>
+      )}
+      <label className="inline-flex min-h-11 cursor-pointer items-center border border-[var(--ink)]/20 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]">
+        {file ? "Replace generated image" : "Choose generated image"}
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          onChange={(e) => onPick(e.target.files?.[0])}
+        />
+      </label>
+    </div>
+  );
+}
+
 export default function FrameAdminClient() {
   const [data, setData] = useState<AdminFramesData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,6 +282,142 @@ export default function FrameAdminClient() {
   const [newMoulding, setNewMoulding] = useState(NEW_MOULDING_DEFAULTS);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Nano Banana guided pipeline state
+  const [pipePrompts, setPipePrompts] = useState<PipelinePrompts>(
+    UNIVERSAL_PIPELINE_PROMPTS
+  );
+  const [refPhoto, setRefPhoto] = useState<{ url: string; name: string } | null>(
+    null
+  );
+  const [railFile, setRailFile] = useState<{ file: File; url: string } | null>(
+    null
+  );
+  const [depthFile, setDepthFile] = useState<{ file: File; url: string } | null>(
+    null
+  );
+  const [metaText, setMetaText] = useState("");
+  const [metaResult, setMetaResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const saved = loadPipelinePrompts();
+    if (!saved) return;
+    const id = window.requestAnimationFrame(() => setPipePrompts(saved));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+
+  const setPipePrompt = (key: keyof PipelinePrompts, value: string) => {
+    setPipePrompts((prev) => {
+      const next = { ...prev, [key]: value };
+      savePipelinePrompts(next);
+      return next;
+    });
+  };
+
+  const resetPipePrompt = (key: keyof PipelinePrompts) => {
+    setPipePrompts((prev) => {
+      const next = { ...prev, [key]: UNIVERSAL_PIPELINE_PROMPTS[key] };
+      savePipelinePrompts(next);
+      return next;
+    });
+  };
+
+  const pickRefPhoto = (file?: File) => {
+    if (!file) return;
+    if (refPhoto) URL.revokeObjectURL(refPhoto.url);
+    setRefPhoto({ url: URL.createObjectURL(file), name: file.name });
+  };
+
+  const removeRefPhoto = () => {
+    if (refPhoto) URL.revokeObjectURL(refPhoto.url);
+    setRefPhoto(null);
+  };
+
+  const pickSprite = (key: "rail" | "depth", file: File | undefined) => {
+    if (!file) return;
+    if (key === "rail") {
+      if (railFile) URL.revokeObjectURL(railFile.url);
+      setRailFile({ file, url: URL.createObjectURL(file) });
+    } else {
+      if (depthFile) URL.revokeObjectURL(depthFile.url);
+      setDepthFile({ file, url: URL.createObjectURL(file) });
+    }
+  };
+
+  const clearSprite = (key: "rail" | "depth") => {
+    if (key === "rail") {
+      if (railFile) URL.revokeObjectURL(railFile.url);
+      setRailFile(null);
+    } else {
+      if (depthFile) URL.revokeObjectURL(depthFile.url);
+      setDepthFile(null);
+    }
+  };
+
+  const resetPipeline = () => {
+    if (refPhoto) URL.revokeObjectURL(refPhoto.url);
+    if (railFile) URL.revokeObjectURL(railFile.url);
+    if (depthFile) URL.revokeObjectURL(depthFile.url);
+    setRefPhoto(null);
+    setRailFile(null);
+    setDepthFile(null);
+    setMetaText("");
+    setMetaResult(null);
+  };
+
+  const applyMetadataFromText = () => {
+    const result = parseMouldingMetadata(metaText);
+    if (!result.ok) {
+      setMetaResult({ ok: false, message: result.error });
+      return;
+    }
+    const md = result.value;
+    const famLower = md.familyName.toLowerCase().trim();
+    const existing = famLower
+      ? (data?.families ?? []).find(
+          (f) => f.name.trim().toLowerCase() === famLower
+        )
+      : undefined;
+    setNewMoulding((prev) => ({
+      ...prev,
+      name: md.name || prev.name,
+      nameUrdu: md.nameUrdu || prev.nameUrdu,
+      finishTag: md.finishTag || prev.finishTag,
+      subtitle: md.subtitle || prev.subtitle,
+      sku: md.sku || prev.sku,
+      faceWidthMm: md.faceWidthMm ? String(md.faceWidthMm) : prev.faceWidthMm,
+      familyId: existing?.id ?? "",
+      newFamilyName: existing
+        ? ""
+        : md.familyName || prev.newFamilyName,
+      newFamilyUrdu: existing
+        ? ""
+        : md.familyNameUrdu || prev.newFamilyUrdu,
+    }));
+    const filled: string[] = [];
+    if (md.name) filled.push("name");
+    if (md.finishTag) filled.push("finish");
+    if (md.familyName || existing) filled.push("family");
+    if (md.nameUrdu) filled.push("Urdu name");
+    if (md.subtitle) filled.push("subtitle");
+    if (md.sku) filled.push("SKU");
+    if (md.faceWidthMm) filled.push("face width");
+    const familyNote = existing
+      ? `Matched existing family “${existing.name}”.`
+      : md.familyName
+      ? "A new family will be created."
+      : "";
+    const ignoredNote = result.ignored.length
+      ? `Ignored: ${result.ignored.join(", ")}.`
+      : "";
+    setMetaResult({
+      ok: true,
+      message: `Filled ${filled.join(", ") || "nothing"}. ${familyNote} ${ignoredNote}`.trim(),
+    });
+  };
 
   const [editingFamilyId, setEditingFamilyId] = useState<string | null>(null);
   const [familyDraft, setFamilyDraft] = useState({ name: "", urduName: "" });
@@ -328,14 +580,64 @@ export default function FrameAdminClient() {
         setCreateError(body.error || "Could not create the moulding.");
         return;
       }
-      setData(body.data);
-      const created = body.data.mouldings.find((m) => !previousIds.has(m.id));
-      applyMoulding(created ?? body.data.mouldings[0] ?? null);
+      const created =
+        body.data.mouldings.find((m) => !previousIds.has(m.id)) ?? null;
+      let finalData = body.data;
+      const uploadedSprites: string[] = [];
+      const failedSprites: string[] = [];
+      if (created) {
+        const uploadSprite = async (kind: "rail" | "depth", file: File) => {
+          const form = new FormData();
+          form.append("file", file);
+          const r = await fetch(
+            `/api/admin/frames/${created.id}/assets/${kind}`,
+            { method: "POST", body: form }
+          );
+          const b = (await r.json().catch(() => ({}))) as {
+            ok?: boolean;
+            data?: AdminFramesData;
+            error?: string;
+          };
+          if (!r.ok || !b.ok || !b.data) {
+            failedSprites.push(kind);
+            return;
+          }
+          finalData = b.data;
+          uploadedSprites.push(kind);
+        };
+        try {
+          if (railFile) await uploadSprite("rail", railFile.file);
+          if (depthFile) await uploadSprite("depth", depthFile.file);
+        } catch {
+          failedSprites.push("sprite");
+        }
+      }
+      setData(finalData);
+      const updated =
+        finalData.mouldings.find((m) => m.id === created?.id) ??
+        finalData.mouldings[0] ??
+        null;
+      applyMoulding(updated);
       setCreating(false);
       setNewMoulding(NEW_MOULDING_DEFAULTS);
+      resetPipeline();
+      const displayName = updated?.name ?? created?.name ?? "moulding";
+      if (failedSprites.length > 0) {
+        flash(
+          "error",
+          `Created ${displayName}, but the ${failedSprites.join(
+            " + "
+          )} upload failed — retry it from the asset cards below.`
+        );
+        return;
+      }
       flash(
         "ok",
-        `Created ${created?.name ?? "moulding"}. Upload its rail sprite to publish it in the Studio.`
+        uploadedSprites.length > 0
+          ? `Created ${displayName} and uploaded ${uploadedSprites.join(
+              " + "
+            )} sprite${uploadedSprites.length > 1 ? "s" : ""}. It is live in the Studio.`
+          : `Created ${displayName}. Upload its rail sprite to publish it in the Studio.`
       );
     } catch {
       setCreateError("Network error while creating the moulding.");
@@ -705,8 +1007,11 @@ export default function FrameAdminClient() {
           <div>
             <h2 className="text-xl font-bold">New moulding</h2>
             <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-              Creates the moulding, its size rules and starter prompts. It stays
-              hidden from the Studio until a rail sprite is uploaded.
+              Creates the moulding, its size rules and starter prompts. Rail
+              and depth sprites attached in the Nano Banana panel above upload
+              automatically on create, so the moulding can go live immediately.
+              It otherwise stays hidden from the Studio until a rail sprite is
+              uploaded.
             </p>
           </div>
           {createError && (
@@ -714,6 +1019,211 @@ export default function FrameAdminClient() {
               {createError}
             </p>
           )}
+
+          <section
+            aria-labelledby="nano-pipeline-heading"
+            className="border border-[var(--ink)]/15 bg-[var(--paper)] p-5 md:p-6 space-y-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="max-w-xl">
+                <h3
+                  id="nano-pipeline-heading"
+                  className="font-sans-ui text-sm font-semibold uppercase tracking-[0.14em] text-[var(--ink)]"
+                >
+                  Clean &amp; name it with Nano Banana
+                </h3>
+                <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1.5">
+                  Guided steps that turn a workshop photo into sprite-ready
+                  assets and catalogue details in Gemini (Nano Banana). Work the
+                  steps in order, then review the form below before creating.
+                  You can skip this panel entirely and fill the form by hand.
+                </p>
+              </div>
+              <a
+                href={NANO_BANANA_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1.5 bg-[var(--ink)] px-4 font-sans-ui text-xs font-medium text-[var(--paper)] hover:opacity-90"
+              >
+                Open Nano Banana <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+
+            <ol className="space-y-6">
+              <li className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <PipelineStepBadge n={1} />
+                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
+                    Start with your raw reference photo
+                  </h4>
+                </div>
+                <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
+                  Pick the unedited moulding photo you photographed in the
+                  workshop. It stays on this screen — attach the same photo
+                  inside Nano Banana with each prompt below.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  {refPhoto && (
+                    <span className="flex items-center gap-3">
+                      <img
+                        src={refPhoto.url}
+                        alt="Reference moulding photo preview"
+                        className="h-16 w-20 border border-[var(--ink)]/15 bg-white object-contain"
+                      />
+                      <span className="max-w-[220px] truncate font-sans-ui text-xs text-[var(--ink)]">
+                        {refPhoto.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={removeRefPhoto}
+                        className="font-sans-ui text-xs text-[var(--ink-soft)] underline hover:text-[var(--accent)]"
+                      >
+                        Remove
+                      </button>
+                    </span>
+                  )}
+                  <label className="inline-flex min-h-11 cursor-pointer items-center border border-[var(--ink)]/20 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]">
+                    {refPhoto ? "Replace photo" : "Choose raw photo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => pickRefPhoto(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+              </li>
+
+              <li className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <PipelineStepBadge n={2} />
+                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
+                    Generate the straight rail sprite
+                  </h4>
+                </div>
+                <ol className="max-w-2xl list-decimal space-y-1 pl-5 font-sans-ui text-xs text-[var(--ink-soft)]">
+                  <li>Copy the prompt, then open Nano Banana with your raw photo.</li>
+                  <li>
+                    Paste the prompt, generate, and download the resulting image.
+                  </li>
+                  <li>Attach the downloaded image here.</li>
+                </ol>
+                <PipelinePromptBox
+                  id="pipe-rail-prompt"
+                  label="Universal straight rail prompt"
+                  value={pipePrompts.rail}
+                  onChange={(v) => setPipePrompt("rail", v)}
+                  copied={copied === "PIPE_RAIL"}
+                  onCopy={() => handleCopy("PIPE_RAIL", pipePrompts.rail)}
+                  onReset={() => resetPipePrompt("rail")}
+                />
+                <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
+                  Tip: a transparent PNG blends best in the Studio preview; a
+                  white-background strip will appear solid in the render.
+                </p>
+                <PipelineSpriteSlot
+                  label="Rail sprite"
+                  hint="This becomes frames/<slug>/rail.png. The moulding appears in the Studio as soon as the sprite is saved."
+                  file={railFile}
+                  onPick={(f) => pickSprite("rail", f)}
+                  onClear={() => clearSprite("rail")}
+                />
+              </li>
+
+              <li className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <PipelineStepBadge n={3} />
+                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
+                    Generate the grayscale depth map <span className="font-normal text-[var(--ink-soft)]">(optional)</span>
+                  </h4>
+                </div>
+                <ol className="max-w-2xl list-decimal space-y-1 pl-5 font-sans-ui text-xs text-[var(--ink-soft)]">
+                  <li>
+                    Copy the prompt, then run it in Nano Banana with your new
+                    rail image (or the raw photo).
+                  </li>
+                  <li>Download the grayscale relief map and attach it here.</li>
+                </ol>
+                <PipelinePromptBox
+                  id="pipe-depth-prompt"
+                  label="Universal grayscale relief / depth prompt"
+                  value={pipePrompts.depth}
+                  onChange={(v) => setPipePrompt("depth", v)}
+                  copied={copied === "PIPE_DEPTH"}
+                  onCopy={() => handleCopy("PIPE_DEPTH", pipePrompts.depth)}
+                  onReset={() => resetPipePrompt("depth")}
+                />
+                <PipelineSpriteSlot
+                  label="Depth map"
+                  hint="Must share the rail sprite's dimensions. Powers the light response across the frame."
+                  file={depthFile}
+                  onPick={(f) => pickSprite("depth", f)}
+                  onClear={() => clearSprite("depth")}
+                />
+              </li>
+
+              <li className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <PipelineStepBadge n={4} />
+                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
+                    Get the names &amp; details — fills the form below
+                  </h4>
+                </div>
+                <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
+                  Run the metadata prompt in Nano Banana with the same raw photo.
+                  It returns a single JSON object with the English and Urdu
+                  names, family, finish, and suggested sizes.
+                </p>
+                <PipelinePromptBox
+                  id="pipe-metadata-prompt"
+                  label="Names &amp; details prompt"
+                  value={pipePrompts.metadata}
+                  onChange={(v) => setPipePrompt("metadata", v)}
+                  copied={copied === "PIPE_METADATA"}
+                  onCopy={() => handleCopy("PIPE_METADATA", pipePrompts.metadata)}
+                  onReset={() => resetPipePrompt("metadata")}
+                />
+                <div className="space-y-2">
+                  <label
+                    htmlFor="pipe-meta-paste"
+                    className="block font-sans-ui text-xs font-medium text-[var(--ink)]"
+                  >
+                    Paste Nano Banana&apos;s JSON here
+                  </label>
+                  <textarea
+                    id="pipe-meta-paste"
+                    rows={5}
+                    value={metaText}
+                    onChange={(e) => setMetaText(e.target.value)}
+                    placeholder={'{\n  "name": "Woven Gold Tile",\n  ...\n}'}
+                    className="w-full resize-y border border-[var(--ink)]/20 bg-white px-3 py-2 font-sans-ui text-xs leading-relaxed focus:border-[var(--ink)] focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={applyMetadataFromText}
+                      className="inline-flex min-h-11 items-center bg-[var(--accent)] px-4 font-sans-ui text-xs font-medium text-[var(--paper)] hover:bg-[var(--accent-soft)]"
+                    >
+                      Fill form from JSON
+                    </button>
+                    {metaResult && (
+                      <p
+                        role={metaResult.ok ? "status" : "alert"}
+                        className={
+                          metaResult.ok
+                            ? "font-sans-ui text-xs text-[#1d4e31]"
+                            : "font-sans-ui text-xs text-[var(--accent)]"
+                        }
+                      >
+                        {metaResult.message}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </li>
+            </ol>
+          </section>
+
           <form onSubmit={handleCreate} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <label className={labelClass}>
@@ -917,7 +1427,11 @@ export default function FrameAdminClient() {
                 disabled={createBusy}
                 className="min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:opacity-90 disabled:opacity-50"
               >
-                {createBusy ? "Creating…" : "Create moulding"}
+                {createBusy
+                  ? "Creating…"
+                  : railFile || depthFile
+                  ? "Create moulding & upload sprites"
+                  : "Create moulding"}
               </button>
               <button
                 type="button"
