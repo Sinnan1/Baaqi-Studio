@@ -66,8 +66,8 @@ export default function SiteHeader({
             )}
           </Link>
           {variant === "studio" && (
-            <Link href="/#collection" className="ml-2 py-3 text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]">
-              ← Collection
+            <Link href="/frames" className="ml-2 py-3 text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]">
+              ← Frames
             </Link>
           )}
           {sectionLabel && (
@@ -98,13 +98,19 @@ export default function SiteHeader({
             : "hidden md:flex items-center justify-center gap-8 text-[12px] uppercase tracking-[0.18em] text-[var(--ink)]/85"}
         >
           <Link
-            href="/#collection"
+            href="/frames"
             className="hover:text-[var(--accent)] transition-colors"
           >
-            Collection
+            Frames
           </Link>
           <Link
-            href="/#craft"
+            href="/guide"
+            className="hover:text-[var(--accent)] transition-colors"
+          >
+            Guide
+          </Link>
+          <Link
+            href="/about"
             className="hover:text-[var(--accent)] transition-colors"
           >
             Craft
