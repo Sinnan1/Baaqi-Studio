@@ -48,3 +48,176 @@ body {
 .animate-baaqi-rise-delay {
   animation: baaqi-rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
 }
+
+.signature-hero {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--paper);
+  overflow: hidden;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 6rem 0 2rem 5vw;
+  gap: 2rem;
+}
+
+.signature-hero > a {
+  justify-self: start;
+  margin-left: max(0px, 4.5rem - 5vw);
+}
+
+.signature-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 53%;
+  left: 65%;
+  width: max(50vw, 62svh);
+  mix-blend-mode: multiply;
+  aspect-ratio: 1;
+  background: url("/skins/antique-bronze-scroll/corner.png") center / contain no-repeat;
+  transform-origin: top left;
+  transform: rotate(-45deg);
+  filter: drop-shadow(-12px 14px 12px #321e1040);
+}
+
+.signature-lockup {
+  width: 54vw;
+  align-self: center;
+  text-align: center;
+}
+
+.signature-lockup img {
+  width: min(100%, 80svh);
+  margin: auto;
+}
+
+.signature-lockup h1 {
+  font-size: min(7vw, 10svh);
+  line-height: 1;
+  letter-spacing: .34em;
+  padding-left: .34em;
+  font-weight: 500;
+}
+
+.signature-lockup p {
+  margin: 1.5rem auto;
+  text-wrap: balance;
+  font-size: clamp(1rem, 1.3vw, 1.35rem);
+}
+
+@media (max-width: 760px) {
+  .signature-hero {
+    padding: 7rem 6vw 2rem;
+    grid-template-rows: 1fr auto;
+  }
+
+  .signature-lockup { width: 100%; }
+  .signature-lockup h1 { font-size: 12vw; }
+  .signature-lockup p { max-width: 30ch; }
+  .signature-hero::before {
+    top: calc(100% - 3rem);
+    left: 72%;
+    width: 58vw;
+  }
+}
+
+@media (width > 760px) {
+  .signature-lockup img { width: min(81%, 65svh); }
+  .signature-lockup h1 { font-size: min(6.3vw, 9svh); }
+  .signature-lockup p { font-size: clamp(1rem, 1.2vw, 1.24rem); }
+  .signature-lockup a {
+    font-size: .92rem;
+    padding: .92rem 1.84rem;
+    gap: .92rem;
+  }
+}
+
+.meaning-spread {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: center;
+  gap: 9vw;
+  padding: clamp(7rem, 12vw, 14rem) 7vw;
+}
+
+.meaning-copy {
+  grid-area: 1 / 1;
+}
+
+.verse {
+  font-size: min(4.9vw, 6rem);
+  color: var(--accent);
+}
+
+.verse p {
+  line-height: 2.5;
+  padding-block: .3em;
+}
+
+.verse span {
+  display: block;
+  text-align: left;
+}
+
+.verse span:first-child {
+  text-align: right;
+  color: var(--ink);
+}
+
+.verse svg {
+  width: 80%;
+  fill: currentColor;
+}
+
+@keyframes ink-sweep {
+  from { clip-path: inset(0 0 0 100%); }
+  to { clip-path: inset(0); }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .verse svg {
+      animation: ink-sweep linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 40%;
+    }
+  }
+}
+
+.showcase-plate {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.showcase-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("/brand/baaqi-signature.svg") center / 133% auto no-repeat;
+  opacity: .06;
+}
+
+#showcase button[aria-pressed="true"].border-b::before {
+  content: "";
+  display: inline-block;
+  width: .45rem;
+  height: .45rem;
+  margin: 0 .65rem .1rem 0;
+  background: var(--accent);
+  transform: rotate(45deg);
+}
+
+@media (max-width: 800px) {
+  .meaning-spread {
+    grid-template-columns: 1fr;
+    gap: 4rem;
+    padding: 6rem 8vw 7rem;
+  }
+
+  .meaning-copy { grid-area: auto; }
+  .verse { font-size: min(9.2vw, 4rem); }
+}

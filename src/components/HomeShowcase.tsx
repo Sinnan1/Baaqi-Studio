@@ -66,10 +66,10 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
     <section
       id="showcase"
       aria-label="Live moulding showcase"
-      className="grid grid-cols-1 lg:grid-cols-2 min-h-[86svh] bg-[var(--paper)]"
+      className="grid grid-cols-1 lg:grid-cols-2 bg-[var(--paper)]"
     >
       {/* Left: Square gallery plate with live 45° miter FrameCanvas */}
-      <div className="bg-[var(--stone)] flex flex-col items-center justify-center p-8 md:p-14">
+      <div className="showcase-plate bg-[var(--stone)] flex flex-col items-center justify-center p-6 md:p-9">
         <div className="relative w-full max-w-[500px] h-[345px] md:h-[470px]">
           <FrameCanvas
             skin={skin}
@@ -92,9 +92,9 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
       </div>
 
       {/* Right: Spare editorial column */}
-      <div className="flex flex-col justify-between bg-[var(--paper)]">
+      <div className="flex flex-col justify-center gap-6 bg-[var(--paper)] px-6 py-8 md:px-[3.5vw] md:py-10">
         {/* Family tabs */}
-        <div className="flex flex-wrap gap-x-7 gap-y-3 px-8 md:px-14 pt-10 md:pt-14 font-sans-ui text-sm">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 font-sans-ui text-sm">
           {families.map((fam, idx) => {
             const active = idx === familyIdx;
             return (
@@ -106,7 +106,7 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
                 className={`min-h-11 pb-1 border-b transition-colors ${
                   active
                     ? "text-[var(--ink)] font-medium border-[var(--ink)]"
-                    : "text-[var(--ink-soft)]/65 hover:text-[var(--ink)] border-transparent"
+                    : "text-[var(--ink-soft)] hover:text-[var(--ink)] border-transparent"
                 }`}
               >
                 {fam.familyName}
@@ -117,7 +117,7 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
 
         {/* Center editorial block — every finish is stacked in one grid cell so
             switching never changes the block height or shifts the page below. */}
-        <div className="px-8 md:px-14 py-12">
+        <div className="border-t border-[var(--stone-deep)] pt-3">
           <div className="grid">
             {allSkins.map(({ family: fam, skin: s }) => {
               const active = s.id === skin.id;
@@ -130,7 +130,7 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
                   aria-hidden={!active}
                   inert={!active ? true : undefined}
                   style={{ gridArea: "1 / 1" }}
-                  className={`space-y-5 ${
+                  className={`space-y-3 ${
                     active ? "visible" : "invisible pointer-events-none"
                   }`}
                 >
@@ -142,21 +142,21 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
                       <span
                         dir="rtl"
                         lang="ur"
-                        className="font-urdu text-2xl text-[var(--accent)] leading-none"
+                        className="font-urdu shrink-0 text-2xl text-[var(--accent)] py-1"
                       >
                         {fam.urduName}
                       </span>
                     )}
                   </div>
 
-                  <h2 className="text-[clamp(2.4rem,4.2vw,3.8rem)] leading-[1.0] font-bold tracking-[-0.025em]">
+                  <h2 className="text-[clamp(2rem,3.5vw,3.4rem)] leading-[1.0] font-bold tracking-[-0.025em]">
                     {s.name}
                   </h2>
-                  <p className="text-lg md:text-xl leading-relaxed text-[#2c2925] max-w-[38ch]">
+                  <p className="text-lg md:text-xl leading-snug text-[#2c2925] max-w-[38ch]">
                     {s.subtitle}
                   </p>
 
-                  <div className="flex items-center gap-3 pt-1 font-sans-ui text-xs text-[var(--ink-soft)]">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 font-sans-ui text-xs text-[var(--ink-soft)]">
                     <span className="uppercase tracking-[0.14em]">Finish</span>
                     <div className="flex items-center gap-2">
                       {fam.variants.map((v, idx) => {
@@ -186,32 +186,27 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
                       {s.finishTag}
                     </span>
                   </div>
-
-                  <div className="font-sans-ui text-sm text-[var(--ink-soft)] pt-2">
-                    From <strong className="text-[var(--ink)]">PKR {minEmpty.toLocaleString("en-US")}</strong>{" "}
-                    empty ·{" "}
-                    <strong className="text-[var(--ink)]">PKR {minFramed.toLocaleString("en-US")}</strong>{" "}
-                    framed print
-                  </div>
                 </div>
               );
             })}
           </div>
         </div>
 
-        {/* Dual full-bleed bottom action cells */}
-        <div className="grid grid-cols-2 font-sans-ui text-sm font-medium">
+        {/* Keep each starting price with its action */}
+        <div className="grid grid-cols-2 gap-3 font-sans-ui text-sm font-medium">
           <Link
             href={`/studio?moulding=${encodeURIComponent(skin.slug)}&mode=framed`}
-            className="h-[72px] bg-[var(--ink)] text-[var(--paper)] flex items-center justify-center tracking-wide hover:bg-[#2c2924] transition-colors"
+            className="min-h-20 py-3 px-2 text-center flex-col gap-1 bg-[var(--ink)] text-[var(--paper)] flex items-center justify-center tracking-wide hover:bg-[#2c2924] transition-colors"
           >
             Frame a Photo
+            <span className="text-xs font-normal">From PKR {minFramed.toLocaleString("en-US")}</span>
           </Link>
           <Link
             href={`/studio?moulding=${encodeURIComponent(skin.slug)}&mode=empty`}
-            className="h-[72px] bg-[var(--stone)] text-[var(--ink)] flex items-center justify-center tracking-wide hover:bg-[var(--stone-deep)] transition-colors"
+            className="min-h-20 py-3 px-2 text-center flex-col gap-1 bg-[var(--stone)] text-[var(--ink)] flex items-center justify-center tracking-wide hover:bg-[var(--stone-deep)] transition-colors"
           >
             Buy Empty Frame
+            <span className="text-xs font-normal">From PKR {minEmpty.toLocaleString("en-US")}</span>
           </Link>
         </div>
       </div>

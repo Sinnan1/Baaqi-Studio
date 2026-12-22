@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "BAAQI · باقی — Bespoke Framing & Archival Prints, Lahore",
   description:
-    "That which remains. Standalone Lahore custom framing studio offering ornate front-glass mouldings and 6-color archival fine-art prints delivered across Pakistan.",
+    "Custom frames and archival prints for photographs, artwork and keepsakes. Handcrafted in Lahore and delivered across Pakistan.",
 };
 
 export default function RootLayout({

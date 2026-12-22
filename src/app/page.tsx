@@ -8,8 +8,6 @@ import { getFrameFamilies } from "@/lib/frames";
 export default async function HomePage() {
   const catalog = await getCatalogSafe();
   const families = getFrameFamilies(catalog.skins);
-  const samples = catalog.samples;
-  const processSwatch = catalog.skins[4] ?? catalog.skins[0];
   const sizeLine = catalog.sizes
     .map((size) => size.label.replace(/\s*in$/i, ""))
     .join(" · ");
@@ -25,118 +23,58 @@ export default async function HomePage() {
       <SiteHeader variant="overlay" />
 
       <main id="main-content">
-        {/* 1. MONUMENTAL BAAQI / باقی EXHIBITION HERO */}
-        <section className="min-h-[100svh] bg-[var(--stone)] flex flex-col justify-between px-7 md:px-12 pt-[88px] md:pt-28 pb-10 md:pb-12 relative overflow-hidden">
-          {/* Hairline inner architectural frame rule (clears fixed header on mobile) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[68px] bottom-4 left-4 right-4 md:top-7 md:bottom-7 md:left-7 md:right-7 border border-[var(--ink)]/[0.10]"
-          />
-
-          {/* Foreground editorial Roman + sweeping Urdu lockup */}
-          <div className="animate-baaqi-rise relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center lg:items-start gap-3 md:gap-4 pt-4 md:pt-12 text-center lg:text-left">
-            <div className="lg:col-span-4 order-1 lg:order-2 flex justify-center lg:justify-end pt-1 lg:pt-2">
-              <img
-                src="/brand/baaqi-mark-oxblood.png"
-                alt="باقی"
-                lang="ur"
-                className="w-[clamp(7.5rem,38vw,20rem)] lg:w-[clamp(9rem,22vw,20rem)] h-auto select-none"
-              />
-            </div>
-
-            <div className="lg:col-span-8 order-2 lg:order-1">
-              <h1 className="text-[clamp(4.4rem,22vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.05em] text-[var(--ink)] select-none">
-                BAAQI
-              </h1>
-              <p className="mt-5 md:mt-10 font-sans-ui text-[11px] md:text-sm uppercase tracking-[0.24em] text-[var(--ink-soft)]">
-                Lahore · Archival Fine-Art Prints &amp; Framing
-              </p>
-            </div>
+        <section className="signature-hero">
+          <div className="signature-lockup">
+            <img src="/brand/baaqi-signature.svg" lang="ur" alt="باقی" width="520" height="280" />
+            <h1>BAAQI</h1>
+            <p className="font-sans-ui">Archival prints and bespoke framing, handmade in Lahore.</p>
+            <Link href="/studio" className="inline-flex gap-4 font-sans-ui bg-[var(--accent)] hover:bg-[var(--accent-soft)] text-[var(--paper)] px-8 py-4">
+              Frame a Photo <span aria-hidden="true">↗</span>
+            </Link>
           </div>
-
-          {/* Bottom statement & primary action — zero overlap */}
-          <div className="animate-baaqi-rise-delay relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center lg:items-end gap-6 lg:gap-8 pt-6 lg:pt-10 pb-2 md:pb-0 text-center lg:text-left">
-            <div className="lg:col-span-6 order-1 lg:order-2 lg:text-right">
-              <p className="text-xl md:text-3xl leading-snug text-[var(--ink)] max-w-[26ch] mx-auto lg:mx-0 lg:ml-auto">
-                What remains after the lights fade and the courtyard grows quiet.
-              </p>
-            </div>
-
-            <div className="lg:col-span-6 order-2 lg:order-1">
-              <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
-                <Link
-                  href="/studio"
-                  className="w-full sm:w-auto inline-flex items-center justify-center font-sans-ui text-sm font-medium bg-[var(--accent)] text-[var(--paper)] px-8 py-4 tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
-                >
-                  Enter the Studio
-                </Link>
-                <a
-                  href="#collection"
-                  className="inline-flex items-center font-sans-ui text-sm font-medium text-[var(--ink)] border-b border-[var(--ink)]/50 pb-1 hover:border-[var(--ink)] transition-colors"
-                >
-                  Explore Mouldings
-                </a>
-              </div>
-            </div>
+          <a href="#collection" className="font-sans-ui text-sm text-[var(--accent)] underline-offset-4 hover:underline">
+            Explore Mouldings <span aria-hidden="true">↓</span>
+          </a>
+        </section>
+        <section className="meaning-spread" aria-labelledby="meaning-title">
+          <div className="verse">
+            <p className="font-urdu" dir="rtl" lang="ur">
+              <span>لمحے گزر جاتے ہیں۔</span>{" "}
+              <span>تصویر رہ جاتی ہے۔</span>
+            </p>
+            <svg viewBox="0 0 560 70" aria-hidden="true">
+              <path d="M550 3C515 54 213 88 5 21C208 75 479 46 550 3Z" />
+            </svg>
+          </div>
+          <div className="meaning-copy">
+            <h2 id="meaning-title" className="font-sans-ui text-xs uppercase tracking-[.2em] text-[var(--accent)]">
+              The meaning of BAAQI
+            </h2>
+            <p className="my-8 md:my-10 text-[clamp(2.2rem,3.7vw,4.5rem)] leading-[1.16] text-balance">
+              The moment passes. <em>The photograph stays.</em>
+            </p>
+            <p className="font-sans-ui max-w-[40ch] text-[var(--ink-soft)] leading-relaxed">
+              In Urdu, Baaqi means “what remains.” It might be a graduation portrait,
+              a sketch from a trip, or a photograph of friends around the table on an ordinary Sunday.
+            </p>
           </div>
         </section>
 
-        {/* 2. EDITORIAL MEANING SPREAD (FULL-BLEED OXBLOOD SIGNATURE BAND) */}
-        <section className="bg-[var(--accent)] text-[var(--paper)] px-6 md:px-12 py-28 md:py-36">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-5 lg:pt-4">
-              <p
-                dir="rtl"
-                lang="ur"
-                className="font-urdu font-semibold text-[clamp(2.5rem,4.8vw,4.2rem)] leading-[1.95] text-[var(--paper)]"
-              >
-                لمحے گزر جاتے ہیں۔
-                <br />
-                تصویر رہ جاتی ہے۔
-              </p>
-            </div>
-
-            <div className="lg:col-span-6 lg:col-start-7 space-y-6 lg:pt-8">
-              <p className="font-sans-ui text-xs uppercase tracking-[0.22em] text-[var(--paper)]/70">
-                The Meaning of BAAQI
-              </p>
-              <p className="text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.15] tracking-[-0.02em] text-[var(--paper)]">
-                A wedding lasts three evenings. A frame holds it for three
-                generations.
-              </p>
-              <p className="font-sans-ui text-sm md:text-base text-[var(--paper)]/80 max-w-[52ch] leading-relaxed">
-                Every photograph is printed in 6-color archival color, cured
-                in-house, and hand-sealed behind clear front glass in Lahore
-                inside ornate mouldings chosen to endure.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* 3. INTERACTIVE LIVE SHOWCASE */}
         <HomeShowcase catalog={catalog} />
 
-        {/* 4. CURATED COLLECTION (PHYSICAL DESIGN FAMILIES) */}
-        <section
-          id="collection"
-          className="bg-[var(--paper)] px-6 md:px-12 py-24 md:py-32 space-y-14"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-12 items-end gap-6">
-            <div className="md:col-span-7 space-y-2">
-              <h2 className="text-[clamp(2.8rem,6vw,5.2rem)] leading-[0.90] font-bold tracking-[-0.03em]">
-                The Moulding Library
-              </h2>
-            </div>
-            <p className="md:col-span-5 font-sans-ui text-sm md:text-base text-[var(--ink-soft)] leading-relaxed">
-              {families.length} architectural silhouettes across{" "}
-              {catalog.skins.length}{" "}
-              {catalog.skins.length === 1 ? "finish" : "finishes"}. Select any
-              moulding to preview your own photograph or order an empty frame
-              with front glass.
+        <section id="collection" className="px-[7vw] py-24 md:py-[clamp(7rem,10vw,13rem)] space-y-14 md:space-y-20">
+          <div className="grid md:grid-cols-2 items-end gap-8 md:gap-[7vw]">
+            <h2 className="text-[clamp(2.6rem,5vw,5rem)] leading-none tracking-tight">
+              The Moulding Library
+            </h2>
+            <p id="craft" className="scroll-mt-32 font-sans-ui max-w-[55ch] text-[var(--ink-soft)] leading-relaxed md:justify-self-end">
+              Choose a corner to see its finishes. In our Lahore workshop,
+              we let each archival print cure, fit it behind clear glass
+              and seal the frame by hand. You can also order the frame empty.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-x-6 md:gap-x-[2.5vw] gap-y-16">
             {families.map((family) => {
               const lead = family.variants[0];
               const inches = (lead.faceWidthMm / 25.4)
@@ -146,30 +84,30 @@ export default async function HomePage() {
                 <Link
                   key={family.familyId}
                   href={`/studio?moulding=${encodeURIComponent(lead.slug)}`}
-                  className="group block space-y-4"
+                  className="group block space-y-6"
                 >
-                  <div className="aspect-square bg-[var(--stone)] p-6 overflow-hidden transition-transform duration-500 group-hover:scale-[1.02]">
+                  <div className="aspect-square bg-[var(--stone)] p-[10%] overflow-hidden transition-transform duration-500 group-hover:scale-[1.02]">
                     <FrameSwatch skin={lead} />
                   </div>
 
                   <div className="space-y-2.5">
                     <div className="flex flex-col items-start gap-1">
-                      <h3 className="text-2xl font-bold leading-tight group-hover:text-[var(--accent)] transition-colors">
+                      <h3 className="text-lg sm:text-2xl font-bold leading-tight group-hover:text-[var(--accent)] transition-colors">
                         {family.familyName}
                       </h3>
                       {family.urduName && (
                         <span
                           dir="rtl"
                           lang="ur"
-                          className="font-urdu text-lg text-[var(--ink-soft)] leading-[1.6]"
+                          className="font-urdu self-end text-xl text-[var(--accent)] py-1"
                         >
                           {family.urduName}
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between font-sans-ui text-xs text-[var(--ink-soft)] pt-1">
-                      <span className="inline-flex items-center gap-1.5">
+                    <div className="flex flex-wrap gap-2 items-center justify-between font-sans-ui text-xs text-[var(--ink-soft)] pt-1">
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
                         <span>{inches} in</span>
                         <span aria-hidden="true">·</span>
                         <span>
@@ -177,11 +115,11 @@ export default async function HomePage() {
                           {family.variants.length === 1 ? "finish" : "finishes"}
                         </span>
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {family.variants.map((v) => (
                           <span
                             key={v.id}
-                            className="w-3 h-3 rounded-full border border-white shadow-sm"
+                            className="size-2 rotate-45 border border-black/10"
                             style={{ backgroundColor: v.accentHex }}
                             title={v.finishTag}
                           />
@@ -194,131 +132,30 @@ export default async function HomePage() {
             })}
           </div>
         </section>
-
-        {/* 5. LAHORE CRAFT / PROCESS */}
-        <section
-          id="craft"
-          className="bg-[var(--stone)] px-6 md:px-12 py-24 md:py-32 space-y-16"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-12 items-end gap-6">
-            <h2 className="md:col-span-8 text-[clamp(2.6rem,5.2vw,4.4rem)] leading-[0.94] font-bold tracking-[-0.03em]">
-              From memory to wall, finished in Lahore.
-            </h2>
-            <p
-              dir="rtl"
-              lang="ur"
-              className="md:col-span-4 md:text-right font-urdu text-2xl md:text-3xl text-[var(--accent)]"
-            >
-              لاہور میں تیار کردہ
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-            <article className="space-y-5">
-              <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)]">
-                <img
-                  src={samples[0]?.src ?? "/samples/lahore.jpg"}
-                  alt={
-                    samples[0]?.alt ||
-                    "High-resolution archival artwork prepared for printing"
-                  }
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-2xl font-bold">On the first hour</h3>
-                <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
-                  Upload your portrait or choose an empty frame in the Studio. We
-                  check every edge and proportion carefully before printing in
-                  6-color archival color.
-                </p>
-              </div>
-            </article>
-
-            <article className="space-y-5">
-              <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)]">
-                <img
-                  src={samples[1]?.src ?? samples[0]?.src ?? "/samples/floral.webp"}
-                  alt={
-                    samples[1]?.alt ||
-                    "Still life archival artwork printed in the Lahore atelier"
-                  }
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-2xl font-bold">In the Lahore workshop</h3>
-                <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
-                  Every print cures before hand-assembly behind clear front
-                  glass inside your chosen moulding, sealed cleanly against dust
-                  and humidity.
-                </p>
-              </div>
-            </article>
-
-            <article className="space-y-5">
-              <div className="aspect-[4/3] overflow-hidden bg-[var(--stone-deep)] p-6 flex items-center justify-center">
-                {processSwatch ? <FrameSwatch skin={processSwatch} /> : null}
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-2xl font-bold">Across Pakistan</h3>
-                <p className="font-sans-ui text-sm leading-relaxed text-[#38342e]">
-                  Packed in 4-layer glass-safe protection with corner guards and
-                  5-ply cartons. Delivered by dedicated rider in Lahore and
-                  tracked courier nationwide.
-                </p>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        {/* 6. INVERTED CLOSING CTA */}
-        <section className="bg-[var(--ink)] text-[var(--paper)] px-6 md:px-12 py-28 md:py-36 flex flex-col justify-between gap-20">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
-            <h2 className="text-[clamp(3.2rem,8.5vw,7.4rem)] font-bold leading-[0.88] tracking-[-0.04em]">
-              Frame what
-              <br />
-              remains.
-            </h2>
-            <img
-              src="/brand/baaqi-mark-bone.png"
-              alt="باقی"
-              lang="ur"
-              className="w-[clamp(8rem,18vw,16rem)] h-auto select-none"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-8">
-            <p className="font-sans-ui text-base md:text-lg text-[#d6d0c4] max-w-[38ch] leading-relaxed">
-              Preview your own photograph behind real ornate mouldings and front
-              glass before you checkout. 100% prepaid via Raast or bank
-              transfer, verified by our studio before we print.
-            </p>
-            <Link
-              href="/studio"
-              className="inline-flex items-center justify-center px-9 py-4 bg-[var(--paper)] text-[var(--ink)] font-sans-ui text-sm font-medium tracking-wide hover:bg-[var(--stone)] transition-colors shrink-0"
-            >
-              Open the Studio
-            </Link>
-          </div>
-        </section>
       </main>
 
-      {/* 7. MONUMENTAL FOOTER */}
-      <footer className="bg-[var(--ink)] text-[var(--paper)] px-6 md:px-12 pt-10 pb-12 border-t border-[var(--paper)]/10">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 font-sans-ui text-sm pb-16">
-          <div className="space-y-2">
+      <footer className="bg-[var(--ink)] text-[var(--paper)] px-[7vw] pt-20 md:pt-24 pb-12">
+        <div className="flex flex-wrap gap-9 justify-between items-center border-b border-white/15 pb-12 mb-12 md:pb-16 md:mb-16">
+          <h2 className="text-[clamp(2.4rem,5vw,5rem)] leading-tight tracking-tight">
+            Frame what <em>remains.</em>
+          </h2>
+          <Link className="inline-flex gap-5 bg-[var(--paper)] hover:bg-[var(--stone)] text-[var(--ink)] font-sans-ui px-7 py-3" href="/studio">
+            Enter the Studio <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-12 font-sans-ui text-sm pb-16">
+          <div className="space-y-3">
             <p className="font-semibold text-[var(--paper)]">Atelier</p>
             <p className="text-[#a8a194]">Lahore, Pakistan</p>
-            <p className="text-[#a8a194]">Nationwide Delivery</p>
+            <p className="text-[#a8a194]">Lahore rider · Tracked courier nationwide</p>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-3">
             <p className="font-semibold text-[var(--paper)]">Explore</p>
             <Link
-              href="/studio"
+              href="/track"
               className="block text-[#a8a194] hover:text-[var(--paper)]"
             >
-              Framing Studio
+              Track an order
             </Link>
             <Link
               href="/#collection"
@@ -327,31 +164,18 @@ export default async function HomePage() {
               Moulding Library
             </Link>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-3">
             <p className="font-semibold text-[var(--paper)]">Sizes</p>
             <p className="text-[#a8a194]">{sizeLine}</p>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-3">
             <p className="font-semibold text-[var(--paper)]">Payment</p>
             <p className="text-[#a8a194]">100% Prepaid Only</p>
             <p className="text-[#a8a194]">Raast · Bank Transfer</p>
           </div>
         </div>
 
-        <div className="flex items-end justify-between gap-6">
-          <div className="text-[clamp(3.2rem,14vw,12rem)] font-bold leading-none tracking-[-0.045em] text-[var(--paper)]/95 select-none">
-            BAAQI
-          </div>
-          <img
-            src="/brand/baaqi-mark-bone.png"
-            alt="باقی"
-            lang="ur"
-            className="w-[clamp(5.5rem,14vw,12rem)] h-auto opacity-90 select-none pb-2"
-          />
-        </div>
-        <p className="mt-4 font-sans-ui text-xs text-[#a8a194]" dir="ltr">
-          © 2026 BAAQI (<bdi dir="rtl" lang="ur" className="font-urdu text-sm">باقی</bdi>&#x200E;). Standalone bespoke framing studio, Lahore.
-        </p>
+        <p className="font-sans-ui text-xs tracking-widest text-[#a8a194]">© 2026 BAAQI</p>
       </footer>
     </div>
   );

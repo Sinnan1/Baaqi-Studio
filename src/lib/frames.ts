@@ -296,7 +296,7 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
     familyId: "baroque-scroll",
     familyName: "Baroque Scroll",
     name: "Champagne Ivory Scroll",
-    subtitle: "Soft desaturated stone-ivory patina suited to nikah and bridal portraits.",
+    subtitle: "A soft ivory patina that complements pencil sketches and black-and-white photographs.",
     finishTag: "Champagne Ivory",
     renderMode: "miter_rail",
     railUrl: "/skins/antique-bronze-scroll/rail.png",
