@@ -46,6 +46,16 @@
 
 **Exit criteria:** every check passes; defects fixed in focused `fix:` commits. Record the result in this doc.
 
+**Result (2026-12-22): PASS.** Verified on the local stack (embedded Postgres on 5433 + `next dev` on 3000) through the OpenCode in-app browser. Test orders `BQ-2026-TU289E`, `BQ-2026-S7ERUP`, `BQ-2026-TKCAFT` remain in the local DB; a temporary test moulding and sample image were created and deleted, and inventory toggles were reverted.
+
+- **Stack & seed:** catalog renders (5 families, 10 mouldings, 4 sizes); seeded `studio@baaqi.pk` admin works.
+- **Customer flow:** home catalog and `/api/media/*` assets return 200. `/studio` rejects `.txt` (client), `tiny.png` (400, too small) and >15 MB files (client-side, no request), accepts a 1200×1500 JPEG; framed + empty A4 items add to bag; bag survives reload. `/checkout` inline errors focus the first invalid field; order `BQ-2026-TU289E` is created; Raast instructions render and Copy shows "Copied" plus the live-region announcement (verified with a clipboard stub — the automated browser blocks the Clipboard API). Proof upload moves the order to `AWAITING_VERIFICATION` and redirects to `/track/<code>`; tracking survives refresh, auto-polls every 20 s (observed updating from Awaiting Verification to Paid without reload), and `/track` lookup normalizes case/whitespace and shows not-found for unknown codes.
+- **Admin flow:** unauthenticated `/admin` redirects to `/admin/login`; bad password shows inline error; login succeeds; overview counts match. Proof screenshot loads (1200×1500). Verify → `PAID`; reject → `PENDING_PAYMENT` with proof cleared, then customer re-upload succeeds. `PRINT_READY` → `IN_FRAMING` → `PACKED` → `DISPATCHED` (courier + tracking required inline) → `DELIVERED` all work. Frame create / edit / rail + depth upload / prompt save persist across reload. Sample upload publishes and delete removes the stored file. Inventory colour-stock and size-stock toggles persist across reload.
+- **API boundaries:** unauthenticated `/api/admin/orders` and `/api/admin/overview` → 401; unknown order → 404; upload preview with missing/bad token → 403; empty proof → 400; proof submission after `PAID` → 409; oversized upload → 413; public order hides `paymentConfig` once verified (`PAID`).
+- **Responsive:** no horizontal overflow at 390 px (390 px iframe viewport) on `/`, `/studio`, `/checkout` (with 2 bag items), `/track/<code>`, `/admin`, `/admin/orders`, `/admin/frames`, `/admin/inventory`, `/admin/media`.
+- **Defect fixed:** `7594732` — `<html>` was missing `data-scroll-behavior="smooth"` while `globals.css` declares smooth scrolling, producing a Next.js warning on route transitions.
+- **Deferred to Phase 2:** BagDrawer focus trap, sub-44px touch targets, reduced-motion handling and remaining polish. `.data/test-fixtures/` holds untracked upload fixtures.
+
 ---
 
 ## Phase 1 — Finish admin redesign (Tasks 4–7)
