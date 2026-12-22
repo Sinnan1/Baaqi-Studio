@@ -105,6 +105,7 @@ export function mapAdminMoulding(
     slug: moulding.slug,
     sku: moulding.sku,
     name: moulding.name,
+    nameUrdu: moulding.nameUrdu,
     subtitle: moulding.subtitle ?? "",
     finishTag: moulding.finishTag,
     familyId: moulding.familyId,
@@ -197,6 +198,7 @@ const sizeRuleInputSchema = z.object({
 
 const mouldingBaseSchema = z.object({
   name: z.string().trim().min(2, "Moulding name is required.").max(120),
+  nameUrdu: z.string().trim().max(120).optional(),
   slug: z.string().trim().max(80).optional(),
   sku: z.string().trim().max(60).optional(),
   subtitle: z.string().trim().max(280).optional(),
@@ -282,6 +284,7 @@ export async function createMoulding(raw: unknown): Promise<AdminFramesData> {
       slug,
       sku: input.sku?.trim() || null,
       name: input.name,
+      nameUrdu: input.nameUrdu?.trim() || null,
       subtitle,
       finishTag,
       familyId,
@@ -327,6 +330,7 @@ export async function updateMoulding(
 
   const data: Prisma.FrameMouldingUpdateInput = {};
   if (input.name !== undefined) data.name = input.name;
+  if (input.nameUrdu !== undefined) data.nameUrdu = input.nameUrdu || null;
   if (input.sku !== undefined) data.sku = input.sku.trim() || null;
   if (input.subtitle !== undefined) data.subtitle = input.subtitle;
   if (input.finishTag !== undefined) data.finishTag = input.finishTag;

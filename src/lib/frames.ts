@@ -15,6 +15,7 @@ export interface FrameSkin {
   familyName: string;
   familyUrduName?: string;
   name: string;
+  nameUrdu?: string;
   subtitle: string;
   finishTag: string;
   renderMode: FrameRenderMode;

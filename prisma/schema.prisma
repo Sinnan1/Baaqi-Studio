@@ -110,6 +110,8 @@ model FrameMoulding {
   slug          String          @unique
   sku           String?
   name          String
+  /// Optional Urdu display name for this moulding (Nastaliq/Urdu script)
+  nameUrdu      String?
   subtitle      String?
   finishTag     String          @default("Antique Gold")
   familyId      String

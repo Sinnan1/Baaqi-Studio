@@ -30,6 +30,7 @@ type SizeRuleDraft = {
 
 type MouldingDraft = {
   name: string;
+  nameUrdu: string;
   sku: string;
   subtitle: string;
   finishTag: string;
@@ -53,6 +54,7 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 function toDraft(m: AdminMoulding): MouldingDraft {
   return {
     name: m.name,
+    nameUrdu: m.nameUrdu ?? "",
     sku: m.sku ?? "",
     subtitle: m.subtitle,
     finishTag: m.finishTag,
@@ -107,6 +109,7 @@ const labelTextClass = "font-medium text-[var(--ink)]";
 
 const NEW_MOULDING_DEFAULTS = {
   name: "",
+  nameUrdu: "",
   familyId: "",
   newFamilyName: "",
   newFamilyUrdu: "",
@@ -299,6 +302,7 @@ export default function FrameAdminClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newMoulding.name.trim(),
+          nameUrdu: newMoulding.nameUrdu.trim() || undefined,
           familyId: newMoulding.familyId || undefined,
           newFamilyName: newMoulding.familyId
             ? undefined
@@ -392,6 +396,7 @@ export default function FrameAdminClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: draft.name.trim(),
+          nameUrdu: draft.nameUrdu.trim(),
           sku: draft.sku.trim(),
           subtitle: draft.subtitle.trim(),
           finishTag: draft.finishTag.trim(),
@@ -721,6 +726,19 @@ export default function FrameAdminClient() {
                   }
                   placeholder="Antique Bronze Scroll"
                   className={fieldClass}
+                />
+              </label>
+              <label className={labelClass}>
+                <span className={labelTextClass}>Urdu name</span>
+                <input
+                  dir="rtl"
+                  lang="ur"
+                  value={newMoulding.nameUrdu}
+                  onChange={(e) =>
+                    setNewMoulding({ ...newMoulding, nameUrdu: e.target.value })
+                  }
+                  placeholder="نقشِ کہن"
+                  className={`${fieldClass} font-urdu`}
                 />
               </label>
               <label className={labelClass}>
@@ -1078,6 +1096,15 @@ export default function FrameAdminClient() {
                             {m.finishTag}
                             {m.sku ? ` · ${m.sku}` : ""}
                           </span>
+                          {m.nameUrdu && (
+                            <span
+                              dir="rtl"
+                              lang="ur"
+                              className="block truncate font-urdu text-xs text-[var(--ink-soft)] leading-tight"
+                            >
+                              {m.nameUrdu}
+                            </span>
+                          )}
                           <span className="mt-0.5 flex flex-wrap gap-1 font-sans-ui text-[10px]">
                             <span
                               className={`px-1.5 py-0.5 ${
@@ -1131,6 +1158,15 @@ export default function FrameAdminClient() {
                       <h2 className="text-2xl font-bold leading-tight">
                         {selected.name}
                       </h2>
+                      {selected.nameUrdu && (
+                        <p
+                          dir="rtl"
+                          lang="ur"
+                          className="font-urdu text-lg text-[var(--ink-soft)] leading-tight mt-0.5"
+                        >
+                          {selected.nameUrdu}
+                        </p>
+                      )}
                       <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
                         Slug: <code>{selected.slug}</code>
                         {selected.sku ? ` · SKU ${selected.sku}` : ""} ·{" "}
@@ -1307,6 +1343,19 @@ export default function FrameAdminClient() {
                             setDraft({ ...draft, name: e.target.value })
                           }
                           className={fieldClass}
+                        />
+                      </label>
+                      <label className={labelClass}>
+                        <span className={labelTextClass}>Urdu name</span>
+                        <input
+                          dir="rtl"
+                          lang="ur"
+                          value={draft.nameUrdu}
+                          onChange={(e) =>
+                            setDraft({ ...draft, nameUrdu: e.target.value })
+                          }
+                          placeholder="نقشِ کہن"
+                          className={`${fieldClass} font-urdu`}
                         />
                       </label>
                       <label className={labelClass}>

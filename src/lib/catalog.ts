@@ -78,6 +78,7 @@ export function mapMouldingToSkin(
     familyName: family.name,
     familyUrduName: family.urduName ?? undefined,
     name: moulding.name,
+    nameUrdu: moulding.nameUrdu ?? undefined,
     subtitle: moulding.subtitle ?? "",
     finishTag: moulding.finishTag,
     renderMode: mapRenderMode(moulding.renderMode),

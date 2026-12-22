@@ -108,6 +108,7 @@ export interface AdminMoulding {
   slug: string;
   sku: string | null;
   name: string;
+  nameUrdu: string | null;
   subtitle: string;
   finishTag: string;
   familyId: string;
