@@ -41,8 +41,14 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     return idx >= 0 ? idx : 0;
   });
   const [sizeIdx, setSizeIdx] = useState(() => {
-    const idx = sizes.findIndex((s) => s.code === "8x10");
-    return idx >= 0 ? idx : 0;
+    const initialSkin = skins[skinIdx];
+    const preferred = sizes.findIndex(
+      (size) => size.code === "8x10" && isSizeInStockForSkin(initialSkin, size.code)
+    );
+    if (preferred >= 0) return preferred;
+    const available = sizes.findIndex((size) => isSizeInStockForSkin(initialSkin, size.code));
+    if (available >= 0) return available;
+    return Math.max(0, sizes.findIndex((size) => isSizeAvailableForSkin(initialSkin, size.code)));
   });
   const [orientation, setOrientation] = useState<Orientation>("portrait");
   const [mode, setMode] = useState<ProductMode>(
