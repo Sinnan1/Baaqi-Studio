@@ -122,16 +122,26 @@
 
 ## Shipped outside the phases (2026-12-22)
 
-- **Nano Banana guided frame pipeline** (`a7d0a8c`, `docs` follow): the "New
-  moulding" panel on `/admin/frames` now includes a 4-step guided workflow —
+- **Nano Banana guided frame pipeline** (`a7d0a8c`, refined in `4556e3c`): the
+  "New moulding" panel on `/admin/frames` includes a 4-step guided workflow —
   1) raw reference photo (client-side preview only), 2) universal straight-rail
   prompt + result upload, 3) universal grayscale depth prompt + result upload,
   4) names-and-details prompt whose returned JSON auto-fills the create form
   (English + Urdu name, family, finish, subtitle, SKU, face width). Sprites
   attached in the panel upload automatically on create so the moulding goes
-  live immediately. Universal prompts live in `src/lib/prompt-templates.ts`
-  (editable in admin, remembered per browser via localStorage), separate from
-  the per-moulding prompt library, with `MouldingMetadata` JSON parsing.
+  live immediately. The three prompts are the studio defaults in
+  `src/lib/prompt-templates.ts`, shown read-only with a Copy button — there is
+  no prompt-editing UI. `MouldingMetadata` JSON parsing lives alongside.
+- **Per-moulding prompt library removed** (`4556e3c`): the "AI image prompt
+  library" section, `MouldingPrompt` table/`PromptKind` enum, the
+  `/api/admin/frames/[id]/prompts` route and `Save prompt library` / `Copy AI
+  kit` are gone. Rails and depth maps are generated solely from the universal
+  prompts; corner sprites stay optional uploads only.
+- **Render-mode control hidden** (`9b7e358`): the "Render mode" selects did not
+  change any renderer, so they are removed from both create and edit forms; the
+  column remains at `MITER_RAIL`. The corner-sprite asset card is explicitly
+  labelled "optional · stored for future corner-detail views" because the
+  Studio's Corner Detail zoom magnifies the rail, not `corner.png`.
 - **Mouldings Urdu display name** (`a7d0a8c`): nullable `nameUrdu` column,
   admin create/edit forms, library sidebar + editor header, and the public
   `FrameSkin` payload.
