@@ -32,6 +32,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# local backend data (sqlite/pglite, uploaded objects, prisma local postgres)
+/.data/
+.env.local
 
 # vercel
 .vercel

@@ -9,6 +9,7 @@ datasource db {
 
 enum OrderStatus {
   PENDING_PAYMENT
+  AWAITING_VERIFICATION
   PAID
   PRINT_READY
   IN_FRAMING
@@ -32,6 +33,29 @@ enum FrameRenderMode {
 enum PrintSource {
   DIRECT_UPLOAD
   YARROW_IMPORT
+}
+
+enum PromptKind {
+  RAIL
+  DEPTH
+  CORNER
+  NEGATIVE
+}
+
+enum MediaKind {
+  FRAME_RAIL
+  FRAME_DEPTH
+  FRAME_CORNER
+  SAMPLE_ARTWORK
+}
+
+enum PaymentStatus {
+  PENDING
+  AWAITING_VERIFICATION
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
 }
 
 model User {
@@ -61,86 +85,212 @@ model Address {
   createdAt  DateTime @default(now())
 }
 
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model FrameFamily {
+  id        String          @id @default(cuid())
+  slug      String          @unique
+  name      String
+  urduName  String?
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  mouldings FrameMoulding[]
+}
+
 model FrameMoulding {
-  id             String          @id @default(cuid())
-  slug           String          @unique
-  name           String
-  subtitle       String?
-  finishTag      String          @default("Antique Gold")
-  renderMode     FrameRenderMode @default(MITER_RAIL)
-  /// Seamless straight horizontal rail sprite (primary Frame Skin)
-  railUrl        String
-  /// Optional grayscale relief/height map aligned 1:1 with railUrl
-  depthUrl       String?
+  id            String          @id @default(cuid())
+  slug          String          @unique
+  sku           String?
+  name          String
+  subtitle      String?
+  finishTag     String          @default("Antique Gold")
+  familyId      String
+  family        FrameFamily     @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  renderMode    FrameRenderMode @default(MITER_RAIL)
+  /// Seamless straight horizontal rail sprite (storage key, e.g. frames/<slug>/rail.png)
+  railKey       String?
+  /// Optional grayscale relief/height map aligned 1:1 with railKey
+  depthKey      String?
   /// Optional top-left 90° corner sprite (swatch thumbnail or unique rosette)
-  cornerUrl      String?
+  cornerKey     String?
   /// Optional CSS color/filter tweak for finish variants sharing one carving
-  filterCss      String          @default("none")
-  faceWidthMm    Int             @default(44)
-  rabbetDepthMm  Int             @default(18)
-  isActive       Boolean         @default(true)
-  isInStock      Boolean         @default(true)
-  sortOrder      Int             @default(0)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  orderItems     OrderItem[]
+  filterCss     String          @default("none")
+  faceWidthMm   Int             @default(44)
+  rabbetDepthMm Int             @default(18)
+  accentHex     String          @default("#7b5a34")
+  isActive      Boolean         @default(true)
+  isInStock     Boolean         @default(true)
+  sortOrder     Int             @default(0)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  sizeRules     MouldingSizeRule[]
+  prompts       MouldingPrompt[]
+  orderItems    OrderItem[]
 }
 
 model FrameSize {
-  id             String      @id @default(cuid())
-  code           String      @unique // e.g. "5x7", "8x10", "A4", "A3"
+  id             String              @id @default(cuid())
+  code           String              @unique // e.g. "5x7", "8x10", "A4", "A3"
   label          String
   innerWidthMm   Int
   innerHeightMm  Int
   emptyPricePkr  Int
   framedPricePkr Int
-  isActive       Boolean     @default(true)
-  sortOrder      Int         @default(0)
+  isActive       Boolean             @default(true)
+  sortOrder      Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  sizeRules      MouldingSizeRule[]
   orderItems     OrderItem[]
 }
 
+model MouldingSizeRule {
+  id             String        @id @default(cuid())
+  mouldingId     String
+  moulding       FrameMoulding @relation(fields: [mouldingId], references: [id], onDelete: Cascade)
+  sizeId         String
+  size           FrameSize     @relation(fields: [sizeId], references: [id], onDelete: Cascade)
+  isAvailable    Boolean       @default(true)
+  isInStock      Boolean       @default(true)
+  emptyPricePkr  Int?
+  framedPricePkr Int?
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([mouldingId, sizeId])
+}
+
+model MouldingPrompt {
+  id         String        @id @default(cuid())
+  mouldingId String
+  moulding   FrameMoulding @relation(fields: [mouldingId], references: [id], onDelete: Cascade)
+  kind       PromptKind
+  body       String        @db.Text
+  updatedAt  DateTime      @updatedAt
+
+  @@unique([mouldingId, kind])
+}
+
+model MediaAsset {
+  id           String    @id @default(cuid())
+  key          String    @unique
+  kind         MediaKind
+  mime         String
+  width        Int
+  height       Int
+  bytes        Int
+  originalName String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model SampleArtwork {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  label     String
+  alt       String
+  key       String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UploadedArtwork {
+  id           String     @id @default(cuid())
+  key          String     @unique
+  mime         String
+  width        Int
+  height       Int
+  bytes        Int
+  originalName String?
+  createdAt    DateTime   @default(now())
+  orderItems   OrderItem[]
+}
+
 model Order {
-  id               String      @id @default(cuid())
-  orderCode        String      @unique
-  userId           String?
-  user             User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  status           OrderStatus @default(PENDING_PAYMENT)
-  partnerSource    String?     // e.g. "yarrowweddings"
-  customerName     String
-  customerEmail    String
-  customerPhone    String
-  shippingLine1    String
-  shippingLine2    String?
-  shippingCity     String
-  subtotalPkr      Int
-  shippingPkr      Int
-  totalPkr         Int
-  paymentRef       String?
-  courierName      String?
-  trackingCode     String?
-  printPackZipKey  String?
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
-  items            OrderItem[]
+  id                  String            @id @default(cuid())
+  orderCode           String            @unique
+  userId              String?
+  user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status              OrderStatus       @default(PENDING_PAYMENT)
+  partnerSource       String? // e.g. "yarrowweddings"
+  customerName        String
+  customerEmail       String
+  customerPhone       String
+  shippingLine1       String
+  shippingLine2       String?
+  shippingCity        String
+  shippingTier        String            @default("LAHORE")
+  subtotalPkr         Int
+  shippingPkr         Int
+  totalPkr            Int
+  paymentMethod       String?
+  paymentProvider     String?
+  paymentRef          String?
+  paymentScreenshotKey String?
+  paymentVerifiedAt   DateTime?
+  paymentVerifiedBy   String?
+  courierName         String?
+  trackingCode        String?
+  printPackZipKey     String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  items               OrderItem[]
+  payments            Payment[]
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  orderId      String
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider     String // "raast_manual" | "jazzcash" | "easypaisa" | ...
+  providerRef  String?
+  methodLabel  String
+  amountPkr    Int
+  status       PaymentStatus @default(PENDING)
+  screenshotKey String?
+  verifiedAt   DateTime?
+  verifiedBy   String?
+  rawPayload   Json?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([orderId])
 }
 
 model OrderItem {
-  id             String        @id @default(cuid())
-  orderId        String
-  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  mouldingId     String
-  moulding       FrameMoulding @relation(fields: [mouldingId], references: [id])
-  sizeId         String
-  size           FrameSize     @relation(fields: [sizeId], references: [id])
-  mode           ProductMode
-  orientation    String        @default("portrait")
-  quantity       Int           @default(1)
-  unitPricePkr   Int
-  printSource    PrintSource?
-  sourcePhotoKey String?       // Private Backblaze B2 key
-  cropJson       Json?
-  printFileKey   String?       // Processed Epson L18050 360 DPI sRGB PNG
-  createdAt      DateTime      @default(now())
+  id                  String           @id @default(cuid())
+  orderId             String
+  order               Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  mouldingId          String
+  moulding            FrameMoulding    @relation(fields: [mouldingId], references: [id])
+  sizeId              String
+  size                FrameSize        @relation(fields: [sizeId], references: [id])
+  mode                ProductMode
+  orientation         String           @default("portrait")
+  quantity            Int              @default(1)
+  unitPricePkr        Int
+  /// Snapshot fields so historical orders stay readable after catalogue edits
+  mouldingName        String?
+  finishTag           String?
+  sizeCode            String?
+  sizeLabel           String?
+  dimensionsMm        String?
+  printSource         PrintSource?
+  sourcePhotoKey      String? // Private object-storage key
+  cropJson            Json?
+  printFileKey        String? // Processed print-ready PNG
+  uploadedArtworkId   String?
+  uploadedArtwork     UploadedArtwork? @relation(fields: [uploadedArtworkId], references: [id], onDelete: SetNull)
+  createdAt           DateTime         @default(now())
 }
 
 /// Dormant in MVP — ready for Phase 2 Crochet Keepsakes & Gallery Wall Sets
@@ -148,7 +298,7 @@ model CatalogProduct {
   id          String   @id @default(cuid())
   slug        String   @unique
   title       String
-  category    String   // e.g. "gallery_set", "crochet_keepsake"
+  category    String // e.g. "gallery_set", "crochet_keepsake"
   pricePkr    Int
   description String?
   mediaJson   Json?
