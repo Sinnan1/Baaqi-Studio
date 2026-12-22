@@ -1,3 +1,4 @@
+import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
 import sharp from "sharp";
 
 export class ImageValidationError extends Error {
@@ -49,7 +50,7 @@ async function readMetadata(buffer: Buffer) {
 }
 
 export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedImage> {
-  assertBufferSize(buffer, ARTWORK_MAX_BYTES, "Photo");
+  assertBufferSize(buffer, PHOTO_MAX_BYTES, "Photo");
   const { meta, format } = await readMetadata(buffer);
   if (meta.width! < 200 || meta.height! < 200) {
     throw new ImageValidationError("Photo is too small (minimum 200 px on the short edge).");

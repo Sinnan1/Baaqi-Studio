@@ -2,10 +2,9 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
-import SiteHeader from "@/components/SiteHeader";
 import { addBagItem } from "@/lib/store";
 import {
   getFrameFamilies,
@@ -30,7 +29,7 @@ interface UploadedPhoto {
 }
 
 export default function StudioClient({ catalog }: { catalog: CatalogData }) {
-  const { skins, sizes, samples } = catalog;
+  const { skins, sizes } = catalog;
   const searchParams = useSearchParams();
   const initialSlug = searchParams.get("moulding");
   const initialMode = searchParams.get("mode");
@@ -54,16 +53,10 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const [mode, setMode] = useState<ProductMode>(
     initialMode === "empty" ? "empty" : "framed"
   );
-  const [backdrop, setBackdrop] = useState<"gallery" | "room">("gallery");
-  const [cornerZoom, setCornerZoom] = useState(false);
-  const [selectedSampleId, setSelectedSampleId] = useState(
-    () => samples[0]?.id ?? ""
-  );
+  const [view, setView] = useState<"Gallery" | "Room Wall" | "Corner Detail">("Gallery");
   const [upload, setUpload] = useState<UploadedPhoto | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [showDepthLight, setShowDepthLight] = useState(true);
-  const [showGlassSheen, setShowGlassSheen] = useState(true);
   const [addedFlash, setAddedFlash] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
   const dockHeaderRef = useRef<HTMLDivElement>(null);
@@ -93,11 +86,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const canAddToBag = stockOk && !framedNeedsUpload && !uploading;
   const price = getSkinSizePrice(skin, size, mode);
   const faceInches = (skin.faceWidthMm / 25.4).toFixed(1).replace(/\.0$/, "");
-  const widthLabel = `${faceInches} in (${skin.faceWidthMm} mm)`;
 
-  const selectedSample =
-    samples.find((sample) => sample.id === selectedSampleId) ?? samples[0] ?? null;
-  const artworkSrc = upload ? upload.previewUrl : selectedSample?.src ?? null;
+  const artworkSrc = upload?.previewUrl ?? "/samples/lahore.jpg";
 
   // Auto-fallback to the first available/in-stock size when switching mouldings
   const selectSkinByIdx = (nextIdx: number) => {
@@ -111,17 +101,14 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     }
   };
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file) return;
+  const handleUpload = async (file: File) => {
+    if (uploading) return;
     if (!file.type.startsWith("image/")) {
       setUploadError("Please choose a JPG, PNG, or WebP photograph.");
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setUploadError("Photo is over 15 MB. Please upload a smaller copy.");
+    if (file.size > PHOTO_MAX_BYTES) {
+      setUploadError("Photo is over 30 MB. Please upload a smaller copy.");
       return;
     }
     setUploadError(null);
@@ -142,7 +129,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         return;
       }
       setUpload(payload.upload);
-      setMode("framed");
+      // The server normalizes EXIF orientation before returning pixel dimensions.
+      setOrientation(payload.upload.width > payload.upload.height ? "landscape" : "portrait");
     } catch {
       setUploadError(
         "Network error while uploading. Please check your connection and try again."
@@ -152,16 +140,20 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     }
   };
 
-  const handleClearUpload = () => {
-    setUpload(null);
-    setUploadError(null);
-  };
-
-  const minRecommendedPx = Math.round(
-    (Math.min(size.innerWidthMm, size.innerHeightMm) / 25.4) * 150
-  );
-  const isLowRes =
-    upload !== null && Math.min(upload.width, upload.height) < minRecommendedPx;
+  const photoPicker = useRef<HTMLInputElement>(null);
+  const landscape = orientation === "landscape";
+  const widthMm = landscape ? size.innerHeightMm : size.innerWidthMm;
+  const heightMm = landscape ? size.innerWidthMm : size.innerHeightMm;
+  const border = skin.faceWidthMm * 2;
+  // Check both axes after the cover crop. Round to whole pixels at each threshold.
+  const meetsDpi = (dpi: number) => upload &&
+    upload.width >= Math.round(widthMm * dpi / 25.4) &&
+    upload.height >= Math.round(heightMm * dpi / 25.4);
+  const lowResolution = upload && !meetsDpi(150);
+  const quality = !upload || meetsDpi(300) ? "" : lowResolution
+    ? "Low resolution for " + size.code + ". Print may look soft."
+    : "Good for wall viewing";
+  const priceLabel = "PKR " + price.toLocaleString("en-US");
 
   const handleAddToBag = () => {
     if (!canAddToBag) return;
@@ -171,10 +163,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       finishTag: skin.finishTag,
       sizeCode: size.code,
       sizeLabel: size.label,
-      dimensionsMm:
-        orientation === "landscape"
-          ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
-          : `${size.innerWidthMm} × ${size.innerHeightMm} mm`,
+      dimensionsMm: `${widthMm} × ${heightMm} mm`,
       mode,
       orientation,
       unitPricePkr: price,
@@ -411,556 +400,185 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
 
   const controls = (
     <>
-      {/* Mode */}
-      <div className="grid grid-cols-2 bg-[var(--stone)] p-1 gap-1" role="group" aria-label="Product type">
-        <button
-          type="button"
-          aria-pressed={mode === "framed"}
-          onClick={() => setMode("framed")}
-          className={`min-h-11 py-2.5 text-sm font-medium transition-colors ${
-            mode === "framed"
-              ? "bg-white text-[var(--ink)] shadow-sm"
-              : "text-[var(--ink-soft)]"
-          }`}
-        >
-          Framed Print
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "empty"}
-          onClick={() => setMode("empty")}
-          className={`min-h-11 py-2.5 text-sm font-medium transition-colors ${
-            mode === "empty"
-              ? "bg-white text-[var(--ink)] shadow-sm"
-              : "text-[var(--ink-soft)]"
-          }`}
-        >
-          Empty Frame
-        </button>
-      </div>
-
-      {/* Design Family Swatches (1 per physical moulding carving) */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-            Moulding Design
-          </p>
-          <span className="text-xs text-[var(--ink)] font-medium">
-            {activeFamily.familyName}
-          </span>
+      <div className="studio-design">
+        <div className="studio-mode" role="group" aria-label="Product type">
+          <button type="button" aria-pressed={mode === "framed"} onClick={() => setMode("framed")}>Framed Print</button>
+          <button type="button" aria-pressed={mode === "empty"} onClick={() => setMode("empty")}>Empty Frame</button>
         </div>
-        <div className="grid grid-cols-4 gap-2">
-          {frameFamilies.map((family) => {
-            const isSelected = family.familyId === activeFamily.familyId;
-            const displaySkin = isSelected ? skin : family.variants[0];
-            return (
-              <button
-                key={family.familyId}
-                type="button"
-                onClick={() => {
-                  const targetIdx = skins.findIndex(
-                    (s) => s.id === family.variants[0].id
-                  );
-                  if (targetIdx >= 0) selectSkinByIdx(targetIdx);
-                }}
-                title={family.familyName}
-                aria-pressed={isSelected}
-                aria-label={`${family.familyName} moulding`}
-                className={`flex min-h-11 flex-col gap-1 border-2 p-0.5 pb-1 bg-[#f6f5f1] transition-all ${
-                  isSelected
-                    ? "border-[var(--ink)]"
-                    : "border-transparent hover:border-[var(--ink)]/30"
-                }`}
-              >
-                <span className="block aspect-square w-full overflow-hidden">
-                  <FrameSwatch skin={displaySkin} />
+          <div className="studio-product hidden lg:block">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-bold text-[var(--ink)]">{skin.name}</h1>
+              {activeFamily.urduName && (
+                <span dir="rtl" lang="ur" className="font-urdu shrink-0 text-lg text-[var(--accent)]">
+                  {activeFamily.urduName}
                 </span>
-                <span className="block truncate px-0.5 text-center text-[10px] leading-tight text-[var(--ink-soft)]">
-                  {family.familyName}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+              )}
+            </div>
+            <p className="text-xs text-[var(--ink-soft)] leading-snug">{skin.subtitle}</p>
+          </div>
 
-        {/* Color / Finish Swatches — always shown so row height stays stable */}
-        <div className="flex items-center justify-between gap-2 pt-1.5">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-            Color ·{" "}
-            <strong className="text-[var(--ink)] normal-case tracking-normal font-medium">
-              {skin.finishTag}
-              {!skinAvailable ? " (Out of Stock)" : ""}
-            </strong>
-          </span>
-          <div className="flex items-center justify-end gap-3 min-w-[152px] sm:min-w-[120px]">
-            {(activeFamily.variants.length > 1
-              ? activeFamily.variants
-              : [skin]
-            ).map((variant) => {
-              const active = variant.id === skin.id;
-              const inStock = isSkinInStock(variant);
-              return (
-                <button
-                  key={variant.id}
-                  type="button"
-                  title={
-                    inStock
-                      ? variant.finishTag
-                      : `${variant.finishTag} (Out of stock)`
-                  }
+        <div className="studio-moulding-row">
+          <span>Moulding</span>
+          <span className="ml-auto text-right text-xs">{skin.finishTag}</span>
+          {activeFamily.variants.length > 1 && (
+            <div className="flex" role="group" aria-label="Finish">
+              {activeFamily.variants.map((variant) => (
+                <button key={variant.id} type="button"
                   aria-label={variant.finishTag}
-                  aria-pressed={active}
-                  onClick={() => {
-                    const idx = skins.findIndex((s) => s.id === variant.id);
-                    if (idx >= 0) selectSkinByIdx(idx);
-                  }}
-                  className={`relative w-8 h-8 sm:w-6 sm:h-6 rounded-full border-2 transition-transform after:absolute after:-inset-1.5 after:content-[''] sm:after:hidden ${
-                    active
-                      ? "border-[var(--ink)] scale-110 ring-2 ring-[var(--ink)]/20"
-                      : "border-white shadow-sm hover:scale-105"
-                  } ${inStock ? "" : "opacity-45"}`}
-                  style={{ backgroundColor: variant.accentHex }}
-                />
-              );
-            })}
-          </div>
+                  title={variant.finishTag + (isSkinInStock(variant) ? "" : " (Sold out)")}
+                  aria-pressed={variant.id === skin.id}
+                  onClick={() => selectSkinByIdx(skins.findIndex((item) => item.id === variant.id))}>
+                  <span style={{ backgroundColor: variant.accentHex }} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
-
-      {/* Size */}
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-          Opening Size (A3 &amp; Below)
-        </p>
-        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Opening size">
-          {sizes.map((s, idx) => {
-            const available = isSizeAvailableForSkin(skin, s.code);
-            const inStock = isSizeInStockForSkin(skin, s.code);
-            const btnPrice = getSkinSizePrice(skin, s, mode);
-            const selected = idx === sizeIdx && inStock;
+        <div className="grid grid-cols-5 gap-2" role="group" aria-label="Moulding">
+          {frameFamilies.map((family) => {
+            const active = family.familyId === activeFamily.familyId;
+            const item = active ? skin : family.variants[0];
             return (
-              <button
-                key={s.id}
-                type="button"
-                disabled={!available || !inStock}
-                aria-pressed={selected}
-                onClick={() => setSizeIdx(idx)}
-                title={
-                  !available
-                    ? `${s.code} not offered in ${skin.finishTag}`
-                    : !inStock
-                    ? `${s.code} sold out`
-                    : `${s.label}`
-                }
-                className={`min-h-12 py-2 px-1 text-center border transition-colors ${
-                  !available || !inStock
-                    ? "bg-[var(--paper)] text-[var(--ink-soft)]/50 border-[var(--ink)]/10 cursor-not-allowed line-through"
-                    : selected
-                    ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
-                    : "bg-white text-[var(--ink)] border-[var(--ink)]/15 hover:border-[var(--ink)]/40"
-                }`}
-              >
-                <span className="block text-xs font-semibold">{s.code}</span>
-                <span
-                  className={`block text-[10px] tabular-nums mt-0.5 ${
-                    selected
-                      ? "text-[var(--paper)]/80"
-                      : "text-[var(--ink-soft)]"
-                  }`}
-                >
-                  {!available
-                    ? "N/A"
-                    : !inStock
-                    ? "Sold out"
-                    : `PKR ${btnPrice.toLocaleString()}`}
-                </span>
+              <button key={family.familyId} type="button" className="studio-corner"
+                aria-label={family.familyName + " moulding"} aria-pressed={active}
+                onClick={() => selectSkinByIdx(skins.findIndex((s) => s.id === item.id))}>
+                <FrameSwatch skin={item} />
+                <span aria-hidden="true">{family.familyName}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Orientation */}
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Orientation">
-        <button
-          type="button"
-          aria-pressed={orientation === "portrait"}
-          onClick={() => setOrientation("portrait")}
-          className={`min-h-11 py-2 text-xs font-medium border ${
-            orientation === "portrait"
-              ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
-              : "border-[var(--ink)]/15 text-[var(--ink-soft)]"
-          }`}
-        >
-          Portrait
-        </button>
-        <button
-          type="button"
-          aria-pressed={orientation === "landscape"}
-          onClick={() => setOrientation("landscape")}
-          className={`min-h-11 py-2 text-xs font-medium border ${
-            orientation === "landscape"
-              ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
-              : "border-[var(--ink)]/15 text-[var(--ink-soft)]"
-          }`}
-        >
-          Landscape
-        </button>
-      </div>
-
-      {/* Artwork Upload — kept in flow in both modes so toggling never
-          changes the control panel height (hidden/inert in Empty Frame). */}
-      <div
-        aria-hidden={mode !== "framed"}
-        inert={mode !== "framed" ? true : undefined}
-        className={`space-y-1.5 ${mode === "framed" ? "" : "invisible"}`}
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-          Your Photograph
-        </p>
-        {samples.length > 0 && (
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Sample artworks">
-            {samples.map((art) => {
-              const selected = !upload && selectedSampleId === art.id;
-              return (
-                <button
-                  key={art.id}
-                  type="button"
-                  disabled={Boolean(upload) || uploading}
-                  aria-pressed={selected}
-                  aria-label={`Preview with ${art.label}`}
-                  onClick={() => setSelectedSampleId(art.id)}
-                  className={`aspect-[16/9] overflow-hidden border-2 transition-opacity ${
-                    selected ? "border-[var(--ink)]" : "border-transparent"
-                  } ${upload ? "opacity-40 cursor-not-allowed" : ""}`}
-                >
-                  <img
-                    src={art.src}
-                    alt={art.alt}
-                    className="w-full h-full object-cover"
-                  />
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <label
-          className={`relative block w-full text-center py-2.5 text-xs font-medium border border-dashed border-[var(--ink)]/30 bg-[var(--paper)] transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] ${
-            uploading
-              ? "opacity-60 cursor-wait"
-              : "hover:bg-[var(--stone)] cursor-pointer"
-          }`}
-        >
-          {uploading
-            ? "Uploading Photograph…"
-            : upload
-            ? "Replace Photograph"
-            : "Upload High-Res Photo"}
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
-            onChange={handleUpload}
-            disabled={uploading}
-            className="sr-only"
-            aria-label="Upload your photograph"
-          />
-        </label>
-        {uploadError && (
-          <p role="alert" className="text-xs text-[var(--accent)] font-medium">
-            {uploadError}
-          </p>
-        )}
-        {upload && (
-          <div className="flex items-center justify-between gap-2 text-xs bg-[var(--paper)] px-2.5 py-1.5 border border-[var(--ink)]/10">
-            <span className="truncate text-[var(--ink)]">
-              {upload.originalName || "Your photograph"} ({upload.width}×
-              {upload.height}px)
-            </span>
-            <button
-              type="button"
-              onClick={handleClearUpload}
-              disabled={uploading}
-              className="shrink-0 min-h-8 px-1.5 text-[var(--accent)] font-medium hover:underline disabled:opacity-50"
-            >
-              Remove
-            </button>
-          </div>
-        )}
-        {isLowRes && (
-          <p className="text-xs text-[#8a4f16]">
-            Low resolution for {size.code}. Consider a smaller size or a
-            higher-res copy for crisp print detail.
-          </p>
-        )}
-      </div>
-
-      {/* Realism toggles */}
-      <div className="flex items-center justify-between gap-4 pt-1 border-t border-[var(--ink)]/10 text-xs">
-        <label className="flex items-center gap-2 min-h-11 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showDepthLight}
-            onChange={(e) => setShowDepthLight(e.target.checked)}
-            className="accent-[var(--ink)] w-4 h-4"
-          />
-          <span>Depth Relief</span>
-        </label>
-        <label className="flex items-center gap-2 min-h-11 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showGlassSheen}
-            onChange={(e) => setShowGlassSheen(e.target.checked)}
-            className="accent-[var(--ink)] w-4 h-4"
-          />
-          <span>Glass Sheen</span>
-        </label>
+      <div className="studio-sizes">
+        <span>Size</span>
+        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Size">
+          {sizes.map((item, idx) => {
+            const inStock = isSizeInStockForSkin(skin, item.code);
+            const amount = getSkinSizePrice(skin, item, mode);
+            return (
+              <button key={item.id} className="studio-size" type="button"
+                disabled={!inStock} aria-pressed={idx === sizeIdx && inStock}
+                onClick={() => setSizeIdx(idx)}>
+                <strong>{item.code}</strong>
+                <span>{inStock ? "PKR " + amount.toLocaleString("en-US") : "Sold out"}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </>
   );
 
-  return (
-    <div className="[--dock-h:min(56svh,500px)] min-h-[100svh] lg:h-screen lg:overflow-hidden bg-[var(--paper)] text-[var(--ink)] flex flex-col">
-      <a
-        href="#studio-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:bg-[var(--ink)] focus:text-[var(--paper)] focus:px-4 focus:py-2 focus:text-sm font-sans-ui"
-      >
-        Skip to content
-      </a>
-      <SiteHeader sectionLabel="Studio" />
+  const photoStatus = (
+    <div className="studio-photo-status" role="status">
+      {mode === "framed" && (
+        <>
+          <span className={uploadError || lowResolution ? "text-[var(--accent)]" : ""}>
+            {uploadError || quality}
+          </span>
+          {upload && (
+            <button type="button" className="shrink-0 underline underline-offset-4"
+              disabled={uploading} onClick={() => photoPicker.current?.click()}>
+              Change photo
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
 
+  const purchase = (
+    <div className="studio-purchase">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span>{size.code} · {mode === "framed" ? "Framed Print" : "Empty Frame"} · Front Glass</span>
+        <strong className="text-base tabular-nums">{priceLabel}</strong>
+      </div>
+      <button type="button" disabled={!stockOk || uploading || addedFlash}
+        onClick={framedNeedsUpload ? () => photoPicker.current?.click() : handleAddToBag}>
+        {!stockOk ? "Out of Stock" : uploading ? "Uploading…" : addedFlash ? "Added to Bag"
+          : framedNeedsUpload ? "Upload Photo to Continue" : "Add to Bag — " + priceLabel}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="studio-shell [--dock-h:clamp(8rem,min(56svh,500px),calc(100svh-16rem))] pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col">
+      <input
+        ref={photoPicker}
+        hidden
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void handleUpload(file);
+        }}
+      />
       {/* Main split workspace */}
       <main
         id="studio-main"
-        className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12"
+        className="studio-workspace flex-1 min-h-0 grid grid-cols-1"
       >
         {/* Live Canvas Stage */}
         <section
           aria-label="Live frame preview"
-          className={`lg:col-span-8 min-h-0 flex flex-col items-center px-3 py-2.5 min-[360px]:px-4 md:p-6 transition-colors relative overflow-hidden ${
-            backdrop === "room" ? "bg-[#ddd7ca]" : "bg-[#eeebe2]"
+          className={`studio-stage relative min-h-0 flex flex-col overflow-hidden ${
+            view === "Room Wall" ? "studio-wall" : "bg-[#eeebe2]"
           }`}
         >
-          <div className="w-full flex flex-wrap items-center justify-between gap-x-1 gap-y-1 min-[360px]:gap-x-2 font-sans-ui text-xs text-[var(--ink-soft)]">
-            <div className="flex items-center gap-1.5 whitespace-nowrap sm:gap-2">
-              <span>
-                {orientation === "landscape"
-                  ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
-                  : `${size.innerWidthMm} × ${size.innerHeightMm} mm`}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-medium text-[var(--ink)]">
-                <span className="sm:hidden">{skin.faceWidthMm} mm border</span>
-                <span className="hidden sm:inline">{widthLabel} border</span>
-              </span>
-            </div>
-
-            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
-              <button
-                type="button"
-                aria-pressed={cornerZoom}
-                onClick={() => setCornerZoom((z) => !z)}
-                className={`inline-grid place-items-center px-3 py-1.5 text-xs rounded-full border transition-colors min-h-9 ${
-                  cornerZoom
-                    ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
-                    : "bg-white/75 text-[var(--ink-soft)] border-[var(--ink)]/10 hover:text-[var(--ink)]"
-                }`}
-              >
-                {/* Stack both labels so the toggle keeps one width and nothing
-                    beside it shifts when entering or leaving zoom. */}
-                <span
-                  className={`col-start-1 row-start-1 ${
-                    cornerZoom ? "invisible" : ""
-                  }`}
-                >
-                  Corner Detail
-                </span>
-                <span
-                  className={`col-start-1 row-start-1 ${
-                    cornerZoom ? "" : "invisible"
-                  }`}
-                >
-                  Exit Zoom
-                </span>
-              </button>
-
-              <div
-                className="flex bg-white/75 p-1 rounded-full border border-[var(--ink)]/10"
-                role="group"
-                aria-label="Preview backdrop"
-              >
-                <button
-                  type="button"
-                  aria-pressed={backdrop === "gallery"}
-                  onClick={() => setBackdrop("gallery")}
-                  className={`px-3 py-1.5 text-xs rounded-full transition-colors min-h-9 ${
-                    backdrop === "gallery"
-                      ? "bg-[var(--ink)] text-[var(--paper)]"
-                      : "text-[var(--ink-soft)]"
-                  }`}
-                >
-                  Gallery
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={backdrop === "room"}
-                  onClick={() => setBackdrop("room")}
-                  className={`px-3 py-1.5 text-xs rounded-full transition-colors min-h-9 ${
-                    backdrop === "room"
-                      ? "bg-[var(--ink)] text-[var(--paper)]"
-                      : "text-[var(--ink-soft)]"
-                  }`}
-                >
-                  Room Wall
-                </button>
-              </div>
+          <div className="studio-stage-tools font-sans-ui">
+            <p>
+              {size.code} {mode === "framed" ? "Print" : "Opening"} ({widthMm} × {heightMm} mm) ·{" "}
+              Outer {widthMm + border} × {heightMm + border} mm · {faceInches} in moulding
+            </p>
+            <div role="group" aria-label="Preview mode" className="studio-segment">
+              {(["Gallery", "Room Wall", "Corner Detail"] as const).map((option) => (
+                <button key={option} type="button" aria-pressed={view === option}
+                  onClick={() => setView(option)}>{option}</button>
+              ))}
             </div>
           </div>
 
           {/* min-height keeps the preview usable on short landscape phones
               (the page scrolls there instead of clipping the frame). */}
-          <div className="relative w-full flex-1 min-h-[240px] lg:min-h-0 my-1.5 overflow-hidden">
+          <div className="studio-scene">
             <FrameCanvas
               skin={skin}
               size={size}
               orientation={orientation}
               mode={mode}
               artworkSrc={artworkSrc}
-              showDepthLight={showDepthLight}
-              showGlassSheen={showGlassSheen}
-              backdrop={backdrop}
-              cornerZoom={cornerZoom}
-            />
-            {/* Room wall skirting is overlaid on the canvas so it never takes
-                layout space (or shifts anything when the backdrop toggles). */}
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-[15%] bottom-0 h-3 bg-[#6d573f] transition-opacity duration-300 ${
-                backdrop === "room" ? "opacity-85" : "opacity-0"
-              }`}
+              hasPhoto={!!upload}
+              onPickPhoto={uploading ? undefined : () => photoPicker.current?.click()}
+              onDropPhoto={handleUpload}
+              backdrop={view === "Room Wall" ? "room" : "gallery"}
+              cornerZoom={view === "Corner Detail"}
+              previewScale={1.15}
             />
           </div>
 
-          <p className="mt-2 font-sans-ui text-xs text-[var(--ink-soft)]">
-            <span className="hidden md:inline">
-              Move cursor across the frame to preview moving relief &amp; glass sheen
-            </span>
-            <span className="md:hidden">
-              Slide across the frame to preview relief &amp; glass sheen
-            </span>
+          <div className="studio-stage-foot font-sans-ui">
+            <button type="button" className="studio-rotate" aria-label="Rotate frame"
+              onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
+              <span aria-hidden="true">↻</span> Rotate
+            </button>
+          <p className="studio-caption font-sans-ui text-xs text-[var(--ink-soft)]">
+            <span>Move across frame to preview relief &amp; glass sheen</span>
+            <span>Drag across frame to preview relief &amp; glass sheen</span>
           </p>
+          </div>
         </section>
 
         {/* Controls Panel — desktop sidebar */}
         <aside
           aria-label="Frame configuration"
-          className="hidden lg:flex lg:col-span-4 bg-white border-l border-[var(--ink)]/10 p-4 md:p-5 overflow-y-auto flex-col justify-between gap-3 font-sans-ui"
+          className="studio-panel hidden lg:flex flex-col bg-white font-sans-ui"
         >
-          <div className="space-y-3">
-            <div className="min-h-[80px]">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-                  {skin.finishTag} · {widthLabel}
-                </p>
-                {activeFamily.urduName && (
-                  <span
-                    dir="rtl"
-                    lang="ur"
-                    className="font-urdu text-lg text-[var(--accent)] leading-none"
-                  >
-                    {activeFamily.urduName}
-                  </span>
-                )}
-              </div>
-              <h1
-                className="text-2xl font-bold mt-0.5 leading-tight text-[var(--ink)]"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                {skin.name}
-              </h1>
-              <p className="text-xs text-[var(--ink-soft)] mt-0.5 leading-snug min-h-[31px]">
-                {skin.subtitle}
-              </p>
-            </div>
-
-            {controls}
-          </div>
-
-          {/* CTA */}
-          <div className="pt-4 border-t border-[var(--ink)]/10 space-y-3">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs text-[var(--ink-soft)]">
-                {mode === "framed" ? "Framed Print · Front Glass" : "Empty Frame · Front Glass"}
-              </span>
-              <span className="text-xl font-semibold text-[var(--ink)] tabular-nums">
-                PKR {price.toLocaleString()}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleAddToBag}
-              disabled={!canAddToBag}
-              className="w-full inline-grid place-items-center min-h-12 py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-            >
-              {/* Stack all states in one grid cell so the label never reflows
-                  the pay row when stock, mode, or added state changes. */}
-              <span
-                className={`col-start-1 row-start-1 whitespace-nowrap ${
-                  !stockOk ? "" : "invisible"
-                }`}
-              >
-                Out of Stock
-              </span>
-              <span
-                className={`col-start-1 row-start-1 whitespace-nowrap ${
-                  stockOk && uploading ? "" : "invisible"
-                }`}
-              >
-                Uploading Photo…
-              </span>
-              <span
-                className={`col-start-1 row-start-1 whitespace-nowrap ${
-                  stockOk && !uploading && addedFlash && !framedNeedsUpload ? "" : "invisible"
-                }`}
-              >
-                Added to Bag
-              </span>
-              <span
-                className={`col-start-1 row-start-1 whitespace-nowrap ${
-                  stockOk && !uploading && !addedFlash && framedNeedsUpload ? "" : "invisible"
-                }`}
-              >
-                Upload Photo First
-              </span>
-              <span
-                className={`col-start-1 row-start-1 whitespace-nowrap ${
-                  stockOk && !uploading && !addedFlash && mode === "framed" && !framedNeedsUpload
-                    ? ""
-                    : "invisible"
-                }`}
-              >
-                Add Framed Print
-              </span>
-              <span
-                className={`col-start-1 row-start-1 whitespace-nowrap ${
-                  stockOk && !uploading && !addedFlash && mode === "empty"
-                    ? ""
-                    : "invisible"
-                }`}
-              >
-                Add Empty Frame
-              </span>
-            </button>
-            <p className="text-xs text-center text-[var(--ink-soft)]">
-              100% prepaid via Raast or bank transfer, verified before print.
-            </p>
-            <p className="text-xs text-center">
-              <Link
-                href="/track"
-                className="text-[var(--ink-soft)] underline underline-offset-2 hover:text-[var(--ink)]"
-              >
-                Track an existing order
-              </Link>
-            </p>
+          {controls}
+          <div className="studio-order">
+            {photoStatus}
+            {purchase}
           </div>
         </aside>
       </main>
@@ -1016,13 +634,13 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                 <span className="flex items-center justify-between gap-3">
                   <span className="min-w-0">
                     <span className="block truncate text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-                      {skin.finishTag} · {widthLabel}
+                      {size.code} · {skin.faceWidthMm} mm border
                     </span>
-                    <span className="block truncate text-lg font-bold leading-tight text-[var(--ink)]">
+                    <span className="block truncate text-lg [font-family:var(--font-display)] font-bold leading-tight text-[var(--ink)]">
                       {skin.name}
                     </span>
                   </span>
-                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-soft)]">
+                  <span className="shrink-0 inline-flex min-h-11 items-center gap-1 border border-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent)]">
                     {/* Both labels share one grid cell so the toggle width
                         never changes when switching between Customize/Close. */}
                     <span className="inline-grid">
@@ -1062,71 +680,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               </button>
             </div>
 
-            <div className="mt-2.5 flex items-center gap-3">
-              <div className="min-w-0 flex-1 leading-tight">
-                <span className="block whitespace-nowrap text-[11px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
-                  {mode === "framed" ? "Framed Print" : "Empty Frame"}
-                </span>
-                <span className="block whitespace-nowrap text-xl font-semibold tabular-nums">
-                  PKR {price.toLocaleString()}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleAddToBag}
-                disabled={!canAddToBag}
-                className="shrink-0 inline-grid place-items-center px-4 py-3 min-h-12 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-              >
-                {/* Stack labels so the button keeps the widest width in every
-                    mode, stock state, and after adding — no reflow of the price row. */}
-                <span
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    !stockOk ? "" : "invisible"
-                  }`}
-                >
-                  Out of Stock
-                </span>
-                <span
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    stockOk && uploading ? "" : "invisible"
-                  }`}
-                >
-                  Uploading…
-                </span>
-                <span
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    stockOk && !uploading && addedFlash && !framedNeedsUpload ? "" : "invisible"
-                  }`}
-                >
-                  Added to Bag
-                </span>
-                <span
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    stockOk && !uploading && !addedFlash && framedNeedsUpload ? "" : "invisible"
-                  }`}
-                >
-                  Upload Photo First
-                </span>
-                <span
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    stockOk && !uploading && !addedFlash && mode === "framed" && !framedNeedsUpload
-                      ? ""
-                      : "invisible"
-                  }`}
-                >
-                  Add Framed Print
-                </span>
-                <span
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${
-                    stockOk && !uploading && !addedFlash && mode === "empty"
-                      ? ""
-                      : "invisible"
-                  }`}
-                >
-                  Add Empty Frame
-                </span>
-              </button>
-            </div>
+            {photoStatus}
+            {purchase}
           </div>
         </div>
       </div>
@@ -1145,10 +700,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               : "[transform:translateY(var(--dock-h))] pointer-events-none"
           }`}
         >
-          <div className="space-y-3">{controls}</div>
-          <p className="pt-3 text-[11px] text-center text-[var(--ink-soft)]">
-            100% prepaid via Raast or bank transfer, verified before print.
-          </p>
+          <div className="space-y-6">{controls}</div>
         </div>
       </div>
     </div>

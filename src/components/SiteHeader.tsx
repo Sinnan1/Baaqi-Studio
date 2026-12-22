@@ -6,7 +6,7 @@ import BagDrawer from "@/components/BagDrawer";
 import { getBag } from "@/lib/store";
 
 interface SiteHeaderProps {
-  variant?: "overlay" | "solid";
+  variant?: "overlay" | "solid" | "studio";
   sectionLabel?: string;
 }
 
@@ -14,7 +14,7 @@ export default function SiteHeader({
   variant = "solid",
   sectionLabel,
 }: SiteHeaderProps) {
-  const home = variant === "overlay";
+  const compact = variant !== "solid";
   const [menuOpen, setMenuOpen] = useState(false);
   const [bagCount, setBagCount] = useState(0);
   const [bagOpen, setBagOpen] = useState(false);
@@ -33,9 +33,10 @@ export default function SiteHeader({
     };
   }, []);
 
-  const baseClass =
-    variant === "overlay"
-      ? "fixed inset-x-0 top-0 z-40 px-[7vw] h-16 md:h-20 grid grid-cols-[1fr_auto_1fr] items-center font-sans-ui bg-[var(--paper)]"
+  const baseClass = variant === "studio"
+    ? "studio-header fixed inset-x-0 top-0 z-40 flex items-center justify-between font-sans-ui bg-[var(--paper)]"
+    : compact
+      ? "fixed inset-x-0 top-0 h-[var(--nav-height)] z-40 px-[7vw] grid grid-cols-[1fr_auto_1fr] items-center font-sans-ui bg-[var(--paper)]"
       : "sticky top-0 z-30 px-6 md:px-10 py-3.5 grid grid-cols-2 md:grid-cols-3 items-center font-sans-ui bg-[var(--paper)]/95 backdrop-blur-md border-b border-[var(--ink)]/10";
 
   return (
@@ -43,7 +44,7 @@ export default function SiteHeader({
       <header className={baseClass} onKeyDown={(event) => {
         if (event.key === "Escape" && menuOpen) {
           setMenuOpen(false);
-          document.getElementById("home-toggle")?.focus();
+          document.getElementById("site-toggle")?.focus();
         }
       }}>
         {/* Left: Brand Lockup */}
@@ -52,7 +53,7 @@ export default function SiteHeader({
             href="/"
             className="flex items-center gap-2.5 text-[var(--ink)] hover:opacity-80 transition-opacity"
           >
-            {home ? (
+            {compact ? (
               <span className="text-2xl md:text-[28px] tracking-[.18em] font-semibold [font-family:var(--font-display)]">
                 BAAQI
               </span>
@@ -64,6 +65,11 @@ export default function SiteHeader({
               </>
             )}
           </Link>
+          {variant === "studio" && (
+            <Link href="/#collection" className="ml-2 py-3 text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]">
+              ← Collection
+            </Link>
+          )}
           {sectionLabel && (
             <span className="text-xs tracking-[0.14em] uppercase text-[var(--ink-soft)] hidden sm:inline">
               / {sectionLabel}
@@ -72,22 +78,22 @@ export default function SiteHeader({
         </div>
 
         {/* Center: Clean Editorial Navigation */}
-        {home && (
+        {variant === "overlay" && (
           <button
             type="button"
-            id="home-toggle"
+            id="site-toggle"
             aria-expanded={menuOpen}
-            aria-controls="home-links"
+            aria-controls="site-links"
             onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden px-3 py-3 uppercase tracking-[.14em] text-xs"
+            className="md:hidden min-h-11 px-3 py-3 uppercase tracking-[.14em] text-xs"
           >
             {menuOpen ? "Close" : "Menu"}
           </button>
         )}
-        <nav
-          id={home ? "home-links" : undefined}
+        {variant !== "studio" && <nav
+          id={compact ? "site-links" : undefined}
           onClick={() => setMenuOpen(false)}
-          className={home
+          className={compact
             ? `${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] px-[7vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`
             : "hidden md:flex items-center justify-center gap-8 text-[12px] uppercase tracking-[0.18em] text-[var(--ink)]/85"}
         >
@@ -109,18 +115,18 @@ export default function SiteHeader({
           >
             Studio
           </Link>
-        </nav>
+        </nav>}
 
         {/* Right: Bag + Primary Action */}
         <div className="flex items-center gap-4 md:gap-6 justify-self-end">
           <button
             type="button"
             onClick={() => { setMenuOpen(false); setBagOpen(true); }}
-            className="text-[12px] uppercase tracking-[0.16em] font-medium text-[var(--ink)] hover:text-[var(--accent)] transition-colors py-1"
+            className="text-[12px] uppercase tracking-[0.16em] font-medium text-[var(--ink)] hover:text-[var(--accent)] transition-colors min-h-11"
           >
             Bag <span className="text-[var(--accent)] tabular-nums">({bagCount})</span>
           </button>
-          {!home && (
+          {!compact && (
             <Link
               href="/studio"
               className="hidden sm:inline-flex items-center justify-center bg-[var(--accent)] text-[var(--paper)] text-[11px] uppercase tracking-[0.18em] font-medium px-5 py-2.5 hover:bg-[var(--accent-soft)] transition-colors"

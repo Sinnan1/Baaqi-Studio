@@ -14,6 +14,10 @@ export interface FrameCanvasProps {
   lightStrength?: number;
   faceWidthOverrideMm?: number;
   backdrop?: "gallery" | "room";
+  previewScale?: number;
+  onPickPhoto?: () => void;
+  onDropPhoto?: (file: File) => void;
+  hasPhoto?: boolean;
   cornerZoom?: boolean;
   className?: string;
 }
@@ -118,13 +122,38 @@ export default function FrameCanvas({
   lightStrength = 0.85,
   faceWidthOverrideMm,
   backdrop = "gallery",
+  previewScale = 1,
+  onPickPhoto,
+  onDropPhoto,
+  hasPhoto,
   cornerZoom = false,
   className = "",
 }: FrameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const targetAngle = orientation === "landscape" ? Math.PI / 2 : 0;
+  const [angle, setAngle] = useState(targetAngle);
+  const currentAngle = useRef(targetAngle);
+  React.useLayoutEffect(() => {
+    const from = currentAngle.current;
+    if (from === targetAngle) return;
+    const start = performance.now();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame: number;
+    const turn = (now: number) => {
+      const t = reduced ? 1 : Math.min(1, Math.max(0, (now - start) / 420));
+      const eased = t * t * (3 - 2 * t);
+      currentAngle.current = t === 1 ? targetAngle : from + (targetAngle - from) * eased;
+      setAngle(currentAngle.current);
+      if (t < 1) frame = requestAnimationFrame(turn);
+    };
+    frame = requestAnimationFrame(turn);
+    return () => cancelAnimationFrame(frame);
+  }, [targetAngle]);
+  const rotation = angle - targetAngle;
   const depthBufRef = useRef<HTMLCanvasElement | null>(null);
   const [pointer, setPointer] = useState({ x: 0.3, y: 0.25 });
-  const [zoomOrigin, setZoomOrigin] = useState("22% 18%");
+  const [dragging, setDragging] = useState(false);
+  const press = useRef<{ x: number; y: number } | null>(null);
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [loaded, setLoaded] = useState<{
     rail: HTMLImageElement | null;
@@ -203,7 +232,44 @@ export default function FrameCanvas({
     };
   }, [skin.railUrl, skin.depthUrl, mode, artworkSrc]);
 
-  useEffect(() => {
+  const geometry = React.useMemo(() => {
+    const realW = orientation === "landscape" ? size.innerHeightMm : size.innerWidthMm;
+    const realH = orientation === "landscape" ? size.innerWidthMm : size.innerHeightMm;
+    const faceMm = faceWidthOverrideMm ?? skin.faceWidthMm;
+
+    const isNarrow = box.w < 460;
+    const pad = previewScale > 1 ? (isNarrow ? 10 : 20) : (isNarrow ? 22 : 44);
+    const availW = Math.max(80, box.w - pad * 2);
+    const availH = Math.max(80, box.h - pad * 2);
+    // A 1,100 mm console sets a constant scale across all sizes and orientations.
+    const consoleWidth = Math.min(box.w * 0.84, box.h * 1.1);
+    const room = backdrop === "room";
+    const rawW = realW + faceMm * 2;
+    const rawH = realH + faceMm * 2;
+    const fitScale = Math.min(availW / rawW, availH / rawH, 1.06 * previewScale);
+    const pxPerMm = room ? consoleWidth / 1100 : fitScale;
+
+    const innerW = Math.max(1, Math.round(realW * pxPerMm));
+    const innerH = Math.max(1, Math.round(realH * pxPerMm));
+    const thick = Math.max(room ? 1 : 14, Math.round(faceMm * pxPerMm));
+
+    const outerW = innerW + thick * 2;
+    const outerH = innerH + thick * 2;
+    const cw = box.w;
+    const ch = box.h;
+
+    const fx = Math.round((cw - outerW) / 2);
+    const fy = Math.round(ch * (room ? 0.375 : 0.5) - outerH / 2);
+    const ix = fx + thick;
+    const iy = fy + thick;
+
+    const ox = Math.max(0, ((fx - 16) / cw) * 100).toFixed(2);
+    const oy = Math.max(0, ((fy - 16) / ch) * 100).toFixed(2);
+    return { consoleWidth, availW, availH, pxPerMm, innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy,
+      origin: cw && ch ? `${ox}% ${oy}%` : "center" };
+  }, [box, orientation, size, faceWidthOverrideMm, skin.faceWidthMm, previewScale, backdrop]);
+
+  React.useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const rail = loaded.rail;
     if (!canvas || !rail || box.w === 0 || box.h === 0) return;
@@ -211,29 +277,7 @@ export default function FrameCanvas({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const realW = orientation === "landscape" ? size.innerHeightMm : size.innerWidthMm;
-    const realH = orientation === "landscape" ? size.innerWidthMm : size.innerHeightMm;
-    const faceMm = faceWidthOverrideMm ?? skin.faceWidthMm;
-
-    const isNarrow = box.w < 460;
-    const pad = isNarrow ? 22 : 44;
-    const availW = Math.max(80, box.w - pad * 2);
-    const availH = Math.max(80, box.h - pad * 2);
-    const scaleBase = backdrop === "room" ? 0.72 : 1.0;
-    const rawW = realW + faceMm * 2;
-    const rawH = realH + faceMm * 2;
-    const fitScale = Math.min(availW / rawW, availH / rawH, 1.06);
-    const pxPerMm = fitScale * scaleBase;
-
-    const innerW = Math.max(1, Math.round(realW * pxPerMm));
-    const innerH = Math.max(1, Math.round(realH * pxPerMm));
-    const thick = Math.max(14, Math.round(faceMm * pxPerMm));
-
-    const outerW = innerW + thick * 2;
-    const outerH = innerH + thick * 2;
-    const cw = box.w;
-    const ch = box.h;
-
+    const { innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy } = geometry;
     const dpr =
       Math.min(window.devicePixelRatio || 1, 2) * (cornerZoom ? 2.35 : 1);
     const bufW = Math.round(cw * dpr);
@@ -243,24 +287,29 @@ export default function FrameCanvas({
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
-
-    // Centre the frame inside the fixed canvas box (no layout movement).
-    const fx = Math.round((cw - outerW) / 2);
-    const fy = Math.round((ch - outerH) / 2);
-    const ix = fx + thick;
-    const iy = fy + thick;
-
-    const ox = Math.max(0, ((fx - 16) / cw) * 100).toFixed(2);
-    const oy = Math.max(0, ((fy - 16) / ch) * 100).toFixed(2);
-    const nextOrigin = `${ox}% ${oy}%`;
-    setZoomOrigin((prev) => (prev === nextOrigin ? prev : nextOrigin));
+    const cx = fx + outerW / 2;
+    const cy = fy + outerH / 2;
+    const cos = Math.abs(Math.cos(rotation));
+    const sin = Math.abs(Math.sin(rotation));
+    if (rotation) {
+      // Fit the turning corners in Gallery. Room Wall keeps its physical scale.
+      const scale = backdrop === "room" ? 1 : Math.min(
+        geometry.availW / (outerW * cos + outerH * sin),
+        geometry.availH / (outerH * cos + outerW * sin),
+        1.06 * previewScale / geometry.pxPerMm,
+      );
+      ctx.translate(cx, cy);
+      ctx.rotate(rotation);
+      ctx.scale(scale, scale);
+      ctx.translate(-cx, -cy);
+    }
 
     // 1. Dual-layer realistic wall drop shadow
     ctx.save();
     ctx.shadowColor = "rgba(20, 16, 12, 0.24)";
-    ctx.shadowBlur = 38;
+    ctx.shadowBlur = backdrop === "room" ? 18 : 38;
     ctx.shadowOffsetX = 10;
-    ctx.shadowOffsetY = 18;
+    ctx.shadowOffsetY = backdrop === "room" ? 9 : 18;
     ctx.fillStyle = "#2f241c";
     ctx.fillRect(fx, fy, outerW, outerH);
     ctx.restore();
@@ -284,22 +333,14 @@ export default function FrameCanvas({
       const iw = loaded.art.naturalWidth;
       const ih = loaded.art.naturalHeight;
       const imgRatio = iw / ih;
-      const boxRatio = innerW / innerH;
-      let dw = innerW;
-      let dh = innerH;
-      let dx = ix;
-      let dy = iy;
-
-      if (imgRatio > boxRatio) {
-        dh = innerH;
-        dw = dh * imgRatio;
-        dx = ix - (dw - innerW) / 2;
-      } else {
-        dw = innerW;
-        dh = dw / imgRatio;
-        dy = iy - (dh - innerH) / 2;
-      }
-      ctx.drawImage(loaded.art, dx, dy, dw, dh);
+      // Keep the photo upright and cover the entire rotating opening.
+      const dw = Math.max(innerW * cos + innerH * sin, (innerH * cos + innerW * sin) * imgRatio);
+      const dh = dw / imgRatio;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-rotation);
+      ctx.drawImage(loaded.art, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
     } else {
       drawLinenBacking(ctx, ix, iy, innerW, innerH);
     }
@@ -319,6 +360,16 @@ export default function FrameCanvas({
 
     // 4. Cursor-reactive glass sheen
     if (showGlassSheen) {
+      // A fixed diagonal reflection remains under the moving highlight.
+      if (previewScale > 1) {
+        const reflection = ctx.createLinearGradient(ix, iy, ix + innerW, iy + innerH * 0.6);
+        reflection.addColorStop(0.28, "rgba(255,255,255,0)");
+        reflection.addColorStop(0.44, "rgba(255,255,255,0.08)");
+        reflection.addColorStop(0.47, "rgba(255,255,255,0.025)");
+        reflection.addColorStop(0.59, "rgba(255,255,255,0)");
+        ctx.fillStyle = reflection;
+        ctx.fillRect(ix, iy, innerW, innerH);
+      }
       const gx = ix + pointer.x * innerW;
       const gy = iy + pointer.y * innerH;
       const sheen = ctx.createLinearGradient(
@@ -446,6 +497,8 @@ export default function FrameCanvas({
       }
     }
   }, [
+    rotation,
+    geometry,
     loaded,
     skin,
     size,
@@ -456,13 +509,14 @@ export default function FrameCanvas({
     lightStrength,
     faceWidthOverrideMm,
     backdrop,
+    previewScale,
     cornerZoom,
     pointer,
     box.w,
     box.h,
   ]);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     setPointer({
       x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
@@ -471,15 +525,47 @@ export default function FrameCanvas({
   };
 
   return (
-    <canvas
-      ref={canvasRef}
-      onPointerMove={handlePointerMove}
-      onPointerDown={handlePointerMove}
-      style={{
-        transform: cornerZoom ? "scale(2.35)" : "scale(1)",
-        transformOrigin: zoomOrigin,
-      }}
-      className={`absolute inset-0 w-full h-full block cursor-crosshair transition-transform duration-300 ease-out ${className}`}
-    />
+    <>
+      {backdrop === "room" && (
+        <div aria-hidden="true" className="studio-console" style={{ width: geometry.consoleWidth }} />
+      )}
+      <div
+        className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none"
+        style={{ transform: cornerZoom ? "scale(2.35)" : "none", transformOrigin: geometry.origin }}
+        onPointerLeave={() => setPointer({ x: 0.3, y: 0.25 })}
+        onPointerMove={handlePointerMove}
+        onPointerDown={handlePointerMove}
+      >
+        <canvas ref={canvasRef} className={`absolute inset-0 w-full h-full block cursor-crosshair ${className}`} />
+        {mode === "framed" && onPickPhoto && onDropPhoto && box.w > 0 && (
+          <button
+            type="button"
+            className="artwork-target"
+            aria-label={hasPhoto ? "Replace preview photo" : "Choose preview photo"}
+            data-dragging={dragging}
+            style={{ left: geometry.ix, top: geometry.iy, width: geometry.innerW, height: geometry.innerH }}
+            onPointerDown={(e) => { press.current = { x: e.clientX, y: e.clientY }; }}
+            onClick={(e) => {
+              const start = press.current;
+              if (!e.detail || !start || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) onPickPhoto();
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const file = e.dataTransfer.files[0];
+              if (file) onDropPhoto(file);
+            }}
+          >
+            {(!hasPhoto || dragging) && <span>Drop or click to preview your photo</span>}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

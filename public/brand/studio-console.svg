@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720">
+<defs>
+  <linearGradient id="oak"><stop stop-color="#ba8961"/><stop offset=".23" stop-color="#d9aa7c"/><stop offset=".67" stop-color="#a16b46"/><stop offset="1" stop-color="#76482c"/></linearGradient>
+  <linearGradient id="top"><stop stop-color="#f1d4a6"/><stop offset="1" stop-color="#b98457"/></linearGradient>
+  <linearGradient id="shade" x2="0" y2="1"><stop stop-color="#311f12" stop-opacity=".62"/><stop offset="1" stop-color="#442915" stop-opacity="0"/></linearGradient>
+  <radialGradient id="clay" cx=".22" cy=".27" r=".83"><stop stop-color="#fff6df"/><stop offset=".42" stop-color="#e9d9c1"/><stop offset=".82" stop-color="#a9957f"/><stop offset="1" stop-color="#786856"/></radialGradient>
+  <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".009 .52" numOctaves="3" seed="27"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="blur" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="6"/></filter>
+  <g id="book">
+    <rect width="238" height="27" rx="3" fill="currentColor"/>
+    <path d="M7 3H235V24H7Q2 13 7 3" fill="#e7d7bf"/>
+    <path d="M7 3H235V24H7Z" fill="url(#shade)" opacity=".6"/>
+    <path d="M6 8H235M8 17H235M8 21H235" stroke="#90765a" opacity=".4"/>
+  </g>
+</defs>
+<path fill="#412817" opacity=".26" d="M64 356H1050L1092 720H1030L990 413H141L130 720H73Z"/>
+<path fill="url(#oak)" d="M28 360H1072V448H28ZM28 447H87V720H28ZM1013 447H1072V720H1013Z"/>
+<path fill="#50301b" d="M87 448L114 471V720H87ZM1013 448L993 471V720H1013Z"/>
+<path fill="url(#shade)" d="M28 368H1072V410H28Z"/>
+<path fill="url(#top)" d="M36 300H1064L1100 340H0Z"/>
+<path fill="url(#oak)" d="M0 340H1100V378H0Z"/>
+<path fill="#563520" d="M28 447H1072V449H28ZM549 378H551V448H549Z"/>
+<path stroke="#ffe2ae" stroke-width="2" d="M1 341H1099"/>
+<rect x="28" y="340" width="1044" height="108" filter="url(#grain)" opacity=".4" style="mix-blend-mode:multiply"/>
+<g fill="#442919" filter="url(#blur)" opacity=".55">
+  <ellipse cx="222" cy="322" rx="93" ry="6"/>
+  <ellipse cx="868" cy="320" rx="141" ry="8"/>
+</g>
+<g transform="translate(175 319)">
+  <path d="M-31 -229Q-33 -223 -30 -210L-26 -171C-24 -145 -86 -154 -86 -90Q-86 -33 -49 0Q0 9 49 0Q87 -40 86 -90C86 -151 26 -144 26 -171L31 -223L31 -229Z" fill="url(#clay)"/>
+  <ellipse cy="-229" rx="31" ry="4" fill="#75604e" stroke="#e9d6bd" stroke-width="2"/>
+</g>
+<use href="#book" x="729" y="294" color="#553e31"/>
+<use href="#book" x="743" y="267" color="#b7a48a"/>
+<use href="#book" x="750" y="240" color="#777568"/>
+<path d="M750 240L770 232H971L988 240Z" fill="#a4a28b"/>
+</svg>

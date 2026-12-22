@@ -176,8 +176,8 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
             </span>
           </div>
           <p className="text-xs text-[var(--ink-soft)]">
-            Shipping calculated at checkout · 100% prepaid via Raast or bank
-            transfer, verified before we print.
+            Shipping calculated at checkout. 100% prepaid via Raast or bank
+            transfer, verified before print.
           </p>
           <Link
             href={items.length > 0 ? "/checkout" : "/studio"}

@@ -1,3 +1,4 @@
+import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -6,13 +7,13 @@ import { processArtworkUpload } from "@/lib/image";
 import { signUploadToken } from "@/lib/auth";
 import { ApiError, handleApiError } from "@/lib/http";
 
-const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
+const MAX_REQUEST_BYTES = PHOTO_MAX_BYTES + 1024 * 1024;
 
 export async function POST(request: Request) {
   try {
     const lengthHeader = request.headers.get("content-length");
     if (lengthHeader && Number(lengthHeader) > MAX_REQUEST_BYTES) {
-      throw new ApiError("Photo upload is too large (maximum 15 MB).", 413);
+      throw new ApiError("Photo upload is too large (maximum 30 MB).", 413);
     }
 
     const form = await request.formData().catch(() => {
