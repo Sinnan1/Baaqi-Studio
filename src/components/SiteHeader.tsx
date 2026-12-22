@@ -14,7 +14,6 @@ export default function SiteHeader({
   variant = "solid",
   sectionLabel,
 }: SiteHeaderProps) {
-  const compact = variant !== "solid";
   const [menuOpen, setMenuOpen] = useState(false);
   const [bagCount, setBagCount] = useState(0);
   const [bagOpen, setBagOpen] = useState(false);
@@ -35,9 +34,9 @@ export default function SiteHeader({
 
   const baseClass = variant === "studio"
     ? "studio-header fixed inset-x-0 top-0 z-40 flex items-center justify-between font-sans-ui bg-[var(--paper)]"
-    : compact
+    : variant === "overlay"
       ? "fixed inset-x-0 top-0 h-[var(--nav-height)] z-40 px-[7vw] grid grid-cols-[1fr_auto_1fr] items-center font-sans-ui bg-[var(--paper)]"
-      : "sticky top-0 z-30 px-6 md:px-10 py-3.5 grid grid-cols-2 md:grid-cols-3 items-center font-sans-ui bg-[var(--paper)]/95 backdrop-blur-md border-b border-[var(--ink)]/10";
+      : "sticky top-0 h-[var(--nav-height)] z-40 px-[7vw] grid grid-cols-[1fr_auto_1fr] items-center font-sans-ui bg-[var(--paper)]/95 backdrop-blur-md border-b border-[var(--ink)]/10";
 
   return (
     <>
@@ -51,19 +50,17 @@ export default function SiteHeader({
         <div className="flex items-center gap-3 justify-self-start">
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-[var(--ink)] hover:opacity-80 transition-opacity"
+            aria-label="BAAQI home"
+            className="baaqi-brand-mark text-[var(--ink)]"
           >
-            {compact ? (
-              <span className="text-2xl md:text-[28px] tracking-[.18em] font-semibold [font-family:var(--font-display)]">
-                BAAQI
-              </span>
-            ) : (
-              <>
-                <span className="font-bold tracking-[0.26em] uppercase text-sm md:text-[15px]">BAAQI</span>
-                <span className="h-4 w-px bg-[var(--ink)]/20" aria-hidden="true" />
-                <img src="/brand/baaqi-mark-oxblood.png" alt="باقی" className="h-6 md:h-7 w-auto" />
-              </>
-            )}
+            <span className="baaqi-brand-latin text-2xl md:text-[28px] tracking-[.18em] font-semibold [font-family:var(--font-display)]">
+              BAAQI
+            </span>
+            <img
+              src="/brand/baaqi-mark-oxblood.png"
+              alt="باقی"
+              className="baaqi-brand-urdu"
+            />
           </Link>
           {variant === "studio" && (
             <Link href="/frames" className="ml-2 py-3 text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]">
@@ -78,7 +75,7 @@ export default function SiteHeader({
         </div>
 
         {/* Center: Clean Editorial Navigation */}
-        {variant === "overlay" && (
+        {variant !== "studio" && (
           <button
             type="button"
             id="site-toggle"
@@ -91,11 +88,9 @@ export default function SiteHeader({
           </button>
         )}
         {variant !== "studio" && <nav
-          id={compact ? "site-links" : undefined}
+          id="site-links"
           onClick={() => setMenuOpen(false)}
-          className={compact
-            ? `${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] px-[7vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`
-            : "hidden md:flex items-center justify-center gap-8 text-[12px] uppercase tracking-[0.18em] text-[var(--ink)]/85"}
+          className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] px-[7vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`}
         >
           <Link
             href="/frames"
@@ -132,7 +127,7 @@ export default function SiteHeader({
           >
             Bag <span className="text-[var(--accent)] tabular-nums">({bagCount})</span>
           </button>
-          {!compact && (
+          {variant !== "studio" && (
             <Link
               href="/studio"
               className="hidden sm:inline-flex items-center justify-center bg-[var(--accent)] text-[var(--paper)] text-[11px] uppercase tracking-[0.18em] font-medium px-5 py-2.5 hover:bg-[var(--accent-soft)] transition-colors"
