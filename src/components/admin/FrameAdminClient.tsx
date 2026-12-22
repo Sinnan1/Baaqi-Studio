@@ -862,8 +862,9 @@ export default function FrameAdminClient() {
         },
         {
           kind: "corner",
-          title: "Corner sprite",
-          target: "Square PNG ~1600 px · optional",
+          title: "Corner sprite (optional)",
+          target:
+            "Square PNG ~1600 px · stored for future corner-detail views — the Studio zoom currently magnifies the rail",
           url: selected.cornerUrl,
         },
       ]
@@ -1229,22 +1230,6 @@ export default function FrameAdminClient() {
                   </label>
                 </>
               )}
-              <label className={labelClass}>
-                <span className={labelTextClass}>Render mode</span>
-                <select
-                  value={newMoulding.renderMode}
-                  onChange={(e) =>
-                    setNewMoulding({
-                      ...newMoulding,
-                      renderMode: e.target.value as "MITER_RAIL" | "CORNER_CAP",
-                    })
-                  }
-                  className={fieldClass}
-                >
-                  <option value="MITER_RAIL">Mitred rail (standard)</option>
-                  <option value="CORNER_CAP">Corner cap</option>
-                </select>
-              </label>
               <label className={labelClass}>
                 <span className={labelTextClass}>Face width (mm)</span>
                 <input
@@ -1821,24 +1806,6 @@ export default function FrameAdminClient() {
                               {f.name}
                             </option>
                           ))}
-                        </select>
-                      </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>Render mode</span>
-                        <select
-                          value={draft.renderMode}
-                          onChange={(e) =>
-                            setDraft({
-                              ...draft,
-                              renderMode: e.target.value as
-                                | "MITER_RAIL"
-                                | "CORNER_CAP",
-                            })
-                          }
-                          className={fieldClass}
-                        >
-                          <option value="MITER_RAIL">Mitred rail (standard)</option>
-                          <option value="CORNER_CAP">Corner cap</option>
                         </select>
                       </label>
                       <label className={labelClass}>
