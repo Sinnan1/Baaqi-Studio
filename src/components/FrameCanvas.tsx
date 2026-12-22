@@ -286,6 +286,8 @@ export default function FrameCanvas({
     if (canvas.height !== bufH) canvas.height = bufH;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.clearRect(0, 0, cw, ch);
     const cx = fx + outerW / 2;
     const cy = fy + outerH / 2;
@@ -448,10 +450,15 @@ export default function FrameCanvas({
         depthBufRef.current = document.createElement("canvas");
       }
       const buf = depthBufRef.current;
-      buf.width = outerW;
-      buf.height = outerH;
+      const depthBufW = Math.round(outerW * dpr);
+      const depthBufH = Math.round(outerH * dpr);
+      if (buf.width !== depthBufW) buf.width = depthBufW;
+      if (buf.height !== depthBufH) buf.height = depthBufH;
       const bctx = buf.getContext("2d");
       if (bctx) {
+        bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = "high";
         bctx.clearRect(0, 0, outerW, outerH);
 
         bctx.save();
@@ -492,7 +499,7 @@ export default function FrameCanvas({
         ctx.save();
         ctx.globalCompositeOperation = "screen";
         ctx.globalAlpha = 0.62;
-        ctx.drawImage(buf, fx, fy);
+        ctx.drawImage(buf, fx, fy, outerW, outerH);
         ctx.restore();
       }
     }

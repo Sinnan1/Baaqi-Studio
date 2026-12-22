@@ -148,30 +148,60 @@ export default async function HomePage() {
             <p className="font-semibold text-[var(--paper)]">Atelier</p>
             <p className="text-[#a8a194]">Lahore, Pakistan</p>
             <p className="text-[#a8a194]">Lahore rider · Tracked courier nationwide</p>
+            <Link
+              href="/about"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Our Craft
+            </Link>
           </div>
           <div className="space-y-3">
             <p className="font-semibold text-[var(--paper)]">Explore</p>
+            <Link
+              href="/frames"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Moulding Library
+            </Link>
+            <Link
+              href="/guide"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Size &amp; Framing Guide
+            </Link>
             <Link
               href="/track"
               className="block text-[#a8a194] hover:text-[var(--paper)]"
             >
               Track an order
             </Link>
-            <Link
-              href="/#collection"
-              className="block text-[#a8a194] hover:text-[var(--paper)]"
-            >
-              Moulding Library
-            </Link>
           </div>
           <div className="space-y-3">
-            <p className="font-semibold text-[var(--paper)]">Sizes</p>
-            <p className="text-[#a8a194]">{sizeLine}</p>
+            <p className="font-semibold text-[var(--paper)]">Help</p>
+            <Link
+              href="/faq"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Shipping, Care &amp; FAQ
+            </Link>
+            <Link
+              href="/contact"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Custom Order Inquiry
+            </Link>
+            <Link
+              href="/policies"
+              className="block text-[#a8a194] hover:text-[var(--paper)]"
+            >
+              Privacy &amp; Terms
+            </Link>
           </div>
           <div className="space-y-3">
             <p className="font-semibold text-[var(--paper)]">Payment</p>
             <p className="text-[#a8a194]">100% Prepaid Only</p>
             <p className="text-[#a8a194]">Raast · Bank Transfer</p>
+            <p className="text-[#a8a194] text-xs pt-1">{sizeLine}</p>
           </div>
         </div>
 
