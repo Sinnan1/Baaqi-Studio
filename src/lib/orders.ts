@@ -1,0 +1,657 @@
+import "server-only";
+import crypto from "node:crypto";
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { ApiError } from "@/lib/http";
+import { signUploadToken } from "@/lib/auth";
+import { putObject, deleteObject } from "@/lib/storage";
+import {
+  getDefaultPaymentProvider,
+  instructionsToConfig,
+  shippingRates,
+  shippingTierForCity,
+  type PaymentInstructions,
+} from "@/lib/payments";
+import type {
+  AdminOrderDTO,
+  AdminOrderItemDTO,
+  CreateOrderResponse,
+  OrderStatusValue,
+  PaymentConfig,
+  PublicOrder,
+  PublicOrderItem,
+} from "@/lib/order-types";
+
+const ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+function generateOrderCode(): string {
+  const year = new Date().getFullYear();
+  const bytes = crypto.randomBytes(8);
+  let code = "";
+  for (let i = 0; i < 6; i += 1) {
+    code += ORDER_CODE_ALPHABET[bytes[i] % ORDER_CODE_ALPHABET.length];
+  }
+  return `BQ-${year}-${code}`;
+}
+
+export function normalizeOrderCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+const orderItemSchema = z.object({
+  mouldingId: z.string().trim().min(1, "A bag item is missing its moulding."),
+  sizeCode: z.string().trim().min(1, "A bag item is missing its size."),
+  mode: z.enum(["framed", "empty"]),
+  orientation: z.enum(["portrait", "landscape"]).default("portrait"),
+  quantity: z.number().int().min(1).max(20).default(1),
+  uploadId: z.string().trim().nullable().optional(),
+});
+
+const createOrderSchema = z.object({
+  customer: z.object({
+    name: z.string().trim().min(2, "Enter your full name.").max(120),
+    email: z
+      .string()
+      .trim()
+      .email("Enter a valid email address.")
+      .max(160),
+    phone: z
+      .string()
+      .trim()
+      .min(7, "Enter a valid phone number.")
+      .max(30),
+  }),
+  shipping: z.object({
+    line1: z.string().trim().min(5, "Enter your street address.").max(200),
+    line2: z.string().trim().max(200).optional().default(""),
+    city: z.string().trim().min(2, "Enter your city.").max(80),
+  }),
+  items: z
+    .array(orderItemSchema)
+    .min(1, "Your bag is empty.")
+    .max(20, "Too many items in one order."),
+});
+
+type OrderWithRelations = Prisma.OrderGetPayload<{
+  include: { items: true; payments: true };
+}>;
+
+export function previewUrlForUpload(
+  uploadId: string | null | undefined
+): string | null {
+  if (!uploadId) return null;
+  return `/api/uploads/${uploadId}/preview?token=${signUploadToken(uploadId)}`;
+}
+
+function serializePublicOrder(
+  order: OrderWithRelations,
+  includeConfig: boolean
+): PublicOrder {
+  const latestPayment = order.payments[0] ?? null;
+  const provider = getDefaultPaymentProvider();
+  const status = order.status as OrderStatusValue;
+  const showConfig = status === "PENDING_PAYMENT" || status === "AWAITING_VERIFICATION";
+  const config: PaymentConfig | null = includeConfig
+    ? instructionsToConfig(
+        provider.getInstructions({
+          orderCode: order.orderCode,
+          amountPkr: order.totalPkr,
+        })
+      )
+    : null;
+
+  const items: PublicOrderItem[] = order.items.map((it) => ({
+    id: it.id,
+    mouldingName: it.mouldingName ?? "Frame moulding",
+    finishTag: it.finishTag,
+    sizeCode: it.sizeCode ?? "",
+    sizeLabel: it.sizeLabel ?? it.sizeCode ?? "",
+    dimensionsMm: it.dimensionsMm ?? "",
+    mode: it.mode === "FRAMED_PRINT" ? "framed" : "empty",
+    orientation: it.orientation,
+    quantity: it.quantity,
+    unitPricePkr: it.unitPricePkr,
+    lineTotalPkr: it.unitPricePkr * it.quantity,
+    hasUpload: Boolean(it.uploadedArtworkId || it.sourcePhotoKey),
+    artworkPreviewUrl: previewUrlForUpload(it.uploadedArtworkId),
+  }));
+
+  return {
+    orderCode: order.orderCode,
+    status: order.status,
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+    customerName: order.customerName,
+    shippingCity: order.shippingCity,
+    shippingTier: order.shippingTier,
+    subtotalPkr: order.subtotalPkr,
+    shippingPkr: order.shippingPkr,
+    totalPkr: order.totalPkr,
+    payment: latestPayment
+      ? {
+          provider: latestPayment.provider,
+          methodLabel: latestPayment.methodLabel,
+          status: latestPayment.status,
+          verifiedAt: latestPayment.verifiedAt?.toISOString() ?? null,
+        }
+      : null,
+    paymentConfig: showConfig ? config : null,
+    screenshotSubmitted: Boolean(order.paymentScreenshotKey),
+    courierName: order.courierName,
+    trackingCode: order.trackingCode,
+    items,
+  };
+}
+
+export async function createOrderFromBag(
+  raw: unknown
+): Promise<CreateOrderResponse> {
+  const input = createOrderSchema.parse(raw);
+
+  const mouldingIds = Array.from(new Set(input.items.map((i) => i.mouldingId)));
+  const uploadIds = Array.from(
+    new Set(
+      input.items
+        .map((i) => i.uploadId)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+
+  const [mouldings, sizes, uploads] = await Promise.all([
+    prisma.frameMoulding.findMany({
+      where: { id: { in: mouldingIds } },
+      include: { sizeRules: true },
+    }),
+    prisma.frameSize.findMany({ where: { isActive: true } }),
+    uploadIds.length
+      ? prisma.uploadedArtwork.findMany({ where: { id: { in: uploadIds } } })
+      : Promise.resolve([]),
+  ]);
+
+  const mouldingById = new Map(mouldings.map((m) => [m.id, m]));
+  const sizeByCode = new Map(sizes.map((s) => [s.code, s]));
+  const uploadById = new Map(uploads.map((u) => [u.id, u]));
+
+  const lineItems: Prisma.OrderItemCreateWithoutOrderInput[] = [];
+
+  for (const item of input.items) {
+    const moulding = mouldingById.get(item.mouldingId);
+    if (!moulding || !moulding.isActive || !moulding.railKey) {
+      throw new ApiError(
+        "One of the selected mouldings is no longer available. Please return to the Studio and refresh your bag.",
+        409
+      );
+    }
+    const size = sizeByCode.get(item.sizeCode);
+    if (!size) {
+      throw new ApiError(
+        `Size ${item.sizeCode} is no longer offered. Please refresh your bag.`,
+        409
+      );
+    }
+    const rule = moulding.sizeRules.find((r) => r.sizeId === size.id);
+    if (rule && !rule.isAvailable) {
+      throw new ApiError(
+        `${moulding.name} is not offered in ${size.label}. Please update your bag.`,
+        409
+      );
+    }
+    if (!moulding.isInStock || (rule && !rule.isInStock)) {
+      throw new ApiError(
+        `${moulding.name} (${size.label}) is currently out of stock.`,
+        409
+      );
+    }
+
+    const unitPricePkr =
+      item.mode === "framed"
+        ? rule?.framedPricePkr ?? size.framedPricePkr
+        : rule?.emptyPricePkr ?? size.emptyPricePkr;
+
+    let uploadedArtworkId: string | null = null;
+    if (item.mode === "framed") {
+      if (!item.uploadId) {
+        throw new ApiError(
+          `Upload a photograph for ${moulding.name} before checking out.`,
+          400
+        );
+      }
+      const upload = uploadById.get(item.uploadId);
+      if (!upload) {
+        throw new ApiError(
+          "One of your uploaded photos could not be found. Please upload it again in the Studio.",
+          409
+        );
+      }
+      uploadedArtworkId = upload.id;
+    }
+
+    const dimensionsMm =
+      item.orientation === "landscape"
+        ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
+        : `${size.innerWidthMm} × ${size.innerHeightMm} mm`;
+
+    lineItems.push({
+      moulding: { connect: { id: moulding.id } },
+      size: { connect: { id: size.id } },
+      mode: item.mode === "framed" ? "FRAMED_PRINT" : "EMPTY_FRAME",
+      orientation: item.orientation,
+      quantity: item.quantity,
+      unitPricePkr,
+      mouldingName: moulding.name,
+      finishTag: moulding.finishTag,
+      sizeCode: size.code,
+      sizeLabel: size.label,
+      dimensionsMm,
+      printSource: item.mode === "framed" ? "DIRECT_UPLOAD" : null,
+      sourcePhotoKey: uploadedArtworkId
+        ? uploadById.get(uploadedArtworkId)?.key ?? null
+        : null,
+      uploadedArtwork: uploadedArtworkId
+        ? { connect: { id: uploadedArtworkId } }
+        : undefined,
+    });
+  }
+
+  const subtotalPkr = lineItems.reduce(
+    (sum, it) => sum + (it.unitPricePkr as number) * (it.quantity as number),
+    0
+  );
+  const shippingTier = shippingTierForCity(input.shipping.city);
+  const shippingPkr = shippingRates()[shippingTier];
+  const totalPkr = subtotalPkr + shippingPkr;
+
+  const provider = getDefaultPaymentProvider();
+
+  let created: OrderWithRelations | null = null;
+  for (let attempt = 0; attempt < 6 && !created; attempt += 1) {
+    const orderCode = generateOrderCode();
+    try {
+      created = await prisma.$transaction(async (tx) => {
+        const order = await tx.order.create({
+          data: {
+            orderCode,
+            status: "PENDING_PAYMENT",
+            customerName: input.customer.name,
+            customerEmail: input.customer.email,
+            customerPhone: input.customer.phone,
+            shippingLine1: input.shipping.line1,
+            shippingLine2: input.shipping.line2 || null,
+            shippingCity: input.shipping.city,
+            shippingTier,
+            subtotalPkr,
+            shippingPkr,
+            totalPkr,
+            paymentMethod: provider.id,
+            paymentProvider: provider.id,
+            items: { create: lineItems },
+            payments: {
+              create: {
+                provider: provider.id,
+                methodLabel: provider.label,
+                amountPkr: totalPkr,
+                status: "PENDING",
+              },
+            },
+          },
+          include: {
+            items: true,
+            payments: { orderBy: { createdAt: "desc" } },
+          },
+        });
+        return order;
+      });
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== "P2002") throw error;
+    }
+  }
+  if (!created) {
+    throw new ApiError("Could not reserve an order code. Please retry.", 500);
+  }
+
+  const instructions: PaymentInstructions = provider.getInstructions({
+    orderCode: created.orderCode,
+    amountPkr: created.totalPkr,
+  });
+
+  return {
+    order: serializePublicOrder(created, false),
+    instructions: instructionsToConfig(instructions),
+  };
+}
+
+export async function getPublicOrderByCode(
+  rawCode: string
+): Promise<PublicOrder | null> {
+  const code = normalizeOrderCode(rawCode);
+  if (!code) return null;
+  const order = await prisma.order.findUnique({
+    where: { orderCode: code },
+    include: {
+      items: true,
+      payments: { orderBy: { createdAt: "desc" } },
+    },
+  });
+  if (!order) return null;
+  return serializePublicOrder(order, true);
+}
+
+export async function attachPaymentProof(
+  rawCode: string,
+  processed: { buffer: Buffer; mime: string; ext: string },
+  meta: { originalName?: string; paymentRef?: string }
+): Promise<PublicOrder> {
+  const code = normalizeOrderCode(rawCode);
+  const order = await prisma.order.findUnique({
+    where: { orderCode: code },
+    include: { payments: { orderBy: { createdAt: "desc" } } },
+  });
+  if (!order) throw new ApiError("Order not found.", 404);
+
+  const blocking: OrderStatusValue[] = [
+    "PAID",
+    "PRINT_READY",
+    "IN_FRAMING",
+    "PACKED",
+    "DISPATCHED",
+    "DELIVERED",
+    "CANCELLED",
+  ];
+  if (blocking.includes(order.status as OrderStatusValue)) {
+    throw new ApiError(
+      "This order can no longer accept a new payment screenshot.",
+      409
+    );
+  }
+
+  const key = `payments/${order.orderCode}/${crypto.randomUUID()}.${processed.ext}`;
+  await putObject(key, processed.buffer, processed.mime);
+
+  const previousScreenshot = order.paymentScreenshotKey;
+  const paymentRef = meta.paymentRef?.trim().slice(0, 120) || null;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        paymentScreenshotKey: key,
+        paymentRef: paymentRef ?? order.paymentRef,
+        status: "AWAITING_VERIFICATION",
+      },
+    });
+    const latest = order.payments[0];
+    const reusable =
+      latest &&
+      (latest.status === "PENDING" || latest.status === "AWAITING_VERIFICATION");
+    if (reusable && latest) {
+      await tx.payment.update({
+        where: { id: latest.id },
+        data: {
+          screenshotKey: key,
+          providerRef: paymentRef ?? latest.providerRef,
+          amountPkr: order.totalPkr,
+          status: "AWAITING_VERIFICATION",
+        },
+      });
+    } else {
+      await tx.payment.create({
+        data: {
+          orderId: order.id,
+          provider: order.paymentProvider || getDefaultPaymentProvider().id,
+          providerRef: paymentRef,
+          methodLabel:
+            order.paymentProvider === getDefaultPaymentProvider().id
+              ? getDefaultPaymentProvider().label
+              : order.paymentProvider || "Raast / Bank Transfer",
+          amountPkr: order.totalPkr,
+          status: "AWAITING_VERIFICATION",
+          screenshotKey: key,
+        },
+      });
+    }
+  });
+
+  if (previousScreenshot && previousScreenshot !== key) {
+    deleteObject(previousScreenshot).catch(() => undefined);
+  }
+
+  const updated = await getPublicOrderByCode(code);
+  if (!updated) throw new ApiError("Order not found.", 404);
+  return updated;
+}
+
+function serializeAdminOrder(
+  order: Prisma.OrderGetPayload<{
+    include: {
+      items: true;
+      payments: { orderBy: { createdAt: "desc" } };
+    };
+  }>
+): AdminOrderDTO {
+  const latest = order.payments[0] ?? null;
+  const items: AdminOrderItemDTO[] = order.items.map((it) => ({
+    id: it.id,
+    mouldingName: it.mouldingName ?? "Frame moulding",
+    finishTag: it.finishTag,
+    sizeCode: it.sizeCode ?? "",
+    sizeLabel: it.sizeLabel ?? it.sizeCode ?? "",
+    dimensionsMm: it.dimensionsMm ?? "",
+    mode: it.mode === "FRAMED_PRINT" ? "framed" : "empty",
+    orientation: it.orientation,
+    quantity: it.quantity,
+    unitPricePkr: it.unitPricePkr,
+    lineTotalPkr: it.unitPricePkr * it.quantity,
+    uploadedArtworkId: it.uploadedArtworkId,
+    artworkUrl: it.uploadedArtworkId
+      ? `/api/admin/uploads/${it.uploadedArtworkId}`
+      : null,
+  }));
+  return {
+    id: order.id,
+    orderCode: order.orderCode,
+    status: order.status as OrderStatusValue,
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+    customerName: order.customerName,
+    customerEmail: order.customerEmail,
+    customerPhone: order.customerPhone,
+    shippingLine1: order.shippingLine1,
+    shippingLine2: order.shippingLine2,
+    shippingCity: order.shippingCity,
+    shippingTier: order.shippingTier,
+    subtotalPkr: order.subtotalPkr,
+    shippingPkr: order.shippingPkr,
+    totalPkr: order.totalPkr,
+    paymentMethod: order.paymentMethod,
+    paymentProvider: order.paymentProvider,
+    paymentVerifiedAt: order.paymentVerifiedAt?.toISOString() ?? null,
+    paymentVerifiedBy: order.paymentVerifiedBy,
+    courierName: order.courierName,
+    trackingCode: order.trackingCode,
+    screenshotKey: order.paymentScreenshotKey,
+    proofUrl: order.paymentScreenshotKey
+      ? `/api/admin/orders/${order.id}/proof?v=${order.updatedAt.getTime()}`
+      : null,
+    payment: latest
+      ? {
+          id: latest.id,
+          provider: latest.provider,
+          methodLabel: latest.methodLabel,
+          amountPkr: latest.amountPkr,
+          status: latest.status,
+          screenshotKey: latest.screenshotKey,
+          verifiedAt: latest.verifiedAt?.toISOString() ?? null,
+          verifiedBy: latest.verifiedBy,
+          createdAt: latest.createdAt.toISOString(),
+        }
+      : null,
+    items,
+  };
+}
+
+export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
+  const orders = await prisma.order.findMany({
+    orderBy: { createdAt: "desc" },
+    include: {
+      items: true,
+      payments: { orderBy: { createdAt: "desc" } },
+    },
+  });
+  return orders.map(serializeAdminOrder);
+}
+
+const updateOrderSchema = z.object({
+  action: z
+    .enum(["verify_payment", "reject_payment", "set_status", "set_shipping"])
+    .optional(),
+  status: z
+    .enum([
+      "PENDING_PAYMENT",
+      "AWAITING_VERIFICATION",
+      "PAID",
+      "PRINT_READY",
+      "IN_FRAMING",
+      "PACKED",
+      "DISPATCHED",
+      "DELIVERED",
+      "CANCELLED",
+    ])
+    .optional(),
+  courierName: z.string().trim().max(80).optional(),
+  trackingCode: z.string().trim().max(120).optional(),
+});
+
+const PRODUCTION_STATUSES: OrderStatusValue[] = [
+  "PRINT_READY",
+  "IN_FRAMING",
+  "PACKED",
+  "DISPATCHED",
+  "DELIVERED",
+];
+
+export async function updateAdminOrder(
+  orderId: string,
+  raw: unknown,
+  adminEmail: string
+): Promise<AdminOrderDTO> {
+  const input = updateOrderSchema.parse(raw);
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { payments: { orderBy: { createdAt: "desc" } } },
+  });
+  if (!order) throw new ApiError("Order not found.", 404);
+  const latestPayment = order.payments[0] ?? null;
+  const now = new Date();
+
+  const data: Prisma.OrderUpdateInput = {};
+  const paymentUpdates: Prisma.PaymentUpdateInput[] = [];
+
+  const action =
+    input.action ??
+    (input.status
+      ? input.status === "PAID" && order.status === "AWAITING_VERIFICATION"
+        ? "verify_payment"
+        : "set_status"
+      : input.courierName !== undefined || input.trackingCode !== undefined
+      ? "set_shipping"
+      : undefined);
+
+  if (action === "verify_payment") {
+    if (order.status !== "AWAITING_VERIFICATION" && order.status !== "PENDING_PAYMENT") {
+      throw new ApiError(
+        "Only orders awaiting payment verification can be marked paid.",
+        409
+      );
+    }
+    data.status = "PAID";
+    data.paymentVerifiedAt = now;
+    data.paymentVerifiedBy = adminEmail;
+    if (latestPayment) {
+      paymentUpdates.push({
+        status: "PAID",
+        verifiedAt: now,
+        verifiedBy: adminEmail,
+      });
+    } else {
+      const provider = getDefaultPaymentProvider();
+      await prisma.payment.create({
+        data: {
+          orderId: order.id,
+          provider: provider.id,
+          methodLabel: provider.label,
+          amountPkr: order.totalPkr,
+          status: "PAID",
+          screenshotKey: order.paymentScreenshotKey,
+          verifiedAt: now,
+          verifiedBy: adminEmail,
+        },
+      });
+    }
+  } else if (action === "reject_payment") {
+    if (order.status !== "AWAITING_VERIFICATION") {
+      throw new ApiError("Only orders awaiting verification can be sent back.", 409);
+    }
+    data.status = "PENDING_PAYMENT";
+    data.paymentScreenshotKey = null;
+    if (latestPayment) {
+      paymentUpdates.push({
+        status: "FAILED",
+        verifiedAt: null,
+        verifiedBy: null,
+      });
+    }
+  } else if (action === "set_status") {
+    const next = input.status;
+    if (!next) throw new ApiError("Choose a status.", 400);
+    if (next !== "CANCELLED" && next !== "PENDING_PAYMENT") {
+      const alreadyVerified =
+        Boolean(order.paymentVerifiedAt) || order.status === "PAID" ||
+        PRODUCTION_STATUSES.includes(order.status as OrderStatusValue);
+      if (!alreadyVerified && next !== "AWAITING_VERIFICATION") {
+        throw new ApiError(
+          "Verify the customer's payment before moving this order into production.",
+          409
+        );
+      }
+    }
+    if (next === "AWAITING_VERIFICATION" && !order.paymentScreenshotKey) {
+      throw new ApiError("The customer has not uploaded a payment screenshot yet.", 409);
+    }
+    data.status = next;
+    if (next === "CANCELLED" && latestPayment && latestPayment.status !== "PAID") {
+      paymentUpdates.push({ status: "CANCELLED" });
+    }
+  }
+
+  if (input.courierName !== undefined) {
+    data.courierName = input.courierName.trim() || null;
+  }
+  if (input.trackingCode !== undefined) {
+    data.trackingCode = input.trackingCode.trim() || null;
+  }
+
+  if (Object.keys(data).length === 0 && paymentUpdates.length === 0) {
+    throw new ApiError("Nothing to update.", 400);
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (latestPayment && paymentUpdates.length > 0) {
+      await tx.payment.update({
+        where: { id: latestPayment.id },
+        data: paymentUpdates[0],
+      });
+    }
+    return tx.order.update({
+      where: { id: order.id },
+      data,
+      include: {
+        items: true,
+        payments: { orderBy: { createdAt: "desc" } },
+      },
+    });
+  });
+
+  return serializeAdminOrder(updated);
+}

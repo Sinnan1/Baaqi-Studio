@@ -13,6 +13,7 @@ export interface FrameSkin {
   sku?: string;
   familyId: string;
   familyName: string;
+  familyUrduName?: string;
   name: string;
   subtitle: string;
   finishTag: string;
@@ -87,7 +88,7 @@ export function getFrameFamilies(skins: FrameSkin[] = DEFAULT_FRAME_SKINS): Fram
       map.set(skin.familyId, {
         familyId: skin.familyId,
         familyName: skin.familyName,
-        urduName: FAMILY_URDU[skin.familyId] ?? "",
+        urduName: skin.familyUrduName ?? FAMILY_URDU[skin.familyId] ?? "",
         variants: [skin],
       });
     }
@@ -324,7 +325,33 @@ export const DEFAULT_FRAME_SKINS: FrameSkin[] = [
   },
 ];
 
-export const SAMPLE_ARTWORKS = [
-  { id: "lahore", label: "Shalimar Gardens, Lahore", src: "/samples/lahore.jpg" },
-  { id: "floral", label: "Still Life Floral", src: "/samples/floral.webp" },
+export interface SampleArtwork {
+  id: string;
+  slug: string;
+  label: string;
+  alt: string;
+  src: string;
+}
+
+export interface CatalogData {
+  skins: FrameSkin[];
+  sizes: FrameSizeSpec[];
+  samples: SampleArtwork[];
+}
+
+export const SAMPLE_ARTWORKS: SampleArtwork[] = [
+  {
+    id: "lahore",
+    slug: "lahore",
+    label: "Shalimar Gardens, Lahore",
+    alt: "Shalimar Gardens, Lahore in warm architectural light",
+    src: "/samples/lahore.jpg",
+  },
+  {
+    id: "floral",
+    slug: "floral",
+    label: "Still Life Floral",
+    alt: "Still life floral painting in muted tones",
+    src: "/samples/floral.webp",
+  },
 ];

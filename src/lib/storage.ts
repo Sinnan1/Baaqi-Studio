@@ -1,0 +1,234 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+export type StorageDriver = "r2" | "local";
+
+const MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".gif": "image/gif",
+};
+
+export function guessContentType(key: string): string {
+  const ext = path.extname(key).toLowerCase();
+  return MIME_BY_EXT[ext] ?? "application/octet-stream";
+}
+
+export function isR2Configured(): boolean {
+  return Boolean(
+    process.env.R2_ACCOUNT_ID &&
+      process.env.R2_ACCESS_KEY_ID &&
+      process.env.R2_SECRET_ACCESS_KEY &&
+      process.env.R2_BUCKET
+  );
+}
+
+export function getStorageDriver(): StorageDriver {
+  const explicit = process.env.STORAGE_DRIVER?.trim().toLowerCase();
+  if (explicit === "local") return "local";
+  if (explicit === "r2") return "r2";
+  return isR2Configured() ? "r2" : "local";
+}
+
+export function isLocalStorageDriver(): boolean {
+  return getStorageDriver() === "local";
+}
+
+function localRoot(): string {
+  return process.env.LOCAL_STORAGE_DIR
+    ? path.resolve(process.env.LOCAL_STORAGE_DIR)
+    : path.join(process.cwd(), ".data", "storage");
+}
+
+export function assertSafeKey(key: string): void {
+  if (
+    !key ||
+    key.startsWith("/") ||
+    key.includes("\\") ||
+    key.includes("..") ||
+    !/^[a-zA-Z0-9._/-]+$/.test(key)
+  ) {
+    throw new Error(`Invalid storage key: ${key}`);
+  }
+}
+
+function localPath(key: string): string {
+  assertSafeKey(key);
+  const root = localRoot();
+  const full = path.resolve(root, key);
+  if (full !== root && !full.startsWith(root + path.sep)) {
+    throw new Error("Storage key escapes the storage root");
+  }
+  return full;
+}
+
+function getBucket(): string {
+  const bucket = process.env.R2_BUCKET;
+  if (!bucket) throw new Error("R2_BUCKET is not configured");
+  return bucket;
+}
+
+let cachedClient: S3Client | null = null;
+
+export function getS3Client(): S3Client {
+  if (cachedClient) return cachedClient;
+  const accountId = process.env.R2_ACCOUNT_ID;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  if (!accountId || !accessKeyId || !secretAccessKey) {
+    throw new Error(
+      "Cloudflare R2 is not configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)"
+    );
+  }
+  cachedClient = new S3Client({
+    region: process.env.R2_REGION || "auto",
+    endpoint:
+      process.env.R2_ENDPOINT || `https://${accountId}.r2.cloudflarestorage.com`,
+    credentials: { accessKeyId, secretAccessKey },
+  });
+  return cachedClient;
+}
+
+export async function putObject(
+  key: string,
+  body: Buffer | Uint8Array,
+  contentType: string
+): Promise<void> {
+  assertSafeKey(key);
+  if (getStorageDriver() === "r2") {
+    await getS3Client().send(
+      new PutObjectCommand({
+        Bucket: getBucket(),
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: "public, max-age=31536000, immutable",
+      })
+    );
+    return;
+  }
+  const target = localPath(key);
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, body);
+}
+
+export interface StoredObject {
+  body: ReadableStream<Uint8Array> | Buffer;
+  contentType: string;
+  contentLength?: number;
+}
+
+export async function getObject(key: string): Promise<StoredObject | null> {
+  assertSafeKey(key);
+  if (getStorageDriver() === "r2") {
+    try {
+      const res = await getS3Client().send(
+        new GetObjectCommand({ Bucket: getBucket(), Key: key })
+      );
+      if (!res.Body) return null;
+      const rawBody = res.Body as unknown as {
+        transformToWebStream?: () => ReadableStream<Uint8Array>;
+      };
+      const body =
+        typeof rawBody.transformToWebStream === "function"
+          ? rawBody.transformToWebStream()
+          : (res.Body as unknown as ReadableStream<Uint8Array>);
+      return {
+        body,
+        contentType: res.ContentType ?? guessContentType(key),
+        contentLength: res.ContentLength,
+      };
+    } catch (error) {
+      if (isNotFoundError(error)) return null;
+      throw error;
+    }
+  }
+  try {
+    const buf = await fs.readFile(localPath(key));
+    const stream = new Response(new Uint8Array(buf)).body;
+    return {
+      body: stream ?? buf,
+      contentType: guessContentType(key),
+      contentLength: buf.byteLength,
+    };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+export async function readObjectBuffer(key: string): Promise<Buffer | null> {
+  const obj = await getObject(key);
+  if (!obj) return null;
+  if (Buffer.isBuffer(obj.body)) return obj.body;
+  const ab = await new Response(obj.body).arrayBuffer();
+  return Buffer.from(ab);
+}
+
+export async function deleteObject(key: string): Promise<void> {
+  assertSafeKey(key);
+  if (getStorageDriver() === "r2") {
+    await getS3Client().send(
+      new DeleteObjectCommand({ Bucket: getBucket(), Key: key })
+    );
+    return;
+  }
+  try {
+    await fs.unlink(localPath(key));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+export async function createPresignedPutUrl(
+  key: string,
+  contentType: string,
+  expiresInSeconds = 300
+): Promise<string> {
+  assertSafeKey(key);
+  return getSignedUrl(
+    getS3Client(),
+    new PutObjectCommand({
+      Bucket: getBucket(),
+      Key: key,
+      ContentType: contentType,
+    }),
+    { expiresIn: expiresInSeconds }
+  );
+}
+
+/**
+ * Public URL for an object. With R2 + R2_PUBLIC_BASE_URL the CDN/R2.dev URL is
+ * returned; otherwise objects are served through /api/media/<key>.
+ */
+export function getPublicUrl(key: string, version?: string | number): string {
+  const isExternal = /^https?:\/\//.test(key) || key.startsWith("/");
+  const base = process.env.R2_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "");
+  const raw = isExternal
+    ? key
+    : getStorageDriver() === "r2" && base
+    ? `${base}/${key}`
+    : `/api/media/${key}`;
+  if (version === undefined || version === null || version === "") return raw;
+  return `${raw}${raw.includes("?") ? "&" : "?"}v=${version}`;
+}
+
+function isNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return (
+    e.name === "NoSuchKey" ||
+    e.name === "NotFound" ||
+    e.$metadata?.httpStatusCode === 404
+  );
+}
