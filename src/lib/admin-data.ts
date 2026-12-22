@@ -18,7 +18,7 @@ import {
 } from "@/lib/catalog";
 import {
   buildDefaultPrompts,
-  PROMPT_KIND_LIST,
+  LIBRARY_PROMPT_KINDS,
   type PromptKind,
 } from "@/lib/prompt-templates";
 import type {
@@ -309,7 +309,7 @@ export async function createMoulding(raw: unknown): Promise<AdminFramesData> {
         }),
       },
       prompts: {
-        create: PROMPT_KIND_LIST.map((kind) => ({
+        create: LIBRARY_PROMPT_KINDS.map((kind) => ({
           kind,
           body: defaults[kind],
         })),
@@ -501,7 +501,7 @@ export async function saveMouldingPrompts(
   if (!existing) throw new ApiError("Moulding not found.", 404);
 
   const updates: { kind: PromptKind; body: string }[] = [];
-  for (const kind of PROMPT_KIND_LIST) {
+  for (const kind of LIBRARY_PROMPT_KINDS) {
     const body = input.prompts[kind];
     if (typeof body === "string") updates.push({ kind, body: body.trim() });
   }

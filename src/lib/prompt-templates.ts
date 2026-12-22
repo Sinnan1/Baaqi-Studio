@@ -2,6 +2,13 @@ export const PROMPT_KIND_LIST = ["RAIL", "DEPTH", "CORNER", "NEGATIVE"] as const
 
 export type PromptKind = (typeof PROMPT_KIND_LIST)[number];
 
+/**
+ * Kinds stored and edited per moulding in the admin prompt library.
+ * RAIL/DEPTH now come from the universal Nano Banana prompts in
+ * UNIVERSAL_PIPELINE_PROMPTS; only CORNER + NEGATIVE stay per moulding.
+ */
+export const LIBRARY_PROMPT_KINDS: PromptKind[] = ["CORNER", "NEGATIVE"];
+
 export interface PromptMeta {
   kind: PromptKind;
   label: string;
@@ -72,10 +79,29 @@ export function buildAiKit(
   const lines: string[] = [
     `BAAQI — Frame Skin AI Kit`,
     `Moulding: ${name} (${slug})${faceWidthMm ? ` · face width ${faceWidthMm} mm` : ""}`,
-    `Upload each generated file in Admin → Frames → ${name} → Assets.`,
+    ``,
+    `RAIL + DEPTH use the universal Nano Banana prompts below (attach the raw photo).`,
+    `CORNER + NEGATIVE are this moulding's own prompts — edit them in Admin → Frames → ${name} → AI image prompt library.`,
     ``,
   ];
-  for (const kind of PROMPT_KIND_LIST) {
+
+  const universal: Array<{ kind: PromptKind; body: string }> = [
+    { kind: "RAIL", body: UNIVERSAL_PIPELINE_PROMPTS.rail },
+    { kind: "DEPTH", body: UNIVERSAL_PIPELINE_PROMPTS.depth },
+  ];
+  for (const { kind, body } of universal) {
+    const meta = PROMPT_META[kind];
+    lines.push(`=== ${meta.label.toUpperCase()} (UNIVERSAL) ===`);
+    if (meta.filename) {
+      lines.push(`Target file: ${folder}${meta.filename} — ${meta.target}`);
+    } else {
+      lines.push(`Target: ${meta.target}`);
+    }
+    lines.push(body || "(empty)");
+    lines.push(``);
+  }
+
+  for (const kind of LIBRARY_PROMPT_KINDS) {
     const meta = PROMPT_META[kind];
     const body = (prompts[kind] || "").trim();
     lines.push(`=== ${meta.label.toUpperCase()} ===`);

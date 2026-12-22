@@ -5,8 +5,8 @@ import AdminShell from "@/components/admin/AdminShell";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
 import {
-  PROMPT_KIND_LIST,
   PROMPT_META,
+  LIBRARY_PROMPT_KINDS,
   buildAiKit,
   loadPipelinePrompts,
   savePipelinePrompts,
@@ -2179,9 +2179,10 @@ export default function FrameAdminClient() {
                     <div>
                       <h2 className="text-xl font-bold">AI image prompt library</h2>
                       <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1 max-w-xl">
-                        Copy-paste prompts for generating this moulding&apos;s
-                        rail, depth and corner sprites. Target folder:{" "}
-                        <code>frames/{selected.slug}/</code>.
+                        Per-moulding corner and negative prompts. Rail and depth
+                        sprites use the universal Nano Banana prompts from the
+                        New moulding panel, so they are not duplicated here.
+                        Target folder: <code>frames/{selected.slug}/</code>.
                       </p>
                     </div>
                     <button
@@ -2194,7 +2195,7 @@ export default function FrameAdminClient() {
                   </div>
 
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    {PROMPT_KIND_LIST.map((kind) => {
+                    {LIBRARY_PROMPT_KINDS.map((kind) => {
                       const meta = PROMPT_META[kind];
                       const inputId = `prompt-${selected.id}-${kind}`;
                       const isCopied = copied === kind;
