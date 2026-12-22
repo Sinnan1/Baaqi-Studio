@@ -1,5 +1,4 @@
 import type { FrameSkin, FrameSizeSpec } from "@/lib/frames";
-import type { PromptKind } from "@/lib/prompt-templates";
 
 export interface PaymentConfig {
   provider: string;
@@ -129,7 +128,6 @@ export interface AdminMoulding {
   sortOrder: number;
   updatedAt: string;
   sizeRules: AdminSizeRule[];
-  prompts: Record<PromptKind, string>;
   previewSkin: FrameSkin | null;
   orderItemCount: number;
 }

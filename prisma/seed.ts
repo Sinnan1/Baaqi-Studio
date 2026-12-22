@@ -13,7 +13,6 @@ async function main() {
     SAMPLE_ARTWORKS,
     getFrameFamilies,
   } = await import("../src/lib/frames");
-  const { buildDefaultPrompts } = await import("../src/lib/prompt-templates");
   const { hashPassword } = await import("../src/lib/auth");
   const sharp = (await import("sharp")).default;
 
@@ -280,30 +279,6 @@ async function main() {
           });
         }
 
-        const defaults = buildDefaultPrompts({
-          name: skin.name,
-          subtitle: skin.subtitle,
-          finishTag: skin.finishTag,
-          faceWidthMm: skin.faceWidthMm,
-          rabbetDepthMm: skin.rabbetDepthMm,
-        });
-        for (const [kind, body] of Object.entries(defaults)) {
-          await prisma.mouldingPrompt.upsert({
-            where: {
-              mouldingId_kind: {
-                mouldingId: moulding.id,
-                kind: kind as "RAIL" | "DEPTH" | "CORNER" | "NEGATIVE",
-              },
-            },
-            create: {
-              mouldingId: moulding.id,
-              kind: kind as "RAIL" | "DEPTH" | "CORNER" | "NEGATIVE",
-              body,
-            },
-            // Never overwrite prompts edited in the admin.
-            update: {},
-          });
-        }
         console.log(`  moulding seeded: ${skin.slug}`);
       }
     }

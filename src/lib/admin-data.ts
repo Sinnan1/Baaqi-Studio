@@ -5,7 +5,6 @@ import type {
   FrameFamily,
   FrameMoulding,
   FrameSize,
-  MouldingPrompt,
   MouldingSizeRule,
   Prisma,
 } from "@prisma/client";
@@ -16,11 +15,6 @@ import {
   mapMouldingToSkin,
   mapSize,
 } from "@/lib/catalog";
-import {
-  buildDefaultPrompts,
-  LIBRARY_PROMPT_KINDS,
-  type PromptKind,
-} from "@/lib/prompt-templates";
 import type {
   AdminFamily,
   AdminFramesData,
@@ -32,7 +26,6 @@ import type {
 
 type MouldingFull = FrameMoulding & {
   sizeRules: MouldingSizeRule[];
-  prompts: MouldingPrompt[];
   _count?: { orderItems: number };
 };
 
@@ -46,22 +39,6 @@ export function slugify(value: string): string {
   return slug || "moulding";
 }
 
-function defaultPromptsFor(moulding: {
-  name: string;
-  subtitle?: string | null;
-  finishTag?: string | null;
-  faceWidthMm: number;
-  rabbetDepthMm: number;
-}): Record<PromptKind, string> {
-  return buildDefaultPrompts({
-    name: moulding.name,
-    subtitle: moulding.subtitle,
-    finishTag: moulding.finishTag,
-    faceWidthMm: moulding.faceWidthMm,
-    rabbetDepthMm: moulding.rabbetDepthMm,
-  });
-}
-
 function assetUrl(key: string | null, updatedAt: Date): string | null {
   if (!key) return null;
   return getPublicUrl(key, updatedAt.getTime().toString(36));
@@ -72,12 +49,6 @@ export function mapAdminMoulding(
   family: Pick<FrameFamily, "slug" | "name" | "urduName">,
   sizes: FrameSize[]
 ): AdminMoulding {
-  const defaults = defaultPromptsFor(moulding);
-  const prompts = { ...defaults };
-  for (const row of moulding.prompts) {
-    prompts[row.kind as PromptKind] = row.body;
-  }
-
   const ruleBySizeId = new Map(moulding.sizeRules.map((r) => [r.sizeId, r]));
   const sizeRules: AdminSizeRule[] = sizes.map((size) => {
     const rule = ruleBySizeId.get(size.id);
@@ -127,7 +98,6 @@ export function mapAdminMoulding(
     sortOrder: moulding.sortOrder,
     updatedAt: moulding.updatedAt.toISOString(),
     sizeRules,
-    prompts,
     previewSkin,
     orderItemCount: moulding._count?.orderItems ?? 0,
   };
@@ -142,7 +112,6 @@ export async function getAdminFramesData(): Promise<AdminFramesData> {
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
           include: {
             sizeRules: true,
-            prompts: true,
             _count: { select: { orderItems: true } },
           },
         },
@@ -271,13 +240,6 @@ export async function createMoulding(raw: unknown): Promise<AdminFramesData> {
   const ruleInputBySize = new Map(
     (input.sizeRules ?? []).map((rule) => [rule.sizeId, rule])
   );
-  const defaults = defaultPromptsFor({
-    name: input.name,
-    subtitle,
-    finishTag,
-    faceWidthMm,
-    rabbetDepthMm,
-  });
 
   await prisma.frameMoulding.create({
     data: {
@@ -307,12 +269,6 @@ export async function createMoulding(raw: unknown): Promise<AdminFramesData> {
             framedPricePkr: r?.framedPricePkr ?? null,
           };
         }),
-      },
-      prompts: {
-        create: LIBRARY_PROMPT_KINDS.map((kind) => ({
-          kind,
-          body: defaults[kind],
-        })),
       },
     },
   });
@@ -485,37 +441,6 @@ export async function removeMouldingAsset(
     await prisma.mediaAsset.deleteMany({ where: { key } });
     await deleteObject(key).catch(() => undefined);
   }
-  return getAdminFramesData();
-}
-
-const promptUpdateSchema = z.object({
-  prompts: z.record(z.string(), z.string().max(8000)),
-});
-
-export async function saveMouldingPrompts(
-  id: string,
-  raw: unknown
-): Promise<AdminFramesData> {
-  const input = promptUpdateSchema.parse(raw);
-  const existing = await prisma.frameMoulding.findUnique({ where: { id } });
-  if (!existing) throw new ApiError("Moulding not found.", 404);
-
-  const updates: { kind: PromptKind; body: string }[] = [];
-  for (const kind of LIBRARY_PROMPT_KINDS) {
-    const body = input.prompts[kind];
-    if (typeof body === "string") updates.push({ kind, body: body.trim() });
-  }
-  if (updates.length === 0) throw new ApiError("No prompt text was provided.", 400);
-
-  await prisma.$transaction(
-    updates.map((u) =>
-      prisma.mouldingPrompt.upsert({
-        where: { mouldingId_kind: { mouldingId: id, kind: u.kind } },
-        create: { mouldingId: id, kind: u.kind, body: u.body },
-        update: { body: u.body },
-      })
-    )
-  );
   return getAdminFramesData();
 }
 

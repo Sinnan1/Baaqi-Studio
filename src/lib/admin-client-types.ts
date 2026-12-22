@@ -8,7 +8,6 @@ import type {
   AdminSizeRule,
   AdminFamily,
 } from "@/lib/order-types";
-import type { PromptKind } from "@/lib/prompt-templates";
 
 export type FrameAssetKind = "rail" | "depth" | "corner";
 
@@ -21,5 +20,4 @@ export type {
   AdminOrderItemDTO,
   AdminSizeRule,
   AdminFamily,
-  PromptKind,
 };

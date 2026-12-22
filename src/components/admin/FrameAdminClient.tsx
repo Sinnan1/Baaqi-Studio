@@ -5,16 +5,9 @@ import AdminShell from "@/components/admin/AdminShell";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
 import {
-  PROMPT_META,
-  LIBRARY_PROMPT_KINDS,
-  buildAiKit,
-  loadPipelinePrompts,
-  savePipelinePrompts,
   UNIVERSAL_PIPELINE_PROMPTS,
   NANO_BANANA_URL,
   parseMouldingMetadata,
-  type PromptKind,
-  type PipelinePrompts,
 } from "@/lib/prompt-templates";
 import type {
   AdminFramesData,
@@ -52,9 +45,6 @@ type MouldingDraft = {
   sizeRules: SizeRuleDraft[];
 };
 
-type PromptsDraft = Record<PromptKind, string>;
-
-const EMPTY_PROMPTS: PromptsDraft = { RAIL: "", DEPTH: "", CORNER: "", NEGATIVE: "" };
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 function toDraft(m: AdminMoulding): MouldingDraft {
@@ -85,10 +75,6 @@ function toDraft(m: AdminMoulding): MouldingDraft {
       baseFramedPricePkr: r.baseFramedPricePkr,
     })),
   };
-}
-
-function toPrompts(m: AdminMoulding): PromptsDraft {
-  return { ...EMPTY_PROMPTS, ...m.prompts };
 }
 
 function parseWholeNumber(value: string, label: string): number {
@@ -160,50 +146,38 @@ function PipelinePromptBox({
   id,
   label,
   value,
-  onChange,
   copied,
   onCopy,
-  onReset,
 }: {
   id: string;
   label: string;
   value: string;
-  onChange: (value: string) => void;
   copied: boolean;
   onCopy: () => void;
-  onReset: () => void;
 }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={id} className="font-sans-ui text-xs font-medium text-[var(--ink)]">
+        <label
+          htmlFor={id}
+          className="font-sans-ui text-xs font-medium text-[var(--ink)]"
+        >
           {label}
         </label>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onCopy}
-            className="inline-flex min-h-9 items-center border border-[var(--ink)]/15 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]"
-          >
-            {copied ? "Copied" : "Copy prompt"}
-          </button>
-          <button
-            type="button"
-            onClick={onReset}
-            title="Reset this prompt to the studio default"
-            className="inline-flex min-h-9 items-center font-sans-ui text-xs text-[var(--ink-soft)] underline hover:text-[var(--ink)]"
-          >
-            Reset
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onCopy}
+          className="inline-flex min-h-9 items-center border border-[var(--ink)]/15 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]"
+        >
+          {copied ? "Copied" : "Copy prompt"}
+        </button>
       </div>
-      <textarea
+      <pre
         id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        rows={5}
-        className="w-full resize-y border border-[var(--ink)]/20 bg-white px-3 py-2 font-sans-ui text-xs leading-relaxed focus:border-[var(--ink)] focus:outline-none"
-      />
+        className="w-full select-all whitespace-pre-wrap break-words border border-[var(--ink)]/20 bg-white px-3 py-2 font-sans-ui text-xs leading-relaxed"
+      >
+        {value}
+      </pre>
     </div>
   );
 }
@@ -269,12 +243,10 @@ export default function FrameAdminClient() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MouldingDraft | null>(null);
-  const [prompts, setPrompts] = useState<PromptsDraft>(EMPTY_PROMPTS);
   const [search, setSearch] = useState("");
 
   const [busyAsset, setBusyAsset] = useState<FrameAssetKind | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savingPrompts, setSavingPrompts] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -284,9 +256,6 @@ export default function FrameAdminClient() {
   const [createError, setCreateError] = useState<string | null>(null);
 
   // Nano Banana guided pipeline state
-  const [pipePrompts, setPipePrompts] = useState<PipelinePrompts>(
-    UNIVERSAL_PIPELINE_PROMPTS
-  );
   const [refPhoto, setRefPhoto] = useState<{ url: string; name: string } | null>(
     null
   );
@@ -301,29 +270,6 @@ export default function FrameAdminClient() {
     ok: boolean;
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    const saved = loadPipelinePrompts();
-    if (!saved) return;
-    const id = window.requestAnimationFrame(() => setPipePrompts(saved));
-    return () => window.cancelAnimationFrame(id);
-  }, []);
-
-  const setPipePrompt = (key: keyof PipelinePrompts, value: string) => {
-    setPipePrompts((prev) => {
-      const next = { ...prev, [key]: value };
-      savePipelinePrompts(next);
-      return next;
-    });
-  };
-
-  const resetPipePrompt = (key: keyof PipelinePrompts) => {
-    setPipePrompts((prev) => {
-      const next = { ...prev, [key]: UNIVERSAL_PIPELINE_PROMPTS[key] };
-      savePipelinePrompts(next);
-      return next;
-    });
-  };
 
   const pickRefPhoto = (file?: File) => {
     if (!file) return;
@@ -431,12 +377,10 @@ export default function FrameAdminClient() {
     if (!m) {
       setSelectedId(null);
       setDraft(null);
-      setPrompts(EMPTY_PROMPTS);
       return;
     }
     setSelectedId(m.id);
     setDraft(toDraft(m));
-    setPrompts(toPrompts(m));
   }, []);
 
   const applyLoadedFrames = useCallback(
@@ -834,35 +778,6 @@ export default function FrameAdminClient() {
     }
   };
 
-  const handleSavePrompts = async () => {
-    if (!selected) return;
-    setSavingPrompts(true);
-    try {
-      const res = await fetch(`/api/admin/frames/${selected.id}/prompts`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompts }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        data?: AdminFramesData;
-        error?: string;
-      };
-      if (!res.ok || !body.ok || !body.data) {
-        flash("error", body.error || "Could not save prompts.");
-        return;
-      }
-      setData(body.data);
-      const updated = body.data.mouldings.find((m) => m.id === selected.id);
-      if (updated) setPrompts(toPrompts(updated));
-      flash("ok", "Prompt library saved.");
-    } catch {
-      flash("error", "Network error while saving prompts.");
-    } finally {
-      setSavingPrompts(false);
-    }
-  };
-
   const handleCopy = async (label: string, text: string) => {
     if (!text.trim()) {
       flash("error", "Nothing to copy yet — write or generate this prompt first.");
@@ -877,17 +792,6 @@ export default function FrameAdminClient() {
     } catch {
       flash("error", "Clipboard access was blocked by the browser.");
     }
-  };
-
-  const handleCopyAiKit = () => {
-    if (!selected) return;
-    const kit = buildAiKit(
-      selected.slug,
-      draft?.name || selected.name,
-      prompts,
-      Number.parseInt(draft?.faceWidthMm ?? "", 10) || selected.faceWidthMm
-    );
-    handleCopy("AI_KIT", kit);
   };
 
   const handleSaveFamily = async (familyId: string) => {
@@ -968,7 +872,7 @@ export default function FrameAdminClient() {
   return (
     <AdminShell
       heading="Frames & Mouldings"
-      description="Upload rail, depth and corner sprites, tune stock and pricing, and keep the AI generative prompt library next to every moulding."
+      description="Upload rail, depth and corner sprites, tune stock and pricing, and create mouldings with the Nano Banana cleaning workflow."
       actions={
         <button
           type="button"
@@ -1007,11 +911,10 @@ export default function FrameAdminClient() {
           <div>
             <h2 className="text-xl font-bold">New moulding</h2>
             <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-              Creates the moulding, its size rules and starter prompts. Rail
-              and depth sprites attached in the Nano Banana panel above upload
-              automatically on create, so the moulding can go live immediately.
-              It otherwise stays hidden from the Studio until a rail sprite is
-              uploaded.
+              Creates the moulding and its size rules. Rail and depth sprites
+              attached in the Nano Banana panel above upload automatically on
+              create, so the moulding can go live immediately. It otherwise
+              stays hidden from the Studio until a rail sprite is uploaded.
             </p>
           </div>
           {createError && (
@@ -1037,6 +940,7 @@ export default function FrameAdminClient() {
                   assets and catalogue details in Gemini (Nano Banana). Work the
                   steps in order, then review the form below before creating.
                   You can skip this panel entirely and fill the form by hand.
+                  These are the studio prompt defaults, maintained in code.
                 </p>
               </div>
               <a
@@ -1111,11 +1015,11 @@ export default function FrameAdminClient() {
                 <PipelinePromptBox
                   id="pipe-rail-prompt"
                   label="Universal straight rail prompt"
-                  value={pipePrompts.rail}
-                  onChange={(v) => setPipePrompt("rail", v)}
+                  value={UNIVERSAL_PIPELINE_PROMPTS.rail}
                   copied={copied === "PIPE_RAIL"}
-                  onCopy={() => handleCopy("PIPE_RAIL", pipePrompts.rail)}
-                  onReset={() => resetPipePrompt("rail")}
+                  onCopy={() =>
+                    handleCopy("PIPE_RAIL", UNIVERSAL_PIPELINE_PROMPTS.rail)
+                  }
                 />
                 <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
                   Tip: a transparent PNG blends best in the Studio preview; a
@@ -1147,11 +1051,11 @@ export default function FrameAdminClient() {
                 <PipelinePromptBox
                   id="pipe-depth-prompt"
                   label="Universal grayscale relief / depth prompt"
-                  value={pipePrompts.depth}
-                  onChange={(v) => setPipePrompt("depth", v)}
+                  value={UNIVERSAL_PIPELINE_PROMPTS.depth}
                   copied={copied === "PIPE_DEPTH"}
-                  onCopy={() => handleCopy("PIPE_DEPTH", pipePrompts.depth)}
-                  onReset={() => resetPipePrompt("depth")}
+                  onCopy={() =>
+                    handleCopy("PIPE_DEPTH", UNIVERSAL_PIPELINE_PROMPTS.depth)
+                  }
                 />
                 <PipelineSpriteSlot
                   label="Depth map"
@@ -1177,11 +1081,11 @@ export default function FrameAdminClient() {
                 <PipelinePromptBox
                   id="pipe-metadata-prompt"
                   label="Names &amp; details prompt"
-                  value={pipePrompts.metadata}
-                  onChange={(v) => setPipePrompt("metadata", v)}
+                  value={UNIVERSAL_PIPELINE_PROMPTS.metadata}
                   copied={copied === "PIPE_METADATA"}
-                  onCopy={() => handleCopy("PIPE_METADATA", pipePrompts.metadata)}
-                  onReset={() => resetPipePrompt("metadata")}
+                  onCopy={() =>
+                    handleCopy("PIPE_METADATA", UNIVERSAL_PIPELINE_PROMPTS.metadata)
+                  }
                 />
                 <div className="space-y-2">
                   <label
@@ -2171,96 +2075,6 @@ export default function FrameAdminClient() {
                       )}
                     </div>
                   </form>
-                </section>
-
-                {/* Prompts */}
-                <section className="bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-bold">AI image prompt library</h2>
-                      <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1 max-w-xl">
-                        Per-moulding corner and negative prompts. Rail and depth
-                        sprites use the universal Nano Banana prompts from the
-                        New moulding panel, so they are not duplicated here.
-                        Target folder: <code>frames/{selected.slug}/</code>.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCopyAiKit}
-                      className="min-h-11 px-4 border border-[var(--ink)]/25 font-sans-ui text-sm font-medium bg-[var(--paper)] hover:bg-[var(--stone)]"
-                    >
-                      {copied === "AI_KIT" ? "AI kit copied ✓" : "Copy AI kit"}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    {LIBRARY_PROMPT_KINDS.map((kind) => {
-                      const meta = PROMPT_META[kind];
-                      const inputId = `prompt-${selected.id}-${kind}`;
-                      const isCopied = copied === kind;
-                      return (
-                        <div
-                          key={kind}
-                          className="border border-[var(--ink)]/10 bg-[var(--paper)]/50 p-4 space-y-2.5"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <label
-                              htmlFor={inputId}
-                              className="font-sans-ui text-sm font-semibold"
-                            >
-                              {meta.label}
-                              {meta.filename && (
-                                <span className="ml-2 font-mono text-[11px] font-normal text-[var(--ink-soft)]">
-                                  {meta.filename}
-                                </span>
-                              )}
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(kind, prompts[kind] ?? "")}
-                              className="shrink-0 min-h-9 px-3 border border-[var(--ink)]/25 bg-white font-sans-ui text-xs font-medium hover:bg-[var(--stone)]"
-                            >
-                              {isCopied ? "Copied ✓" : "Copy"}
-                            </button>
-                          </div>
-                          <p className="font-sans-ui text-[11px] text-[var(--ink-soft)] leading-snug">
-                            {meta.hint}
-                          </p>
-                          <p className="font-sans-ui text-[10px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
-                            {meta.target}
-                          </p>
-                          <textarea
-                            id={inputId}
-                            value={prompts[kind] ?? ""}
-                            onChange={(e) =>
-                              setPrompts({ ...prompts, [kind]: e.target.value })
-                            }
-                            rows={kind === "NEGATIVE" ? 4 : 6}
-                            className="w-full border border-[var(--ink)]/20 p-3 font-sans-ui text-xs leading-relaxed bg-white focus:outline-none focus:border-[var(--ink)] resize-y"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      disabled={savingPrompts}
-                      onClick={handleSavePrompts}
-                      className="min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:opacity-90 disabled:opacity-50"
-                    >
-                      {savingPrompts ? "Saving prompts…" : "Save prompt library"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPrompts(toPrompts(selected))}
-                      className="min-h-11 px-4 border border-[var(--ink)]/20 font-sans-ui text-sm hover:bg-[var(--stone)]"
-                    >
-                      Reset prompt edits
-                    </button>
-                  </div>
                 </section>
               </>
             )}
