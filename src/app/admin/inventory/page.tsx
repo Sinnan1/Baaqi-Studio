@@ -1,263 +1,467 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  DEFAULT_FRAME_SKINS,
-  FRAME_SIZES,
-  getFrameFamilies,
-  type FrameSkin,
-} from "@/lib/frames";
-import {
-  getEffectiveSkins,
-  resetInventoryOverrides,
-  updateSkinInventory,
-} from "@/lib/inventory";
+import AdminShell from "@/components/admin/AdminShell";
+import type {
+  AdminFramesData,
+  AdminMoulding,
+} from "@/lib/admin-client-types";
+import type { FrameSizeSpec } from "@/lib/frames";
+
+function readJson<T>(res: Response): Promise<T | null> {
+  return res.json().catch(() => null) as Promise<T | null>;
+}
+
+async function fetchInventory(): Promise<{
+  data?: AdminFramesData;
+  error?: string;
+}> {
+  try {
+    const res = await fetch("/api/admin/frames", { cache: "no-store" });
+    const payload = await readJson<{
+      ok?: boolean;
+      data?: AdminFramesData;
+      error?: string;
+    }>(res);
+    if (!res.ok || !payload?.ok || !payload.data) {
+      return { error: payload?.error || "Could not load stock data." };
+    }
+    return { data: payload.data };
+  } catch {
+    return { error: "Network error while loading stock data. Please try again." };
+  }
+}
 
 export default function AdminInventoryPage() {
-  const [skins, setSkins] = useState<FrameSkin[]>(DEFAULT_FRAME_SKINS);
-  const [copied, setCopied] = useState(false);
+  const [data, setData] = useState<AdminFramesData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
 
-  useEffect(() => {
-    const sync = () => setSkins(getEffectiveSkins());
-    sync();
-    window.addEventListener("frame-atelier-inventory-update", sync);
-    return () =>
-      window.removeEventListener("frame-atelier-inventory-update", sync);
+  const load = useCallback(async () => {
+    const result = await fetchInventory();
+    if (result.error || !result.data) {
+      setError(result.error || "Could not load stock data.");
+      setLoading(false);
+      return;
+    }
+    setData(result.data);
+    setError(null);
+    setLoading(false);
   }, []);
 
-  const families = getFrameFamilies(skins);
-  const allCodes = FRAME_SIZES.map((s) => s.code);
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      const result = await fetchInventory();
+      if (cancelled) return;
+      if (result.error || !result.data) {
+        setError(result.error || "Could not load stock data.");
+        setLoading(false);
+        return;
+      }
+      setData(result.data);
+      setLoading(false);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const toggleColorStock = (skin: FrameSkin) => {
-    updateSkinInventory(skin.id, { inStock: skin.inStock === false });
+  const patchMoulding = useCallback(
+    async (
+      id: string,
+      body: Record<string, unknown>,
+      pendingKey: string,
+      message: string
+    ) => {
+      setPending(pendingKey);
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(`/api/admin/frames/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const payload = await readJson<{
+          ok?: boolean;
+          data?: AdminFramesData;
+          error?: string;
+        }>(res);
+        if (!res.ok || !payload?.ok || !payload.data) {
+          setError(payload?.error || "Could not save this change.");
+          return;
+        }
+        setData(payload.data);
+        setNotice(message);
+        window.setTimeout(() => {
+          setNotice((current) => (current === message ? null : current));
+        }, 2400);
+      } catch {
+        setError("Network error while saving. Please try again.");
+      } finally {
+        setPending(null);
+      }
+    },
+    []
+  );
+
+  const grouped = useMemo(() => {
+    if (!data) return [];
+    return data.families
+      .map((family) => ({
+        family,
+        mouldings: data.mouldings.filter((m) => m.familyId === family.id),
+      }))
+      .filter((group) => group.mouldings.length > 0);
+  }, [data]);
+
+  const sizes: FrameSizeSpec[] = data?.sizes ?? [];
+
+  const stats = useMemo(() => {
+    if (!data) return { total: 0, outOfStock: 0, sizesOffered: 0, sizesInStock: 0 };
+    let outOfStock = 0;
+    for (const m of data.mouldings) {
+      if (!m.isInStock) outOfStock += 1;
+    }
+    const totalCells = data.mouldings.length * sizes.length;
+    return {
+      total: data.mouldings.length,
+      outOfStock,
+      sizesOffered: Math.max(0, totalCells - data.mouldings.reduce((off, m) => {
+        const unavailable = m.sizeRules.filter((r) => !r.isAvailable).length;
+        return off + unavailable;
+      }, 0)),
+      sizesInStock: Math.max(0, totalCells - data.mouldings.reduce((off, m) => {
+        const blocked = m.sizeRules.filter(
+          (r) => !r.isAvailable || !r.isInStock
+        ).length;
+        return off + blocked;
+      }, 0)),
+    };
+  }, [data, sizes.length]);
+
+  const handleColourStock = (m: AdminMoulding) => {
+    const next = !m.isInStock;
+    void patchMoulding(
+      m.id,
+      { isInStock: next },
+      `m:${m.id}`,
+      `${m.name} marked ${next ? "in stock" : "out of stock"}.`
+    );
   };
 
-  const toggleSizeAvailable = (skin: FrameSkin, sizeCode: string) => {
-    const current = skin.availableSizes ?? allCodes;
-    const exists = current.includes(sizeCode);
-    const next = exists
-      ? current.filter((c) => c !== sizeCode)
-      : [...current, sizeCode];
-    const inStockCurrent = skin.inStockSizes ?? allCodes;
-    const nextInStock = exists
-      ? inStockCurrent.filter((c) => c !== sizeCode)
-      : [...inStockCurrent, sizeCode];
-    updateSkinInventory(skin.id, {
-      availableSizes: next,
-      inStockSizes: nextInStock,
-    });
+  const handleSizeAvailable = (
+    m: AdminMoulding,
+    sizeId: string,
+    sizeLabel: string,
+    next: boolean
+  ) => {
+    void patchMoulding(
+      m.id,
+      { sizeRules: [{ sizeId, isAvailable: next }] },
+      `r:${m.id}:${sizeId}`,
+      `${m.name} · ${sizeLabel} ${next ? "is now offered" : "is no longer offered"}.`
+    );
   };
 
-  const toggleSizeStock = (skin: FrameSkin, sizeCode: string) => {
-    const current = skin.inStockSizes ?? allCodes;
-    const exists = current.includes(sizeCode);
-    const next = exists
-      ? current.filter((c) => c !== sizeCode)
-      : [...current, sizeCode];
-    updateSkinInventory(skin.id, { inStockSizes: next });
-  };
-
-  const handleCopyJson = () => {
-    const payload = skins.map((s) => ({
-      id: s.id,
-      slug: s.slug,
-      inStock: s.inStock !== false,
-      availableSizes: s.availableSizes ?? allCodes,
-      inStockSizes: s.inStockSizes ?? allCodes,
-    }));
-    navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+  const handleSizeStock = (
+    m: AdminMoulding,
+    sizeId: string,
+    sizeLabel: string,
+    next: boolean
+  ) => {
+    void patchMoulding(
+      m.id,
+      { sizeRules: [{ sizeId, isInStock: next }] },
+      `r:${m.id}:${sizeId}`,
+      `${m.name} · ${sizeLabel} marked ${next ? "in stock" : "out of stock"}.`
+    );
   };
 
   return (
-    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] font-sans-ui">
-      <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-[var(--ink)]/10 bg-white text-sm">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="font-bold tracking-[0.2em] uppercase">
-            BAAQI
-          </Link>
-          <span className="text-[var(--ink-soft)]">/ Admin / Inventory</span>
-        </div>
-        <div className="flex items-center gap-6">
+    <AdminShell
+      heading="Stock &amp; Availability"
+      description="Toggle colour stock and per-size offer/stock. Changes go live on the storefront immediately."
+      actions={
+        <>
           <Link
-            href="/admin/orders"
-            className="text-[var(--ink-soft)] hover:text-[var(--ink)]"
+            href="/admin/frames"
+            className="inline-flex items-center min-h-11 px-4 text-xs font-medium border border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)] transition-colors"
           >
-            Orders
+            Frame Manager
           </Link>
-          <Link
-            href="/admin/skins"
-            className="text-[var(--ink-soft)] hover:text-[var(--ink)]"
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setNotice(null);
+              void load();
+            }}
+            disabled={loading}
+            className="inline-flex items-center min-h-11 px-4 text-xs font-medium border border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)] disabled:opacity-50 transition-colors"
           >
-            Skin Maker
-          </Link>
-          <Link
-            href="/studio"
-            className="font-medium border-b border-[var(--ink)]"
+            Refresh
+          </button>
+        </>
+      }
+    >
+      <div aria-live="polite" className="font-sans-ui text-sm">
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#f4e6e7] border border-[var(--accent)]/25 text-[var(--accent)]"
           >
-            Studio
-          </Link>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-6 py-10 space-y-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1
-              className="text-4xl font-bold"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Variant &amp; Size Inventory
-            </h1>
-            <p className="text-sm text-[var(--ink-soft)] mt-1">
-              Toggle which sizes and colors are available or in stock. Changes
-              update <strong>/studio</strong> immediately.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
+            <span>{error}</span>
             <button
-              onClick={handleCopyJson}
-              className="px-4 py-2 text-xs font-medium bg-[var(--ink)] text-[var(--paper)] hover:opacity-90"
+              type="button"
+              onClick={() => {
+                setError(null);
+                setLoading(true);
+                void load();
+              }}
+              className="underline font-medium"
             >
-              {copied ? "Copied JSON!" : "Copy JSON"}
-            </button>
-            <button
-              onClick={() => resetInventoryOverrides()}
-              className="px-4 py-2 text-xs font-medium border border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)]"
-            >
-              Reset Defaults
+              Retry
             </button>
           </div>
-        </div>
+        )}
+        {notice && !error && (
+          <div className="px-4 py-3 bg-[#e7efe9] border border-[#1d4e31]/20 text-[#1d4e31]">
+            {notice}
+          </div>
+        )}
+      </div>
 
-        <div className="space-y-6">
-          {families.map((family) => (
-            <section
-              key={family.familyId}
-              className="bg-white border border-[var(--ink)]/10 overflow-x-auto"
-            >
-              <div className="px-5 py-3.5 bg-[var(--stone)]/60 border-b border-[var(--ink)]/10 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <h2
-                    className="text-xl font-bold"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  >
-                    {family.familyName}
-                  </h2>
-                  {family.urduName && (
-                    <span
-                      dir="rtl"
-                      className="font-urdu text-lg text-[var(--accent)] leading-none"
-                    >
-                      {family.urduName}
-                    </span>
-                  )}
-                </div>
-                <span className="text-xs text-[var(--ink-soft)]">
-                  {family.variants.length}{" "}
-                  {family.variants.length === 1 ? "color" : "colors"}
-                </span>
+      {loading && !data ? (
+        <div className="bg-white border border-[var(--ink)]/10 p-10 text-center font-sans-ui text-sm text-[var(--ink-soft)]">
+          Loading stock…
+        </div>
+      ) : !data ? null : data.mouldings.length === 0 ? (
+        <div className="bg-white border border-[var(--ink)]/10 p-10 text-center font-sans-ui text-sm text-[var(--ink-soft)] space-y-3">
+          <p>No mouldings exist yet.</p>
+          <Link
+            href="/admin/frames"
+            className="inline-flex items-center min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] text-xs font-medium"
+          >
+            Create your first moulding
+          </Link>
+        </div>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-sans-ui">
+            {[
+              { label: "Mouldings", value: stats.total },
+              { label: "Mouldings out of stock", value: stats.outOfStock },
+              { label: "Size offers active", value: stats.sizesOffered },
+              { label: "Size variants in stock", value: stats.sizesInStock },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="bg-white border border-[var(--ink)]/10 px-4 py-3"
+              >
+                <dt className="text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+                  {item.label}
+                </dt>
+                <dd className="text-2xl font-semibold tabular-nums mt-0.5">
+                  {item.value}
+                </dd>
               </div>
+            ))}
+          </dl>
 
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--ink)]/10 text-[var(--ink-soft)] uppercase tracking-wider">
-                    <th className="py-3 px-5">Color / Finish</th>
-                    <th className="py-3 px-4 text-center">Color Stock</th>
-                    {FRAME_SIZES.map((s) => (
-                      <th key={s.id} className="py-3 px-4 text-center">
-                        {s.code}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {family.variants.map((skin) => {
-                    const colorOn = skin.inStock !== false;
-                    const avail = skin.availableSizes ?? allCodes;
-                    const stock = skin.inStockSizes ?? allCodes;
-                    return (
-                      <tr
-                        key={skin.id}
-                        className="border-b border-[var(--ink)]/5 last:border-b-0"
+          <div className="space-y-6">
+            {grouped.map(({ family, mouldings }) => (
+              <section
+                key={family.id}
+                aria-labelledby={`family-${family.id}`}
+                className="bg-white border border-[var(--ink)]/10 overflow-hidden"
+              >
+                <div className="px-5 py-3.5 bg-[var(--stone)]/60 border-b border-[var(--ink)]/10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <h2
+                      id={`family-${family.id}`}
+                      className="text-xl font-bold"
+                    >
+                      {family.name}
+                    </h2>
+                    {family.urduName && (
+                      <span
+                        dir="rtl"
+                        lang="ur"
+                        className="font-urdu text-lg text-[var(--accent)] leading-none"
                       >
-                        <td className="py-3.5 px-5">
-                          <div className="flex items-center gap-3">
-                            <span
-                              className="w-4 h-4 rounded-full border border-black/15 shrink-0"
-                              style={{ backgroundColor: skin.accentHex }}
-                            />
-                            <div>
-                              <p className="font-semibold text-sm text-[var(--ink)]">
-                                {skin.finishTag}
-                              </p>
-                              <p className="text-[11px] text-[var(--ink-soft)]">
-                                {skin.name}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <button
-                            onClick={() => toggleColorStock(skin)}
-                            className={`px-3 py-1 text-[11px] font-medium border transition-colors ${
-                              colorOn
-                                ? "bg-[var(--ink)] text-white border-[var(--ink)]"
-                                : "bg-white text-[var(--accent)] border-[var(--accent)]/40"
-                            }`}
+                        {family.urduName}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-sans-ui text-xs text-[var(--ink-soft)]">
+                    {mouldings.length}{" "}
+                    {mouldings.length === 1 ? "moulding" : "mouldings"}
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs font-sans-ui min-w-[680px]">
+                    <thead>
+                      <tr className="border-b border-[var(--ink)]/10 text-[var(--ink-soft)] uppercase tracking-wider">
+                        <th scope="col" className="py-3 px-5">
+                          Colour / Finish
+                        </th>
+                        <th scope="col" className="py-3 px-4 text-center">
+                          Colour stock
+                        </th>
+                        {sizes.map((size) => (
+                          <th
+                            key={size.id}
+                            scope="col"
+                            className="py-3 px-4 text-center"
                           >
-                            {colorOn ? "In Stock" : "Sold Out"}
-                          </button>
-                        </td>
-                        {FRAME_SIZES.map((s) => {
-                          const isAvail = avail.includes(s.code);
-                          const isStock = stock.includes(s.code);
-                          return (
-                            <td key={s.id} className="py-3.5 px-4 text-center">
-                              <div className="inline-flex flex-col items-center gap-1">
-                                <label className="inline-flex items-center gap-1 cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={isAvail}
-                                    onChange={() =>
-                                      toggleSizeAvailable(skin, s.code)
-                                    }
-                                    className="accent-[var(--ink)]"
-                                  />
-                                  <span className="text-[10px] text-[var(--ink-soft)]">
-                                    Offer
-                                  </span>
-                                </label>
-                                {isAvail && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      toggleSizeStock(skin, s.code)
-                                    }
-                                    className={`text-[10px] px-2 py-0.5 rounded-sm ${
-                                      isStock
-                                        ? "bg-[#e7efe9] text-[#1d4e31]"
-                                        : "bg-[#f4e6e7] text-[var(--accent)]"
-                                    }`}
-                                  >
-                                    {isStock ? "In stock" : "Out"}
-                                  </button>
-                                )}
+                            <span className="block text-[var(--ink)]">
+                              {size.code}
+                            </span>
+                            <span className="block text-[10px] font-normal normal-case tracking-normal text-[var(--ink-soft)]">
+                              {size.label}
+                            </span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {mouldings.map((m) => {
+                        const colourOn = m.isInStock;
+                        const colourPending = pending === `m:${m.id}`;
+                        const ruleBySize = new Map(
+                          m.sizeRules.map((rule) => [rule.sizeId, rule])
+                        );
+                        return (
+                          <tr
+                            key={m.id}
+                            className="border-b border-[var(--ink)]/5 last:border-b-0"
+                          >
+                            <td className="py-3.5 px-5">
+                              <div className="flex items-center gap-3">
+                                <span
+                                  aria-hidden="true"
+                                  className="w-5 h-5 rounded-full border border-black/15 shrink-0"
+                                  style={{ backgroundColor: m.accentHex }}
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-sm text-[var(--ink)]">
+                                    {m.finishTag}
+                                  </p>
+                                  <p className="text-[11px] text-[var(--ink-soft)]">
+                                    {m.name}
+                                    {!m.isActive ? " · inactive" : ""}
+                                  </p>
+                                </div>
                               </div>
                             </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          ))}
-        </div>
-      </main>
-    </div>
+                            <td className="py-3.5 px-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleColourStock(m)}
+                                disabled={colourPending}
+                                aria-pressed={colourOn}
+                                aria-label={`Colour stock for ${m.name}: ${
+                                  colourOn ? "in stock" : "sold out"
+                                }`}
+                                className={`min-h-9 px-3 py-1 text-[11px] font-medium border transition-colors disabled:opacity-50 ${
+                                  colourOn
+                                    ? "bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]"
+                                    : "bg-white text-[var(--accent)] border-[var(--accent)]/40"
+                                }`}
+                              >
+                                {colourPending
+                                  ? "Saving…"
+                                  : colourOn
+                                  ? "In Stock"
+                                  : "Sold Out"}
+                              </button>
+                            </td>
+                            {sizes.map((size) => {
+                              const rule = ruleBySize.get(size.id);
+                              const isAvailable = rule?.isAvailable ?? true;
+                              const isInStock = rule?.isInStock ?? true;
+                              const rowPending =
+                                pending === `r:${m.id}:${size.id}`;
+                              return (
+                                <td
+                                  key={size.id}
+                                  className="py-3.5 px-4 text-center"
+                                >
+                                  <div className="inline-flex flex-col items-center gap-1.5">
+                                    <label className="inline-flex items-center gap-1.5 min-h-7 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={isAvailable}
+                                        disabled={rowPending}
+                                        onChange={(e) =>
+                                          handleSizeAvailable(
+                                            m,
+                                            size.id,
+                                            size.label,
+                                            e.target.checked
+                                          )
+                                        }
+                                        aria-label={`Offer ${size.label} in ${m.name}`}
+                                        className="accent-[var(--ink)] w-4 h-4"
+                                      />
+                                      <span className="text-[10px] text-[var(--ink-soft)]">
+                                        Offer
+                                      </span>
+                                    </label>
+                                    {isAvailable && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleSizeStock(
+                                            m,
+                                            size.id,
+                                            size.label,
+                                            !isInStock
+                                          )
+                                        }
+                                        disabled={rowPending}
+                                        aria-pressed={isInStock}
+                                        aria-label={`${size.label} stock for ${
+                                          m.name
+                                        }: ${
+                                          isInStock ? "in stock" : "out of stock"
+                                        }`}
+                                        className={`min-h-8 px-2.5 py-0.5 text-[10px] font-medium rounded-sm transition-colors disabled:opacity-50 ${
+                                          isInStock
+                                            ? "bg-[#e7efe9] text-[#1d4e31]"
+                                            : "bg-[#f4e6e7] text-[var(--accent)]"
+                                        }`}
+                                      >
+                                        {rowPending
+                                          ? "…"
+                                          : isInStock
+                                          ? "In stock"
+                                          : "Out of stock"}
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+    </AdminShell>
   );
 }

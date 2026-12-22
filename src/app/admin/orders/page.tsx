@@ -505,6 +505,18 @@ function OrderDetail({
     courier.trim() !== (order.courierName ?? "") ||
     tracking.trim() !== (order.trackingCode ?? "");
 
+  const runMutation = (
+    payload: Record<string, unknown>,
+    successMessage: string
+  ) => {
+    setDetailError(null);
+    void onPatch(order, payload, successMessage).then((ok) => {
+      if (!ok) {
+        setDetailError("Could not update the order. Please try again.");
+      }
+    });
+  };
+
   const nextLabel =
     next === "PRINT_READY"
       ? "Start print"
@@ -603,8 +615,10 @@ function OrderDetail({
             type="button"
             disabled={busy}
             onClick={() => {
-              setDetailError(null);
-              void onPatch(order, { action: "verify_payment" }, `Payment verified for ${order.orderCode} — moved to Paid.`);
+              runMutation(
+                { action: "verify_payment" },
+                `Payment verified for ${order.orderCode} — moved to Paid.`
+              );
             }}
             className="min-h-11 px-4 bg-[#1d4e31] text-white font-sans-ui text-sm font-medium disabled:opacity-50"
           >
@@ -616,8 +630,10 @@ function OrderDetail({
             onClick={() => {
               const ok = window.confirm(`Reject the payment screenshot for ${order.orderCode}? The order returns to Pending Payment so the customer can re-upload.`);
               if (!ok) return;
-              setDetailError(null);
-              void onPatch(order, { action: "reject_payment" }, `Payment rejected for ${order.orderCode} — returned to Pending Payment.`);
+              runMutation(
+                { action: "reject_payment" },
+                `Payment rejected for ${order.orderCode} — returned to Pending Payment.`
+              );
             }}
             className="min-h-11 px-4 border border-[var(--accent)]/40 text-[var(--accent)] font-sans-ui text-sm font-medium disabled:opacity-50"
           >
@@ -633,8 +649,10 @@ function OrderDetail({
           onClick={() => {
             const ok = window.confirm(`Mark ${order.orderCode} as paid without a screenshot? Only do this if you confirmed the transfer.`);
             if (!ok) return;
-            setDetailError(null);
-            void onPatch(order, { action: "verify_payment" }, `Payment verified for ${order.orderCode} — moved to Paid.`);
+            runMutation(
+              { action: "verify_payment" },
+              `Payment verified for ${order.orderCode} — moved to Paid.`
+            );
           }}
           className="min-h-11 px-4 border border-[var(--ink)]/25 font-sans-ui text-sm font-medium disabled:opacity-50"
         >
@@ -656,7 +674,12 @@ function OrderDetail({
             <button
               type="button"
               disabled={busy || !shippingDirty}
-              onClick={() => onPatch(order, { action: "set_shipping", courierName: courier.trim(), trackingCode: tracking.trim() }, `Courier details saved for ${order.orderCode}.`)}
+              onClick={() =>
+                runMutation(
+                  { action: "set_shipping", courierName: courier.trim(), trackingCode: tracking.trim() },
+                  `Courier details saved for ${order.orderCode}.`
+                )
+              }
               className="sm:col-span-2 min-h-10 px-4 border border-[var(--ink)]/25 bg-white font-sans-ui text-xs font-medium disabled:opacity-40"
             >
               Save courier &amp; tracking
@@ -675,8 +698,7 @@ function OrderDetail({
               setDetailError("Courier and tracking number are required before dispatch.");
               return;
             }
-            void onPatch(
-              order,
+            runMutation(
               next === "DISPATCHED"
                 ? { action: "set_status", status: next, courierName: courier.trim(), trackingCode: tracking.trim() }
                 : { action: "set_status", status: next },
