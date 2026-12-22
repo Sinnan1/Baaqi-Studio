@@ -118,6 +118,24 @@
 - Real workshop/packaging photography.
 - Automated browser test suite (Playwright) replacing manual QA.
 
+---
+
+## Shipped outside the phases (2026-12-22)
+
+- **Nano Banana guided frame pipeline** (`a7d0a8c`, `docs` follow): the "New
+  moulding" panel on `/admin/frames` now includes a 4-step guided workflow —
+  1) raw reference photo (client-side preview only), 2) universal straight-rail
+  prompt + result upload, 3) universal grayscale depth prompt + result upload,
+  4) names-and-details prompt whose returned JSON auto-fills the create form
+  (English + Urdu name, family, finish, subtitle, SKU, face width). Sprites
+  attached in the panel upload automatically on create so the moulding goes
+  live immediately. Universal prompts live in `src/lib/prompt-templates.ts`
+  (editable in admin, remembered per browser via localStorage), separate from
+  the per-moulding prompt library, with `MouldingMetadata` JSON parsing.
+- **Mouldings Urdu display name** (`a7d0a8c`): nullable `nameUrdu` column,
+  admin create/edit forms, library sidebar + editor header, and the public
+  `FrameSkin` payload.
+
 ## Working agreement
 
 - One task per commit; conventional commit messages.
