@@ -25,14 +25,19 @@ export default async function HomePage() {
       <main id="main-content">
         <section className="signature-hero">
           <div className="signature-lockup">
-            <img src="/brand/baaqi-signature.svg" lang="ur" alt="باقی" width="520" height="280" />
-            <h1>BAAQI</h1>
-            <p className="font-sans-ui">Archival prints and bespoke framing, handmade in Lahore.</p>
-            <Link href="/studio" className="inline-flex gap-4 font-sans-ui bg-[var(--accent)] hover:bg-[var(--accent-soft)] text-[var(--paper)] px-8 py-4">
-              Frame a Photo <span aria-hidden="true">↗</span>
+            <h1 className="sr-only">BAAQI — Archival prints and bespoke framing, printed &amp; framed in Lahore.</h1>
+            <img src="/brand/baaqi-signature.svg" lang="ur" alt="باقی" width="520" height="296" />
+            <p className="hero-edition-label font-sans-ui">Lahore · Editions</p>
+            <p className="hero-tagline font-sans-ui">Archival prints and bespoke framing, printed &amp; framed in Lahore.</p>
+            <Link
+              href="/studio"
+              className="inline-flex items-center gap-2.5 font-sans-ui bg-[var(--accent)] hover:bg-[var(--accent-soft)] text-[var(--paper)] px-8 py-4 transition-colors"
+            >
+              <span>Frame a Photo</span>
+              <span aria-hidden="true">→</span>
             </Link>
           </div>
-          <a href="#collection" className="font-sans-ui text-sm text-[var(--accent)] underline-offset-4 hover:underline">
+          <a href="#collection" className="hero-explore font-sans-ui text-sm text-[var(--accent)] underline-offset-4 hover:underline">
             Explore Mouldings <span aria-hidden="true">↓</span>
           </a>
         </section>

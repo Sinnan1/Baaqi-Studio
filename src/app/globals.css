@@ -1,6 +1,6 @@
 @import "tailwindcss";
 html {
-  --nav-height: 4rem;
+  --nav-height: 3.5rem;
   scrollbar-gutter: stable;
 }
 
@@ -110,79 +110,88 @@ body {
   min-height: 100svh;
   display: grid;
   grid-template-rows: 1fr auto;
-  padding: 6rem 0 2rem 5vw;
+  padding: 6rem 7vw 2.25rem;
   gap: 2rem;
 }
 
-.signature-hero > a {
+.signature-hero > .hero-explore {
   justify-self: start;
-  margin-left: max(0px, 4.5rem - 5vw);
+  margin-left: 0;
 }
 
 .signature-hero::before {
   content: "";
   position: absolute;
   z-index: -1;
-  top: 53%;
-  left: 65%;
+  top: 52%;
+  left: 64%;
   width: max(50vw, 62svh);
-  mix-blend-mode: multiply;
   aspect-ratio: 1;
-  background: url("/skins/antique-bronze-scroll/corner.png") center / contain no-repeat;
+  background: url("/skins/antique-bronze-scroll/corner.webp") center / contain no-repeat;
   transform-origin: top left;
   transform: rotate(-45deg);
-  filter: drop-shadow(-12px 14px 12px #321e1040);
+  filter: drop-shadow(-18px 22px 26px rgba(38, 24, 14, 0.24)) drop-shadow(-4px 6px 10px rgba(38, 24, 14, 0.14));
 }
 
 .signature-lockup {
-  width: 54vw;
+  width: min(50vw, 680px);
   align-self: center;
   text-align: center;
 }
 
 .signature-lockup img {
-  width: min(100%, 80svh);
+  width: min(88%, 62svh);
   margin: auto;
 }
 
-.signature-lockup h1 {
-  font-size: min(7vw, 10svh);
-  line-height: 1;
-  letter-spacing: .34em;
-  padding-left: .34em;
+.signature-lockup .hero-edition-label {
+  margin-top: 1.15rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--accent);
   font-weight: 500;
 }
 
-.signature-lockup p {
-  margin: 1.5rem auto;
+.signature-lockup .hero-tagline {
+  margin: 1.1rem auto 2rem;
+  max-width: 34ch;
   text-wrap: balance;
-  font-size: clamp(1rem, 1.3vw, 1.35rem);
+  font-size: clamp(1rem, 1.2vw, 1.22rem);
+  color: var(--ink-soft);
+  line-height: 1.55;
 }
 
 @media (max-width: 760px) {
   .signature-hero {
-    padding: 7rem 6vw 2rem;
+    padding: 4.5rem 6vw 13.5rem;
     grid-template-rows: 1fr auto;
+    gap: 1.5rem;
   }
 
   .signature-lockup { width: 100%; }
-  .signature-lockup h1 { font-size: 12vw; }
-  .signature-lockup p { max-width: 30ch; }
+  .signature-lockup img { width: min(88%, 38svh); }
+  .signature-lockup .hero-tagline { max-width: 30ch; }
+  .signature-hero > .hero-explore {
+    justify-self: center;
+    margin-left: 0;
+  }
   .signature-hero::before {
-    top: calc(100% - 3rem);
-    left: 72%;
-    width: 58vw;
+    top: calc(100% - 6.2rem);
+    left: 50%;
+    width: min(84vw, 340px);
+    transform-origin: center;
+    transform: translateX(-50%) rotate(45deg);
+    filter: drop-shadow(0 -10px 22px rgba(38, 24, 14, 0.22));
   }
 }
 
 @media (width > 760px) {
-  .signature-lockup img { width: min(81%, 65svh); }
-  .signature-lockup h1 { font-size: min(6.3vw, 9svh); }
-  .signature-lockup p { font-size: clamp(1rem, 1.2vw, 1.24rem); }
+  .signature-lockup img { width: min(82%, 58svh); }
   .signature-lockup a {
     font-size: .92rem;
     padding: .92rem 1.84rem;
-    gap: .92rem;
+    gap: .58rem;
   }
 }
 
