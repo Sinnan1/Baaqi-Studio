@@ -1,36 +1,71 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import FrameCanvas from "@/components/FrameCanvas";
 import {
-  DEFAULT_FRAME_SKINS,
-  FRAME_SIZES,
-  SAMPLE_ARTWORKS,
   getFrameFamilies,
+  getSkinSizePrice,
+  isSizeInStockForSkin,
+  type CatalogData,
 } from "@/lib/frames";
 
-const FAMILIES = getFrameFamilies(DEFAULT_FRAME_SKINS);
-const ALL_SKINS = FAMILIES.flatMap((family) =>
-  family.variants.map((variant) => ({ family, skin: variant }))
-);
+export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
+  const families = useMemo(() => getFrameFamilies(catalog.skins), [catalog.skins]);
+  const allSkins = useMemo(
+    () =>
+      families.flatMap((family) =>
+        family.variants.map((variant) => ({ family, skin: variant }))
+      ),
+    [families]
+  );
 
-export default function HomeShowcase() {
-  const [familyIdx, setFamilyIdx] = useState(2); // Start on Baroque Scroll (iconic ornate showcase)
+  const [familyIdx, setFamilyIdx] = useState(() => {
+    const baroque = families.findIndex((f) => f.familyId === "baroque-scroll");
+    return baroque >= 0 ? baroque : Math.max(0, Math.min(2, families.length - 1));
+  });
   const [variantIdx, setVariantIdx] = useState(0);
 
-  const family = FAMILIES[familyIdx] ?? FAMILIES[0];
-  const skin = family.variants[variantIdx] ?? family.variants[0];
-  const size = FRAME_SIZES[1]; // 8x10
+  const family = families[familyIdx] ?? families[0];
+  const skin = family?.variants[variantIdx] ?? family?.variants[0];
+  const previewSize =
+    catalog.sizes.find((size) => size.code === "8x10") ??
+    catalog.sizes[Math.min(1, Math.max(0, catalog.sizes.length - 1))] ??
+    catalog.sizes[0];
 
   const handleSelectFamily = (idx: number) => {
     setFamilyIdx(idx);
     setVariantIdx(0);
   };
 
+  if (!family || !skin || !previewSize) {
+    return null;
+  }
+
+  const sample =
+    catalog.samples.length > 0
+      ? catalog.samples[familyIdx % catalog.samples.length]
+      : null;
+
+  const pricedSizes = catalog.sizes.filter((size) =>
+    isSizeInStockForSkin(skin, size.code)
+  );
+  const priceBasis = pricedSizes.length > 0 ? pricedSizes : catalog.sizes;
+  const minEmpty =
+    priceBasis.length > 0
+      ? Math.min(...priceBasis.map((size) => getSkinSizePrice(skin, size, "empty")))
+      : 0;
+  const minFramed =
+    priceBasis.length > 0
+      ? Math.min(
+          ...priceBasis.map((size) => getSkinSizePrice(skin, size, "framed"))
+        )
+      : 0;
+
   return (
     <section
       id="showcase"
+      aria-label="Live moulding showcase"
       className="grid grid-cols-1 lg:grid-cols-2 min-h-[86svh] bg-[var(--paper)]"
     >
       {/* Left: Square gallery plate with live 45° miter FrameCanvas */}
@@ -38,10 +73,10 @@ export default function HomeShowcase() {
         <div className="relative w-full max-w-[500px] h-[345px] md:h-[470px]">
           <FrameCanvas
             skin={skin}
-            size={size}
+            size={previewSize}
             orientation="portrait"
             mode="framed"
-            artworkSrc={SAMPLE_ARTWORKS[familyIdx % SAMPLE_ARTWORKS.length].src}
+            artworkSrc={sample?.src ?? null}
             showDepthLight
             showGlassSheen
           />
@@ -60,14 +95,15 @@ export default function HomeShowcase() {
       <div className="flex flex-col justify-between bg-[var(--paper)]">
         {/* Family tabs */}
         <div className="flex flex-wrap gap-x-7 gap-y-3 px-8 md:px-14 pt-10 md:pt-14 font-sans-ui text-sm">
-          {FAMILIES.map((fam, idx) => {
+          {families.map((fam, idx) => {
             const active = idx === familyIdx;
             return (
               <button
                 key={fam.familyId}
                 type="button"
+                aria-pressed={active}
                 onClick={() => handleSelectFamily(idx)}
-                className={`pb-1 border-b transition-colors ${
+                className={`min-h-11 pb-1 border-b transition-colors ${
                   active
                     ? "text-[var(--ink)] font-medium border-[var(--ink)]"
                     : "text-[var(--ink-soft)]/65 hover:text-[var(--ink)] border-transparent"
@@ -83,7 +119,7 @@ export default function HomeShowcase() {
             switching never changes the block height or shifts the page below. */}
         <div className="px-8 md:px-14 py-12">
           <div className="grid">
-            {ALL_SKINS.map(({ family: fam, skin: s }) => {
+            {allSkins.map(({ family: fam, skin: s }) => {
               const active = s.id === skin.id;
               const sFaceInches = (s.faceWidthMm / 25.4)
                 .toFixed(1)
@@ -105,6 +141,7 @@ export default function HomeShowcase() {
                     {fam.urduName && (
                       <span
                         dir="rtl"
+                        lang="ur"
                         className="font-urdu text-2xl text-[var(--accent)] leading-none"
                       >
                         {fam.urduName}
@@ -130,11 +167,12 @@ export default function HomeShowcase() {
                             type="button"
                             title={v.finishTag}
                             aria-label={v.finishTag}
+                            aria-pressed={activeVariant}
                             tabIndex={active ? 0 : -1}
                             onClick={() => {
                               if (active) setVariantIdx(idx);
                             }}
-                            className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                            className={`relative w-8 h-8 after:absolute after:-inset-1.5 sm:w-6 sm:h-6 rounded-full border-2 transition-transform ${
                               activeVariant
                                 ? "border-[var(--ink)] scale-110 ring-2 ring-[var(--ink)]/20"
                                 : "border-white shadow-sm hover:scale-105"
@@ -150,9 +188,9 @@ export default function HomeShowcase() {
                   </div>
 
                   <div className="font-sans-ui text-sm text-[var(--ink-soft)] pt-2">
-                    From <strong className="text-[var(--ink)]">PKR 2,400</strong>{" "}
+                    From <strong className="text-[var(--ink)]">PKR {minEmpty.toLocaleString("en-US")}</strong>{" "}
                     empty ·{" "}
-                    <strong className="text-[var(--ink)]">PKR 3,600</strong>{" "}
+                    <strong className="text-[var(--ink)]">PKR {minFramed.toLocaleString("en-US")}</strong>{" "}
                     framed print
                   </div>
                 </div>
@@ -164,13 +202,13 @@ export default function HomeShowcase() {
         {/* Dual full-bleed bottom action cells */}
         <div className="grid grid-cols-2 font-sans-ui text-sm font-medium">
           <Link
-            href={`/studio?moulding=${skin.slug}&mode=framed`}
+            href={`/studio?moulding=${encodeURIComponent(skin.slug)}&mode=framed`}
             className="h-[72px] bg-[var(--ink)] text-[var(--paper)] flex items-center justify-center tracking-wide hover:bg-[#2c2924] transition-colors"
           >
             Frame a Photo
           </Link>
           <Link
-            href={`/studio?moulding=${skin.slug}&mode=empty`}
+            href={`/studio?moulding=${encodeURIComponent(skin.slug)}&mode=empty`}
             className="h-[72px] bg-[var(--stone)] text-[var(--ink)] flex items-center justify-center tracking-wide hover:bg-[var(--stone-deep)] transition-colors"
           >
             Buy Empty Frame

@@ -2,23 +2,6 @@
 
 import type { Orientation, ProductMode } from "@/lib/frames";
 
-export type OrderStatus =
-  | "PAID"
-  | "PRINT_READY"
-  | "IN_FRAMING"
-  | "PACKED"
-  | "DISPATCHED"
-  | "DELIVERED";
-
-export const ORDER_STATUS_STEPS: { key: OrderStatus; label: string }[] = [
-  { key: "PAID", label: "Paid" },
-  { key: "PRINT_READY", label: "Print Ready" },
-  { key: "IN_FRAMING", label: "In Framing" },
-  { key: "PACKED", label: "Packed" },
-  { key: "DISPATCHED", label: "Dispatched" },
-  { key: "DELIVERED", label: "Delivered" },
-];
-
 export interface BagItem {
   id: string;
   mouldingId: string;
@@ -31,122 +14,124 @@ export interface BagItem {
   orientation: Orientation;
   unitPricePkr: number;
   quantity: number;
-  artworkSrc?: string | null;
-  cornerUrl?: string;
+  /** Uploaded customer artwork id (required when mode === "framed"). */
+  uploadId?: string | null;
+  /** Tokenised preview URL for the uploaded artwork. */
+  artworkPreviewUrl?: string | null;
+  /** Swatch colour for compact empty-frame previews. */
+  accentHex?: string;
 }
 
-export interface LocalOrder {
-  orderCode: string;
-  createdAt: string;
-  status: OrderStatus;
-  paymentMethod: "CARD" | "RAAST" | "APPLE_PAY";
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
-  shippingAddress: string;
-  shippingCity: string;
-  shippingTier: "LAHORE" | "NATIONWIDE";
-  subtotalPkr: number;
-  shippingPkr: number;
-  totalPkr: number;
-  courierName?: string;
-  trackingCode?: string;
-  items: BagItem[];
+const BAG_KEY = "frame_atelier_bag_v2";
+const STORE_EVENT = "frame-atelier-store-update";
+const MAX_QTY = 20;
+
+function isBagItem(value: unknown): value is BagItem {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.id === "string" &&
+    typeof v.mouldingId === "string" &&
+    typeof v.mouldingName === "string" &&
+    typeof v.sizeCode === "string" &&
+    (v.mode === "framed" || v.mode === "empty") &&
+    (v.orientation === "portrait" || v.orientation === "landscape") &&
+    typeof v.unitPricePkr === "number" &&
+    Number.isFinite(v.unitPricePkr) &&
+    typeof v.quantity === "number" &&
+    Number.isFinite(v.quantity)
+  );
 }
 
-const BAG_KEY = "frame_atelier_bag_v1";
-const ORDERS_KEY = "frame_atelier_orders_v1";
-
-function safeRead<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
+function safeRead(): BagItem[] {
+  if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    const raw = window.localStorage.getItem(BAG_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isBagItem).map((item) => ({
+      ...item,
+      quantity: Math.max(1, Math.min(MAX_QTY, Math.round(item.quantity))),
+    }));
   } catch {
-    return fallback;
+    return [];
   }
 }
 
-function safeWrite<T>(key: string, value: T) {
+function safeWrite(items: BagItem[]) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-    window.dispatchEvent(new Event("frame-atelier-store-update"));
+    window.localStorage.setItem(BAG_KEY, JSON.stringify(items));
+    window.dispatchEvent(new Event(STORE_EVENT));
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function getBag(): BagItem[] {
-  return safeRead<BagItem[]>(BAG_KEY, []);
+function newBagId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `bi-${crypto.randomUUID()}`;
+  }
+  return `bi-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function addBagItem(item: Omit<BagItem, "id" | "quantity">): BagItem[] {
+export function getBag(): BagItem[] {
+  return safeRead();
+}
+
+export function addBagItem(
+  item: Omit<BagItem, "id" | "quantity">
+): BagItem[] {
   const bag = getBag();
+  const existing = bag.find(
+    (b) =>
+      b.mouldingId === item.mouldingId &&
+      b.sizeCode === item.sizeCode &&
+      b.mode === item.mode &&
+      b.orientation === item.orientation &&
+      (b.uploadId ?? null) === (item.uploadId ?? null)
+  );
+  if (existing) {
+    const next = bag.map((b) =>
+      b.id === existing.id
+        ? { ...b, quantity: Math.min(MAX_QTY, b.quantity + 1) }
+        : b
+    );
+    safeWrite(next);
+    return next;
+  }
   const newItem: BagItem = {
     ...item,
-    id: `bi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: newBagId(),
     quantity: 1,
   };
   const next = [newItem, ...bag];
-  safeWrite(BAG_KEY, next);
+  safeWrite(next);
   return next;
 }
 
 export function updateBagQty(id: string, delta: number): BagItem[] {
   const next = getBag()
     .map((item) =>
-      item.id === id ? { ...item, quantity: item.quantity + delta } : item
+      item.id === id
+        ? {
+            ...item,
+            quantity: Math.min(MAX_QTY, item.quantity + delta),
+          }
+        : item
     )
     .filter((item) => item.quantity > 0);
-  safeWrite(BAG_KEY, next);
+  safeWrite(next);
   return next;
 }
 
 export function removeBagItem(id: string): BagItem[] {
   const next = getBag().filter((item) => item.id !== id);
-  safeWrite(BAG_KEY, next);
+  safeWrite(next);
   return next;
 }
 
-export function clearBag() {
-  safeWrite<BagItem[]>(BAG_KEY, []);
-}
-
-export function getOrders(): LocalOrder[] {
-  return safeRead<LocalOrder[]>(ORDERS_KEY, []);
-}
-
-export function getOrderByCode(code: string): LocalOrder | undefined {
-  return getOrders().find(
-    (o) => o.orderCode.toLowerCase() === code.toLowerCase()
-  );
-}
-
-export function createOrder(
-  input: Omit<LocalOrder, "orderCode" | "createdAt" | "status">
-): LocalOrder {
-  const randomPart = Math.random().toString(36).slice(2, 6).toUpperCase();
-  const orderCode = `BQ-${new Date().getFullYear()}-${randomPart}`;
-  const order: LocalOrder = {
-    ...input,
-    orderCode,
-    createdAt: new Date().toISOString(),
-    status: "PAID",
-  };
-  const next = [order, ...getOrders()];
-  safeWrite(ORDERS_KEY, next);
-  clearBag();
-  return order;
-}
-
-export function updateOrder(
-  orderCode: string,
-  patch: Partial<Pick<LocalOrder, "status" | "courierName" | "trackingCode">>
-): LocalOrder[] {
-  const next = getOrders().map((o) =>
-    o.orderCode === orderCode ? { ...o, ...patch } : o
-  );
-  safeWrite(ORDERS_KEY, next);
-  return next;
+export function clearBag(): void {
+  safeWrite([]);
 }

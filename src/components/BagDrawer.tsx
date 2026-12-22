@@ -8,8 +8,6 @@ import {
   updateBagQty,
   type BagItem,
 } from "@/lib/store";
-import { DEFAULT_FRAME_SKINS } from "@/lib/frames";
-import FrameSwatch from "@/components/FrameSwatch";
 
 interface BagDrawerProps {
   open: boolean;
@@ -70,6 +68,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
             <span className="text-xs text-[var(--ink-soft)]">({unitCount})</span>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-xs uppercase tracking-widest text-[var(--ink-soft)] hover:text-[var(--accent)] py-2 px-2"
           >
@@ -91,77 +90,81 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
               </p>
             </div>
           ) : (
-            items.map((item) => {
-              const skinMatch = DEFAULT_FRAME_SKINS.find(
-                (s) => s.id === item.mouldingId
-              );
-              return (
-                <div
-                  key={item.id}
-                  className="bg-white p-4 border border-[var(--ink)]/10 flex gap-4"
-                >
-                  <div className="w-16 h-20 bg-[var(--stone)] shrink-0 overflow-hidden flex items-center justify-center border border-[var(--ink)]/10 p-1">
-                    {item.mode === "framed" && item.artworkSrc ? (
-                      <img
-                        src={item.artworkSrc}
-                        alt={item.mouldingName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : skinMatch ? (
-                      <FrameSwatch skin={skinMatch} resolution={160} />
-                    ) : (
-                      <div className="text-[10px] text-center px-1 text-[var(--ink-soft)] uppercase tracking-wider">
-                        Empty
-                      </div>
-                    )}
+            items.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white p-4 border border-[var(--ink)]/10 flex gap-4"
+              >
+                <div className="w-16 h-20 bg-[var(--stone)] shrink-0 overflow-hidden flex items-center justify-center border border-[var(--ink)]/10 p-1">
+                  {item.mode === "framed" && item.artworkPreviewUrl ? (
+                    <img
+                      src={item.artworkPreviewUrl}
+                      alt={`Uploaded photograph for ${item.mouldingName}`}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="w-8 h-8 rounded-full border border-white/70 shadow-sm"
+                      style={{
+                        backgroundColor: item.accentHex || "#7b5a34",
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex justify-between gap-2">
+                    <h3 className="font-medium text-sm truncate text-[var(--ink)]">
+                      {item.mouldingName}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => removeBagItem(item.id)}
+                      className="text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]"
+                    >
+                      Remove
+                    </button>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex justify-between gap-2">
-                      <h3 className="font-medium text-sm truncate text-[var(--ink)]">
-                        {item.mouldingName}
-                      </h3>
+                  <p className="text-xs text-[var(--ink-soft)] mt-0.5">
+                    {item.mode === "framed" ? "Framed Print" : "Empty Frame"} ·{" "}
+                    {item.sizeCode} ({item.orientation})
+                  </p>
+                  <p className="text-xs text-[var(--ink-soft)]/80">
+                    {item.dimensionsMm}
+                    {item.finishTag ? ` · ${item.finishTag}` : ""}
+                  </p>
+                  <div className="flex items-center justify-between mt-3">
+                    <div className="inline-flex items-center border border-[var(--ink)]/15 text-xs">
                       <button
-                        onClick={() => removeBagItem(item.id)}
-                        className="text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]"
+                        type="button"
+                        onClick={() => updateBagQty(item.id, -1)}
+                        className="px-3 py-1.5 hover:bg-[var(--stone)]"
+                        aria-label="Decrease quantity"
                       >
-                        Remove
+                        −
+                      </button>
+                      <span className="inline-block w-9 text-center tabular-nums">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateBagQty(item.id, 1)}
+                        className="px-3 py-1.5 hover:bg-[var(--stone)]"
+                        aria-label="Increase quantity"
+                      >
+                        +
                       </button>
                     </div>
-                    <p className="text-xs text-[var(--ink-soft)] mt-0.5">
-                      {item.mode === "framed" ? "Framed Print" : "Empty Frame"} ·{" "}
-                      {item.sizeCode} ({item.orientation})
-                    </p>
-                    <p className="text-xs text-[var(--ink-soft)]/80">
-                      {item.dimensionsMm}
-                    </p>
-                    <div className="flex items-center justify-between mt-3">
-                      <div className="inline-flex items-center border border-[var(--ink)]/15 text-xs">
-                        <button
-                          onClick={() => updateBagQty(item.id, -1)}
-                          className="px-3 py-1.5 hover:bg-[var(--stone)]"
-                          aria-label="Decrease quantity"
-                        >
-                          −
-                        </button>
-                        <span className="inline-block w-9 text-center tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          onClick={() => updateBagQty(item.id, 1)}
-                          className="px-3 py-1.5 hover:bg-[var(--stone)]"
-                          aria-label="Increase quantity"
-                        >
-                          +
-                        </button>
-                      </div>
-                      <span className="w-[124px] shrink-0 text-right text-sm font-semibold tabular-nums text-[var(--ink)]">
-                        PKR {(item.unitPricePkr * item.quantity).toLocaleString()}
-                      </span>
-                    </div>
+                    <span className="w-[124px] shrink-0 text-right text-sm font-semibold tabular-nums text-[var(--ink)]">
+                      PKR{" "}
+                      {(item.unitPricePkr * item.quantity).toLocaleString(
+                        "en-US"
+                      )}
+                    </span>
                   </div>
                 </div>
-              );
-            })
+              </div>
+            ))
           )}
         </div>
 
@@ -169,18 +172,19 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
           <div className="flex justify-between text-sm">
             <span className="text-[var(--ink-soft)]">Subtotal</span>
             <span className="min-w-[116px] text-right font-semibold text-base tabular-nums text-[var(--ink)]">
-              PKR {subtotal.toLocaleString()}
+              PKR {subtotal.toLocaleString("en-US")}
             </span>
           </div>
           <p className="text-xs text-[var(--ink-soft)]">
-            Shipping calculated at checkout · 100% prepaid via Safepay.
+            Shipping calculated at checkout · 100% prepaid via Raast or bank
+            transfer, verified before we print.
           </p>
           <Link
             href={items.length > 0 ? "/checkout" : "/studio"}
             onClick={onClose}
             className="block w-full text-center py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
           >
-            {items.length > 0 ? "Proceed to Prepaid Checkout" : "Open Studio"}
+            {items.length > 0 ? "Proceed to Checkout" : "Open Studio"}
           </Link>
         </div>
       </aside>
