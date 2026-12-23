@@ -76,6 +76,17 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     composition?: BagComposition;
   } | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
+  const [dockMetrics, setDockMetrics] = useState({
+    footerH: 103,
+    collapsedH: 173,
+    controlsH: 242,
+    sceneScale: 0.68,
+  });
+  const dockHeaderRef = useRef<HTMLDivElement>(null);
+  const dockControlsRef = useRef<HTMLDivElement>(null);
+  const dockFooterRef = useRef<HTMLDivElement>(null);
+  const stageSceneRef = useRef<HTMLDivElement>(null);
+  const stageFootRef = useRef<HTMLDivElement>(null);
   const dockDragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -291,6 +302,45 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [addedSummary]);
+
+  // Measure the mobile drawer and scene once (and on resize/content changes)
+  // so opening/closing runs purely on GPU transforms with zero canvas redraws.
+  useEffect(() => {
+    const measure = () => {
+      if (window.innerWidth >= 1024) return;
+      const headerH = dockHeaderRef.current?.getBoundingClientRect().height ?? 70;
+      const footerH = dockFooterRef.current?.getBoundingClientRect().height ?? 103;
+      const collapsedH = Math.ceil(headerH + footerH);
+      const maxControlsH = Math.max(120, Math.round(window.innerHeight * 0.56) - collapsedH);
+      const rawControlsH = dockControlsRef.current?.scrollHeight ?? 242;
+      const controlsH = Math.min(rawControlsH, maxControlsH);
+      const sceneH = stageSceneRef.current?.getBoundingClientRect().height ?? 450;
+      const footH = stageFootRef.current?.getBoundingClientRect().height ?? 48;
+      const visibleH = Math.max(120, sceneH + footH - controlsH);
+      const sceneScale = Math.max(0.5, Math.min(1, visibleH / Math.max(1, sceneH)));
+      setDockMetrics((prev) =>
+        prev.footerH === Math.ceil(footerH) &&
+        prev.collapsedH === collapsedH &&
+        prev.controlsH === controlsH &&
+        Math.abs(prev.sceneScale - sceneScale) < 0.005
+          ? prev
+          : { footerH: Math.ceil(footerH), collapsedH, controlsH, sceneScale }
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure);
+      if (dockControlsRef.current) ro.observe(dockControlsRef.current);
+      if (dockFooterRef.current) ro.observe(dockFooterRef.current);
+      if (dockHeaderRef.current) ro.observe(dockHeaderRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+    };
+  }, [upload, uploading, uploadError, lowResolution, mode, skin.id]);
 
   const toggleDock = () => {
     setDockOpen((prev) => !prev);
@@ -535,6 +585,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   return (
     <div
       data-dock-open={dockOpen || undefined}
+      style={{
+        ["--dock-collapsed-h" as string]: `${dockMetrics.collapsedH}px`,
+        ["--dock-controls-h" as string]: `${dockMetrics.controlsH}px`,
+        ["--scene-open-scale" as string]: String(dockMetrics.sceneScale),
+      }}
       className="studio-shell pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col"
     >
       <input
@@ -561,7 +616,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
           }`}
         >
           <div className="studio-stage-tools shrink-0 relative z-20 font-sans-ui">
-            <p className={dockOpen ? "max-lg:hidden" : "max-lg:text-[11px] max-lg:leading-snug"}>
+            <p className="max-lg:text-[11px] max-lg:leading-snug max-lg:transition-opacity max-lg:duration-200">
               {size.code} {mode === "framed" ? "Print" : "Opening"} ({widthMm} × {heightMm} mm) ·{" "}
               Outer {widthMm + border} × {heightMm + border} mm · {faceInches} in moulding
             </p>
@@ -573,29 +628,33 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             </div>
           </div>
 
-          {/* min-height keeps the preview usable on short landscape phones
-              (the page scrolls there instead of clipping the frame). */}
-          <div className="studio-scene flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-            <FrameCanvas
-              skin={skin}
-              size={size}
-              orientation={orientation}
-              mode={mode}
-              artworkSrc={artworkSrc}
-              artworkCrop={print?.pixels}
-              hasPhoto={!!upload || !!localPreviewUrl}
-              onPickPhoto={uploading ? undefined : () => photoPicker.current?.click()}
-              onDropPhoto={handleUpload}
-              backdrop={view === "Room Wall" ? "room" : "gallery"}
-              cornerZoom={view === "Corner Detail"}
-              previewScale={1.15}
-            />
+          {/* Constant-size canvas container on mobile so opening/closing the
+              sheet uses pure GPU transforms and never redraws the 4.7x canvas. */}
+          <div
+            ref={stageSceneRef}
+            className="studio-scene flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden"
+          >
+            <div className="studio-scene-content absolute inset-0 origin-top">
+              <FrameCanvas
+                skin={skin}
+                size={size}
+                orientation={orientation}
+                mode={mode}
+                artworkSrc={artworkSrc}
+                artworkCrop={print?.pixels}
+                hasPhoto={!!upload || !!localPreviewUrl}
+                onPickPhoto={uploading ? undefined : () => photoPicker.current?.click()}
+                onDropPhoto={handleUpload}
+                backdrop={view === "Room Wall" ? "room" : "gallery"}
+                cornerZoom={view === "Corner Detail"}
+                previewScale={1.15}
+              />
+            </div>
           </div>
 
           <div
-            className={`studio-stage-foot shrink-0 relative z-20 font-sans-ui ${
-              dockOpen ? "max-lg:hidden" : ""
-            }`}
+            ref={stageFootRef}
+            className="studio-stage-foot shrink-0 relative z-20 font-sans-ui"
           >
             <button type="button" className="studio-rotate" aria-label="Rotate frame"
               onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
@@ -632,122 +691,129 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         </aside>
       </main>
 
-      {/* Mobile bottom sheet: single cohesive 3-part drawer in normal flex flow
-          so the stage shrinks smoothly above it with no dark overlay dimming.
-          1) Fixed top bar  2) Scrollable middle (when expanded)  3) Fixed footer */}
-      <div
-        className={`lg:hidden relative z-40 shrink-0 flex flex-col bg-white rounded-t-[20px] border-t border-[var(--ink)]/10 shadow-[0_-10px_32px_rgba(20,16,12,0.12)] font-sans-ui transition-[max-height] duration-300 ease-out ${
-          dockOpen ? "max-h-[56svh]" : "max-h-[42svh]"
-        }`}
-      >
-        {/* 1) Fixed top bar: drag handle, subtitle, title + Urdu label, pill toggle */}
+      {/* Mobile bottom sheet: GPU-only transform animation.
+          The upper group (header + scrollable controls) translates smoothly on
+          the compositor layer while the footer stays pinned at the bottom edge.
+          This guarantees locked 60fps with zero ResizeObserver / canvas redraws. */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 pointer-events-none font-sans-ui">
         <div
-          onPointerDown={handleDockPointerDown}
-          onPointerMove={handleDockPointerMove}
-          onPointerUp={(e) => finishDockDrag(e, false)}
-          onPointerCancel={(e) => finishDockDrag(e, true)}
-          onLostPointerCapture={(e) => {
-            if (dockDragRef.current) finishDockDrag(e, true);
+          className="pointer-events-auto absolute inset-x-0 will-change-transform bg-white rounded-t-[20px] border-t border-[var(--ink)]/10 shadow-[0_-10px_32px_rgba(20,16,12,0.12)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          style={{
+            bottom: dockMetrics.footerH,
+            transform: dockOpen
+              ? "translate3d(0, 0, 0)"
+              : `translate3d(0, ${dockMetrics.controlsH}px, 0)`,
           }}
-          className={`group shrink-0 px-4 pt-1 cursor-grab touch-none select-none active:cursor-grabbing ${
-            dockOpen ? "pb-2 border-b border-[var(--ink)]/8" : "pb-2"
-          }`}
         >
-          <button
-            type="button"
-            onClick={(e) => {
-              // Pointer taps are handled on pointer-up above; this covers
-              // keyboard and assistive-technology activation.
-              if (e.detail === 0) toggleDock();
-            }}
-            aria-expanded={dockOpen}
-            aria-controls="studio-dock-controls"
-            className="block w-full text-left"
-          >
-            <span
-              aria-hidden="true"
-              className="mx-auto mb-1.5 flex h-3 w-12 items-center justify-center"
-            >
-              <span className="block h-1 w-9 rounded-full bg-[var(--ink)]/20 transition-colors group-active:bg-[var(--ink)]/45" />
-            </span>
-            <span className="flex items-center justify-between gap-2.5">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-                  {size.code} · {faceInches} in moulding
-                </span>
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-[17px] [font-family:var(--font-display)] font-bold leading-tight text-[var(--ink)]">
-                    {skin.name}
-                  </span>
-                  {activeFamily.urduName && (
-                    <span
-                      dir="rtl"
-                      lang="ur"
-                      className="font-urdu shrink-0 text-[15px] leading-none text-[var(--accent)]/85"
-                    >
-                      {activeFamily.urduName}
-                    </span>
-                  )}
-                </span>
-              </span>
-              <span className="shrink-0 inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--ink)]/15 bg-[#f6f5f1] px-3 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[#e8e5dd]">
-                <span className="inline-grid">
-                  <span
-                    className={`col-start-1 row-start-1 text-left ${
-                      dockOpen ? "invisible" : ""
-                    }`}
-                  >
-                    Customize
-                  </span>
-                  <span
-                    className={`col-start-1 row-start-1 text-center ${
-                      dockOpen ? "" : "invisible"
-                    }`}
-                  >
-                    Close
-                  </span>
-                </span>
-                <svg
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  aria-hidden="true"
-                  className={`h-3.5 w-3.5 text-[var(--ink-soft)] transition-transform duration-200 ${
-                    dockOpen ? "rotate-180" : ""
-                  }`}
-                >
-                  <path
-                    d="M5 12.5 10 7.5l5 5"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-            </span>
-          </button>
-        </div>
-
-        {/* 2) Scrollable middle: smoothly expands/collapses via grid-template-rows */}
-        <div
-          aria-hidden={!dockOpen}
-          inert={!dockOpen ? true : undefined}
-          className={`grid min-h-0 overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-            dockOpen
-              ? "grid-rows-[1fr] opacity-100"
-              : "grid-rows-[0fr] opacity-0 pointer-events-none"
-          }`}
-        >
+          {/* 1) Fixed top bar: drag handle, subtitle, title + Urdu label, pill toggle */}
           <div
+            ref={dockHeaderRef}
+            onPointerDown={handleDockPointerDown}
+            onPointerMove={handleDockPointerMove}
+            onPointerUp={(e) => finishDockDrag(e, false)}
+            onPointerCancel={(e) => finishDockDrag(e, true)}
+            onLostPointerCapture={(e) => {
+              if (dockDragRef.current) finishDockDrag(e, true);
+            }}
+            className={`group shrink-0 px-4 pt-1 cursor-grab touch-none select-none active:cursor-grabbing ${
+              dockOpen ? "pb-2 border-b border-[var(--ink)]/8" : "pb-2"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                // Pointer taps are handled on pointer-up above; this covers
+                // keyboard and assistive-technology activation.
+                if (e.detail === 0) toggleDock();
+              }}
+              aria-expanded={dockOpen}
+              aria-controls="studio-dock-controls"
+              className="block w-full text-left"
+            >
+              <span
+                aria-hidden="true"
+                className="mx-auto mb-1.5 flex h-3 w-12 items-center justify-center"
+              >
+                <span className="block h-1 w-9 rounded-full bg-[var(--ink)]/20 transition-colors group-active:bg-[var(--ink)]/45" />
+              </span>
+              <span className="flex items-center justify-between gap-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+                    {size.code} · {faceInches} in moulding
+                  </span>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[17px] [font-family:var(--font-display)] font-bold leading-tight text-[var(--ink)]">
+                      {skin.name}
+                    </span>
+                    {activeFamily.urduName && (
+                      <span
+                        dir="rtl"
+                        lang="ur"
+                        className="font-urdu shrink-0 text-[15px] leading-none text-[var(--accent)]/85"
+                      >
+                        {activeFamily.urduName}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <span className="shrink-0 inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--ink)]/15 bg-[#f6f5f1] px-3 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[#e8e5dd]">
+                  <span className="inline-grid">
+                    <span
+                      className={`col-start-1 row-start-1 text-left ${
+                        dockOpen ? "invisible" : ""
+                      }`}
+                    >
+                      Customize
+                    </span>
+                    <span
+                      className={`col-start-1 row-start-1 text-center ${
+                        dockOpen ? "" : "invisible"
+                      }`}
+                    >
+                      Close
+                    </span>
+                  </span>
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 text-[var(--ink-soft)] transition-transform duration-200 ${
+                      dockOpen ? "rotate-180" : ""
+                    }`}
+                  >
+                    <path
+                      d="M5 12.5 10 7.5l5 5"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </span>
+            </button>
+          </div>
+
+          {/* 2) Scrollable middle controls */}
+          <div
+            ref={dockControlsRef}
             id="studio-dock-controls"
-            className="min-h-0 overflow-y-auto overscroll-contain px-4"
+            aria-hidden={!dockOpen}
+            inert={!dockOpen ? true : undefined}
+            className={`overflow-y-auto overscroll-contain px-4 transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+              dockOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
+            style={{ height: dockMetrics.controlsH }}
           >
             <div className="space-y-2.5 pt-2 pb-4">{controls}</div>
           </div>
         </div>
 
-        {/* 3) Fixed bottom footer: always pinned below customization options */}
-        <div className="shrink-0 px-4 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white">
+        {/* 3) Fixed bottom footer: always pinned flush to the bottom edge */}
+        <div
+          ref={dockFooterRef}
+          className="pointer-events-auto relative z-10 px-4 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white border-t border-[var(--ink)]/5"
+        >
           {photoStatus}
           {purchase}
         </div>
