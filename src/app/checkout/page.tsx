@@ -110,6 +110,7 @@ export default function CheckoutPage() {
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
+  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<FieldName, string>>
@@ -1027,11 +1028,26 @@ export default function CheckoutPage() {
                   <li key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="w-12 h-14 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-0.5">
                       {item.mode === "framed" && item.artworkPreviewUrl ? (
-                        <img
-                          src={item.artworkPreviewUrl}
-                          alt={`Uploaded photograph for ${item.mouldingName}`}
-                          className="w-full h-full object-cover"
-                        />
+                        brokenThumbs[item.id] ? (
+                          <Link
+                            href="/studio"
+                            className="text-[8px] leading-tight text-center text-[var(--accent)] underline"
+                          >
+                            Re-upload
+                          </Link>
+                        ) : (
+                          <img
+                            src={item.artworkPreviewUrl}
+                            alt={`Uploaded photograph for ${item.mouldingName}`}
+                            onError={() =>
+                              setBrokenThumbs((prev) => ({
+                                ...prev,
+                                [item.id]: true,
+                              }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        )
                       ) : (
                         <span
                           aria-hidden="true"

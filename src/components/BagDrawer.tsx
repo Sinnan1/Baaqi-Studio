@@ -16,6 +16,8 @@ interface BagDrawerProps {
 
 export default function BagDrawer({ open, onClose }: BagDrawerProps) {
   const [items, setItems] = useState<BagItem[]>([]);
+  const [pendingOrderCode, setPendingOrderCode] = useState<string | null>(null);
+  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
   const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -31,6 +33,17 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
+    try {
+      const raw = window.sessionStorage.getItem("baaqi_pending_order_v1");
+      if (raw) {
+        const saved = JSON.parse(raw) as { orderCode?: string };
+        setPendingOrderCode(saved.orderCode ?? null);
+      } else {
+        setPendingOrderCode(null);
+      }
+    } catch {
+      setPendingOrderCode(null);
+    }
     openerRef.current = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -82,6 +95,25 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
         </div>
 
         <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable] p-6 space-y-4">
+          {pendingOrderCode && (
+            <div className="bg-[var(--stone)] border border-[var(--ink)]/12 px-4 py-3 flex items-center justify-between gap-3 text-xs">
+              <div className="min-w-0">
+                <p className="font-semibold text-[var(--ink)] truncate">
+                  Unfinished order {pendingOrderCode}
+                </p>
+                <p className="text-[var(--ink-soft)]">
+                  Still awaiting payment
+                </p>
+              </div>
+              <Link
+                href={`/track/${encodeURIComponent(pendingOrderCode)}`}
+                onClick={onClose}
+                className="shrink-0 font-semibold text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
+              >
+                Resume →
+              </Link>
+            </div>
+          )}
           {items.length === 0 ? (
             <div className="text-center py-16 space-y-3">
               <p
@@ -102,11 +134,24 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
               >
                 <div className="w-16 h-20 bg-[var(--stone)] shrink-0 overflow-hidden flex items-center justify-center border border-[var(--ink)]/10 p-1">
                   {item.mode === "framed" && item.artworkPreviewUrl ? (
-                    <img
-                      src={item.artworkPreviewUrl}
-                      alt={`Uploaded photograph for ${item.mouldingName}`}
-                      className="w-full h-full object-cover"
-                    />
+                    brokenThumbs[item.id] ? (
+                      <Link
+                        href="/studio"
+                        onClick={onClose}
+                        className="text-[9px] leading-tight text-center text-[var(--accent)] underline px-0.5"
+                      >
+                        Re-upload photo
+                      </Link>
+                    ) : (
+                      <img
+                        src={item.artworkPreviewUrl}
+                        alt={`Uploaded photograph for ${item.mouldingName}`}
+                        onError={() =>
+                          setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    )
                   ) : (
                     <span
                       aria-hidden="true"
