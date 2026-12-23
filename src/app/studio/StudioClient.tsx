@@ -4,7 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
+import { createCrop, maxPhotoZoom, resolvePrintCrop } from "@/lib/crop";
 import FrameCanvas from "@/components/FrameCanvas";
+import PhotoEditor, { type PhotoAdjustment } from "@/components/PhotoEditor";
 import FrameSwatch from "@/components/FrameSwatch";
 import { addBagItem } from "@/lib/store";
 import { trackEvent } from "@/lib/analytics";
@@ -57,6 +59,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   );
   const [view, setView] = useState<"Gallery" | "Room Wall" | "Corner Detail">("Gallery");
   const [upload, setUpload] = useState<UploadedPhoto | null>(null);
+  const [adjustment, setAdjustment] = useState<PhotoAdjustment>();
+  const [editingPhoto, setEditingPhoto] = useState(false);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
@@ -183,6 +187,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         return;
       }
       setUpload(payload.upload);
+      setAdjustment(undefined);
       trackEvent("upload_photo", {
         width: payload.upload.width,
         height: payload.upload.height,
@@ -219,12 +224,16 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const widthMm = landscape ? size.innerHeightMm : size.innerWidthMm;
   const heightMm = landscape ? size.innerWidthMm : size.innerHeightMm;
   const border = skin.faceWidthMm * 2;
-  // Check both axes after the cover crop. Round to whole pixels at each threshold.
-  const meetsDpi = (dpi: number) => upload &&
-    upload.width >= Math.round(widthMm * dpi / 25.4) &&
-    upload.height >= Math.round(heightMm * dpi / 25.4);
-  const lowResolution = upload && !meetsDpi(150);
-  const quality = !upload || meetsDpi(300) ? "" : lowResolution
+  // The local preview may still have the original file's orientation or size.
+  // Only apply saved pixel coordinates to the processed upload.
+  const print = useMemo(() => {
+    if (mode !== "framed" || !upload || localPreviewUrl) return null;
+    const opening = { widthMm, heightMm };
+    const zoom = Math.min(adjustment?.zoom ?? 1, maxPhotoZoom(upload, opening));
+    return resolvePrintCrop(upload, opening, createCrop(upload, opening, { ...adjustment, zoom }));
+  }, [mode, upload, localPreviewUrl, widthMm, heightMm, adjustment]);
+  const lowResolution = print?.quality === "low";
+  const quality = !print || print.quality === "high" ? "" : lowResolution
     ? "Low resolution for " + size.code + ". Print may look soft."
     : "Good for wall viewing";
   const priceLabel = "PKR " + price.toLocaleString("en-US");
@@ -684,6 +693,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               orientation={orientation}
               mode={mode}
               artworkSrc={artworkSrc}
+              artworkCrop={print?.pixels}
               hasPhoto={!!upload || !!localPreviewUrl}
               onPickPhoto={uploading ? undefined : () => photoPicker.current?.click()}
               onDropPhoto={handleUpload}
@@ -698,10 +708,21 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
               <span aria-hidden="true">↻</span> Rotate
             </button>
-          <p className="studio-caption font-sans-ui text-xs text-[var(--ink-soft)]">
-            <span>Move across frame to preview relief &amp; glass sheen</span>
-            <span>Drag across frame to preview relief &amp; glass sheen</span>
-          </p>
+            {print && !uploading ? (
+              <button type="button" className="studio-adjust" aria-haspopup="dialog"
+                onClick={() => setEditingPhoto(true)}>
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />
+                </svg>
+                Adjust photo
+              </button>
+            ) : (
+              <p className="studio-caption font-sans-ui text-xs text-[var(--ink-soft)]">
+                <span>Move across frame to preview relief &amp; glass sheen</span>
+                <span>Drag across frame to preview relief &amp; glass sheen</span>
+              </p>
+            )}
           </div>
         </section>
 
@@ -838,6 +859,15 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
           <div className="space-y-6">{controls}</div>
         </div>
       </div>
+
+      {editingPhoto && upload && (
+        <PhotoEditor photo={upload} widthMm={widthMm} heightMm={heightMm} initial={adjustment}
+          onCancel={() => setEditingPhoto(false)}
+          onSave={value => {
+            setAdjustment(value);
+            setEditingPhoto(false);
+          }} />
+      )}
 
       {addedSummary && (
         <div

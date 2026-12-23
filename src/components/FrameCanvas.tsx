@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import type { FrameSkin, FrameSizeSpec, Orientation, ProductMode } from "@/lib/frames";
+import type { resolvePrintCrop } from "@/lib/crop";
 
 export interface FrameCanvasProps {
   skin: FrameSkin;
@@ -9,6 +10,7 @@ export interface FrameCanvasProps {
   orientation: Orientation;
   mode: ProductMode;
   artworkSrc?: string | null;
+  artworkCrop?: ReturnType<typeof resolvePrintCrop>["pixels"];
   showDepthLight?: boolean;
   showGlassSheen?: boolean;
   lightStrength?: number;
@@ -118,6 +120,7 @@ export default function FrameCanvas({
   orientation,
   mode,
   artworkSrc,
+  artworkCrop,
   showDepthLight = true,
   showGlassSheen = true,
   lightStrength = 0.85,
@@ -342,15 +345,30 @@ export default function FrameCanvas({
     if (mode === "framed" && loaded.art) {
       const iw = loaded.art.naturalWidth;
       const ih = loaded.art.naturalHeight;
-      const imgRatio = iw / ih;
-      // Keep the photo upright and cover the entire rotating opening.
-      const dw = Math.max(innerW * cos + innerH * sin, (innerH * cos + innerW * sin) * imgRatio);
-      const dh = dw / imgRatio;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(-rotation);
-      ctx.drawImage(loaded.art, -dw / 2, -dh / 2, dw, dh);
-      ctx.restore();
+      // An earlier image may still be on screen while a replacement decodes.
+      const crop = loaded.art.getAttribute("src") === artworkSrc ? artworkCrop : undefined;
+      if (crop && !rotation) {
+        ctx.drawImage(loaded.art, crop.left, crop.top, crop.width, crop.height,
+          ix, iy, innerW, innerH);
+      } else {
+        // Keep the photograph upright and cover the turning opening without
+        // moving the focal point farther than the source edges allow.
+        const dw = innerW * cos + innerH * sin;
+        const dh = innerH * cos + innerW * sin;
+        const zoom = crop ? Math.min(iw / crop.width, ih / crop.height) : 1;
+        const fit = Math.min(iw / dw, ih / dh) / zoom;
+        const sw = dw * fit;
+        const sh = dh * fit;
+        const focusX = crop ? crop.left + crop.width / 2 : iw / 2;
+        const focusY = crop ? crop.top + crop.height / 2 : ih / 2;
+        const sx = Math.max(0, Math.min(iw - sw, focusX - sw / 2));
+        const sy = Math.max(0, Math.min(ih - sh, focusY - sh / 2));
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-rotation);
+        ctx.drawImage(loaded.art, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+      }
     } else {
       drawLinenBacking(ctx, ix, iy, innerW, innerH);
     }
@@ -515,6 +533,8 @@ export default function FrameCanvas({
     rotation,
     geometry,
     loaded,
+    artworkSrc,
+    artworkCrop,
     skin,
     size,
     orientation,

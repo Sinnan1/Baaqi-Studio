@@ -19,17 +19,17 @@ Local isolation substitutes for a hosted staging bucket here. Provider credentia
 
 Depends on 01 · Medium · `src/lib/image.ts`, `src/lib/crop.ts`, `scripts/crop.test.ts`
 
-- [ ] Convert normalized crop bounds to oriented pixels and calculate effective print resolution using both axes.
-- [ ] Verify — Test portrait, landscape, rotated EXIF, extreme ratios and 149/150/299/300 ppi boundaries.
+- [x] Convert versioned crop bounds to an integer rectangle on the saved, oriented photo. Use the lower of the two unrounded axis resolutions to determine print quality.
+- [x] Verify — `npm run test:crop` passed all six tests, including portrait, landscape, rotated EXIF, the upload size cap, extreme ratios, invalid crops and 149/150/299/300 ppi boundaries. TypeScript and focused ESLint passed.
 
 ### 03 · Render the selected crop
 
 Depends on 02 · Small · `src/components/FrameCanvas.tsx`, `src/app/studio/StudioClient.tsx`
 
-- [ ] Draw the same source rectangle across all three views. Preserve existing centered previews when no crop is set.
-- [ ] Verify — Use a numbered grid. Switch views mid-animation and confirm the source rectangle never changes.
+- [x] Draw the same source rectangle across all three views. Preserve existing centered previews when no crop is set.
+- [x] Verify — Chrome at 1366 and 390 px drew identical source pixels across all six transitions and an interrupted zoom. A 1200 px square numbered grid produced a centered 959 × 1200 crop and a 480 × 600 top-right crop at 2× in a temporary fixture. Rotation and reduced motion passed.
 
-- [ ] **Checkpoint** — Record print geometry results and complete the checks above.
+- [x] **Checkpoint** — Six crop tests, TypeScript and the isolated production build passed. Lint reported 21 warnings and two existing React effect errors in `src/app/checkout/page.tsx:155` and `src/components/BagDrawer.tsx:40`. Neither file changed in this milestone.
 
 ## Editing and persistence
 
@@ -37,8 +37,8 @@ Depends on 02 · Small · `src/components/FrameCanvas.tsx`, `src/app/studio/Stud
 
 Depends on 03 · Medium · `src/app/studio/StudioClient.tsx`, `src/components/PhotoEditor.tsx`, `src/app/globals.css`
 
-- [ ] Add drag, pinch, zoom buttons, keyboard pan, reset, save and cancel. Prevent gaps and update quality warnings live.
-- [ ] Verify — At phone and desktop widths, reach each corner, cancel, reset and rotate. Confirm page scrolling works outside the editor.
+- [x] Add drag, pinch, a zoom slider and buttons, keyboard pan, reset, save and cancel. The Studio preview retains the focal point and zoom, with a live resolution rating. Bag persistence starts in Task 05.
+- [x] Verify — Chrome at 1366 and 390 px passed touch pinch, four-corner dragging, edge limits, keyboard controls, Save, Reset, Cancel, Escape, focus restoration and rotation. Checked layouts at 320, 390, 768, 844 and 1366 px, plus page scrolling after dismissal. Seven crop tests, TypeScript and focused lint passed.
 
 ### 05 · Keep distinct bag compositions
 
