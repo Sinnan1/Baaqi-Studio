@@ -80,11 +80,13 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     footerH: 103,
     collapsedH: 173,
     controlsH: 242,
+    dimLineH: 24,
     sceneScale: 0.68,
   });
   const dockHeaderRef = useRef<HTMLDivElement>(null);
   const dockControlsRef = useRef<HTMLDivElement>(null);
   const dockFooterRef = useRef<HTMLDivElement>(null);
+  const stageDimRef = useRef<HTMLParagraphElement>(null);
   const stageSceneRef = useRef<HTMLDivElement>(null);
   const stageFootRef = useRef<HTMLDivElement>(null);
   const dockDragRef = useRef<{
@@ -311,20 +313,22 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       const headerH = dockHeaderRef.current?.getBoundingClientRect().height ?? 70;
       const footerH = dockFooterRef.current?.getBoundingClientRect().height ?? 103;
       const collapsedH = Math.ceil(headerH + footerH);
-      const maxControlsH = Math.max(120, Math.round(window.innerHeight * 0.56) - collapsedH);
+      const maxControlsH = Math.max(120, Math.round(window.innerHeight * 0.6) - collapsedH);
       const rawControlsH = dockControlsRef.current?.scrollHeight ?? 242;
       const controlsH = Math.min(rawControlsH, maxControlsH);
+      const dimLineH = Math.ceil((stageDimRef.current?.getBoundingClientRect().height ?? 20) + 4);
       const sceneH = stageSceneRef.current?.getBoundingClientRect().height ?? 450;
       const footH = stageFootRef.current?.getBoundingClientRect().height ?? 48;
-      const visibleH = Math.max(120, sceneH + footH - controlsH);
+      const visibleH = Math.max(120, sceneH + footH + dimLineH - controlsH - 12);
       const sceneScale = Math.max(0.5, Math.min(1, visibleH / Math.max(1, sceneH)));
       setDockMetrics((prev) =>
         prev.footerH === Math.ceil(footerH) &&
         prev.collapsedH === collapsedH &&
         prev.controlsH === controlsH &&
+        prev.dimLineH === dimLineH &&
         Math.abs(prev.sceneScale - sceneScale) < 0.005
           ? prev
-          : { footerH: Math.ceil(footerH), collapsedH, controlsH, sceneScale }
+          : { footerH: Math.ceil(footerH), collapsedH, controlsH, dimLineH, sceneScale }
       );
     };
     measure();
@@ -588,6 +592,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       style={{
         ["--dock-collapsed-h" as string]: `${dockMetrics.collapsedH}px`,
         ["--dock-controls-h" as string]: `${dockMetrics.controlsH}px`,
+        ["--dim-line-h" as string]: `${dockMetrics.dimLineH}px`,
         ["--scene-open-scale" as string]: String(dockMetrics.sceneScale),
       }}
       className="studio-shell pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col"
@@ -616,7 +621,10 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
           }`}
         >
           <div className="studio-stage-tools shrink-0 relative z-20 font-sans-ui">
-            <p className="max-lg:text-[11px] max-lg:leading-snug max-lg:transition-opacity max-lg:duration-200">
+            <p
+              ref={stageDimRef}
+              className="max-lg:text-[11px] max-lg:leading-snug max-lg:transition-opacity max-lg:duration-200"
+            >
               {size.code} {mode === "framed" ? "Print" : "Opening"} ({widthMm} × {heightMm} mm) ·{" "}
               Outer {widthMm + border} × {heightMm + border} mm · {faceInches} in moulding
             </p>
