@@ -152,6 +152,7 @@ export default function FrameCanvas({
   }, [targetAngle]);
   const rotation = angle - targetAngle;
   const inRoom = backdrop === "room";
+  const rotateAtWallScale = rotation !== 0 && inRoom;
   const hasDetailView = cornerZoom !== undefined;
   const depthBufRef = useRef<HTMLCanvasElement | null>(null);
   const [pointer, setPointer] = useState({ x: 0.3, y: 0.25 });
@@ -248,10 +249,9 @@ export default function FrameCanvas({
     const consoleWidth = Math.min(box.w * 0.84, box.h * 1.1);
     const rawW = realW + faceMm * 2;
     const rawH = realH + faceMm * 2;
-    const fitScale = Math.min(availW / rawW, availH / rawH, 1.06 * previewScale);
+    const pxPerMm = Math.min(availW / rawW, availH / rawH, 1.06 * previewScale);
     // Keep one drawing in gallery coordinates. The wall and close-up are
     // camera transforms of the same frame, including its photo hit area.
-    const pxPerMm = fitScale;
     const innerW = Math.max(1, realW * pxPerMm);
     const innerH = Math.max(1, realH * pxPerMm);
     const thick = Math.max(hasDetailView ? 1 : 14, faceMm * pxPerMm);
@@ -303,7 +303,7 @@ export default function FrameCanvas({
     const sin = Math.abs(Math.sin(rotation));
     if (rotation) {
       // Fit the turning corners in Gallery. Room Wall keeps its physical scale.
-      const scale = inRoom ? 1 : Math.min(
+      const scale = rotateAtWallScale ? 1 : Math.min(
         geometry.availW / (outerW * cos + outerH * sin),
         geometry.availH / (outerH * cos + outerW * sin),
         1.06 * previewScale / geometry.pxPerMm,
@@ -523,7 +523,7 @@ export default function FrameCanvas({
     showGlassSheen,
     lightStrength,
     faceWidthOverrideMm,
-    inRoom,
+    rotateAtWallScale,
     previewScale,
     hasDetailView,
     pointer,
