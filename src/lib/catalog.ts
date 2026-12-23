@@ -120,7 +120,7 @@ export function fallbackCatalog(): CatalogData {
   };
 }
 
-export async function getCatalog(): Promise<CatalogData> {
+export async function getCatalog({ allowDefaults = true } = {}): Promise<CatalogData> {
   const [families, sizeRows, sampleRows] = await Promise.all([
     prisma.frameFamily.findMany({
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -154,8 +154,8 @@ export async function getCatalog(): Promise<CatalogData> {
   const samples = sampleRows.map(mapSample);
 
   return {
-    skins: skins.length > 0 ? skins : DEFAULT_FRAME_SKINS,
-    sizes: sizes.length > 0 ? sizes : FRAME_SIZES,
+    skins: skins.length > 0 || !allowDefaults ? skins : DEFAULT_FRAME_SKINS,
+    sizes: sizes.length > 0 || !allowDefaults ? sizes : FRAME_SIZES,
     samples: samples.length > 0 ? samples : SAMPLE_ARTWORKS,
   };
 }
