@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import NextImage from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
@@ -33,6 +34,20 @@ interface UploadedPhoto {
 
 export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const { skins, sizes } = catalog;
+  // Reserve space for either orientation, including temporarily sold-out
+  // combinations. Changing the selection must never change the camera scale.
+  const maxFaceMm = Math.max(...skins.map((profile) => profile.faceWidthMm));
+  const maxOuterEdgeMm = useMemo(() => {
+    let longest = 0;
+    for (const profile of skins) {
+      for (const print of sizes) {
+        if (!isSizeAvailableForSkin(profile, print.code)) continue;
+        const edge = Math.max(print.innerWidthMm, print.innerHeightMm);
+        longest = Math.max(longest, edge + 2 * profile.faceWidthMm);
+      }
+    }
+    return longest;
+  }, [skins, sizes]);
   const searchParams = useSearchParams();
   const initialSlug = searchParams.get("moulding");
   const initialMode = searchParams.get("mode");
@@ -56,9 +71,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const [mode, setMode] = useState<ProductMode>(
     initialMode === "empty" ? "empty" : "framed"
   );
+  const [roomReady, setRoomReady] = useState(false);
   const [view, setView] = useState<"Gallery" | "Room Wall" | "Corner Detail">("Gallery");
-  const [showDepth, setShowDepth] = useState(true);
-  const [showSheen, setShowSheen] = useState(true);
   const [upload, setUpload] = useState<UploadedPhoto | null>(null);
   const [adjustment, setAdjustment] = useState<PhotoAdjustment>();
   const [editingPhoto, setEditingPhoto] = useState(false);
@@ -83,7 +97,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     collapsedH: 173,
     controlsH: 242,
     dimLineH: 24,
-    sceneScale: 0.68,
+    sceneHeight: 0,
   });
   const dockHeaderRef = useRef<HTMLDivElement>(null);
   const dockControlsRef = useRef<HTMLDivElement>(null);
@@ -321,16 +335,16 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       const dimLineH = Math.ceil((stageDimRef.current?.getBoundingClientRect().height ?? 20) + 4);
       const sceneH = stageSceneRef.current?.getBoundingClientRect().height ?? 450;
       const footH = stageFootRef.current?.getBoundingClientRect().height ?? 48;
-      const visibleH = Math.max(120, sceneH + footH + dimLineH - controlsH - 12);
-      const sceneScale = Math.max(0.5, Math.min(1, visibleH / Math.max(1, sceneH)));
+      const availableHeight = sceneH + footH + dimLineH - controlsH - 12;
+      const sceneHeight = Math.max(0, Math.floor(availableHeight));
       setDockMetrics((prev) =>
         prev.footerH === Math.ceil(footerH) &&
         prev.collapsedH === collapsedH &&
         prev.controlsH === controlsH &&
         prev.dimLineH === dimLineH &&
-        Math.abs(prev.sceneScale - sceneScale) < 0.005
+        prev.sceneHeight === sceneHeight
           ? prev
-          : { footerH: Math.ceil(footerH), collapsedH, controlsH, dimLineH, sceneScale }
+          : { footerH: Math.ceil(footerH), collapsedH, controlsH, dimLineH, sceneHeight }
       );
     };
     measure();
@@ -595,7 +609,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         ["--dock-collapsed-h" as string]: `${dockMetrics.collapsedH}px`,
         ["--dock-controls-h" as string]: `${dockMetrics.controlsH}px`,
         ["--dim-line-h" as string]: `${dockMetrics.dimLineH}px`,
-        ["--scene-open-scale" as string]: String(dockMetrics.sceneScale),
+        ["--scene-visible-height" as string]: `${dockMetrics.sceneHeight}px`,
       }}
       className="studio-shell pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col"
     >
@@ -618,6 +632,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         {/* Live Canvas Stage */}
         <section
           aria-label="Live frame preview"
+          data-corner={view === "Corner Detail" || undefined}
           className={`studio-stage relative flex-1 min-h-0 flex flex-col overflow-hidden ${
             view === "Room Wall" ? "studio-wall" : "bg-[#eeebe2]"
           }`}
@@ -638,14 +653,26 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             </div>
           </div>
 
-          {/* Constant-size canvas container on mobile so opening/closing the
-              sheet uses pure GPU transforms and never redraws the 4.7x canvas. */}
           <div
             ref={stageSceneRef}
             className="studio-scene flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden"
           >
+            <div aria-hidden="true" className="studio-room-photo absolute inset-0 pointer-events-none"
+              data-ready={roomReady || undefined}>
+              <NextImage
+                src="/rooms/lahore-console.webp"
+                alt=""
+                fill
+                loading="eager"
+                unoptimized
+                className="object-contain"
+                onLoad={() => setRoomReady(true)}
+              />
+            </div>
             <div className="studio-scene-content absolute inset-0 origin-top">
               <FrameCanvas
+                maxFaceMm={maxFaceMm}
+                maxOuterEdgeMm={maxOuterEdgeMm}
                 skin={skin}
                 size={size}
                 orientation={orientation}
@@ -657,8 +684,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                 onDropPhoto={handleUpload}
                 backdrop={view === "Room Wall" ? "room" : "gallery"}
                 cornerZoom={view === "Corner Detail"}
-                showDepthLight={showDepth}
-                showGlassSheen={showSheen}
+                showDepthLight={false}
+                showGlassSheen={false}
                 previewScale={1.15}
               />
             </div>
@@ -668,47 +695,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             ref={stageFootRef}
             className="studio-stage-foot shrink-0 relative z-20 font-sans-ui"
           >
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button type="button" className="studio-rotate" aria-label="Rotate frame"
-                onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
-                <span aria-hidden="true">↻</span> Rotate
-              </button>
-              <div
-                role="group"
-                aria-label="Lighting effects"
-                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#f6f5f1] p-[3px] text-xs"
-              >
-                <button
-                  type="button"
-                  aria-pressed={showDepth}
-                  onClick={() => setShowDepth((v) => !v)}
-                  title={showDepth ? "Turn off carving depth lighting" : "Turn on carving depth lighting"}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors duration-200 max-lg:px-2.5 max-lg:py-1.5 max-lg:text-[12px] ${
-                    showDepth
-                      ? "bg-[#141413] text-white"
-                      : "text-[var(--ink)] hover:bg-[#e2dfd7]"
-                  }`}
-                >
-                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
-                  Depth
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={showSheen}
-                  onClick={() => setShowSheen((v) => !v)}
-                  title={showSheen ? "Turn off glass sheen" : "Turn on glass sheen"}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors duration-200 max-lg:px-2.5 max-lg:py-1.5 max-lg:text-[12px] ${
-                    showSheen
-                      ? "bg-[#141413] text-white"
-                      : "text-[var(--ink)] hover:bg-[#e2dfd7]"
-                  }`}
-                >
-                  <span aria-hidden="true" className="leading-none">✦</span>
-                  Sheen
-                </button>
-              </div>
-            </div>
-            {print && !uploading ? (
+            <button type="button" className="studio-rotate" aria-label="Rotate frame"
+              onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
+              <span aria-hidden="true">↻</span> Rotate
+            </button>
+            {print && !uploading && (
               <button type="button" className="studio-adjust" aria-haspopup="dialog"
                 onClick={() => setEditingPhoto(true)}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -717,20 +708,6 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                 </svg>
                 Adjust photo
               </button>
-            ) : (
-              <p className="studio-caption font-sans-ui text-xs text-[var(--ink-soft)]">
-                {showDepth || showSheen ? (
-                  <>
-                    <span>Move across frame to preview relief &amp; glass sheen</span>
-                    <span>Drag across frame to preview relief &amp; glass sheen</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Flat view · relief &amp; glass sheen off</span>
-                    <span>Flat view · relief &amp; glass sheen off</span>
-                  </>
-                )}
-              </p>
             )}
           </div>
         </section>
