@@ -11,6 +11,7 @@ import {
   type OrderStatusValue,
   type PublicOrder,
 } from "@/lib/order-types";
+import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
 
 const PROGRESS_STEPS: OrderStatusValue[] = [
   "PENDING_PAYMENT",
@@ -80,6 +81,9 @@ export default function TrackOrderClient({
   const [notFound, setNotFound] = useState(initialOrder === null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const refresh = useCallback(
     async (silent = false) => {
@@ -126,6 +130,33 @@ export default function TrackOrderClient({
     },
     [orderCode]
   );
+
+  const handleCancelOrder = useCallback(async () => {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(orderCode)}/cancel`,
+        { method: "POST" }
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        setCancelError(
+          payload?.error || "Could not cancel this order. Please contact the studio."
+        );
+        return;
+      }
+      setConfirmCancel(false);
+      await refresh(false);
+    } catch {
+      setCancelError("Network error while cancelling. Please try again.");
+    } finally {
+      setCancelling(false);
+    }
+  }, [orderCode, refresh]);
 
   const currentStatus = order ? asStatus(order.status) : null;
   const isTerminal = currentStatus
@@ -265,14 +296,32 @@ export default function TrackOrderClient({
             Delivery to {order.shippingCity}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refresh(false)}
-          disabled={refreshing}
-          className="shrink-0 inline-flex items-center justify-center min-h-11 px-5 border border-[var(--ink)]/20 bg-white font-sans-ui text-xs font-medium text-[var(--ink)] hover:bg-[var(--stone)] disabled:opacity-50 transition-colors"
-        >
-          {refreshing ? "Refreshing status…" : "Refresh status"}
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => void refresh(false)}
+            disabled={refreshing}
+            className="inline-flex items-center justify-center min-h-11 px-5 border border-[var(--ink)]/20 bg-white font-sans-ui text-xs font-medium text-[var(--ink)] hover:bg-[var(--stone)] disabled:opacity-50 transition-colors"
+          >
+            {refreshing ? "Refreshing status…" : "Refresh status"}
+          </button>
+          <a
+            href={getMailtoUrl(`Question about order ${order.orderCode}`)}
+            className="inline-flex items-center justify-center min-h-11 px-4 font-sans-ui text-xs text-[var(--ink-soft)] underline underline-offset-4 hover:text-[var(--accent)]"
+          >
+            Email {SUPPORT_EMAIL}
+          </a>
+          {getWhatsAppUrl(`Hi BAAQI, I have a question about order ${order.orderCode}.`) && (
+            <a
+              href={getWhatsAppUrl(`Hi BAAQI, I have a question about order ${order.orderCode}.`)!}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center min-h-11 px-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-xs uppercase tracking-[0.12em] hover:bg-[var(--accent-soft)] transition-colors"
+            >
+              WhatsApp
+            </a>
+          )}
+        </div>
       </div>
 
       <div aria-live="polite" className="font-sans-ui">
@@ -321,6 +370,46 @@ export default function TrackOrderClient({
           <p role="status" className="sr-only">
             {`Order status: ${statusLabel}`}
           </p>
+          {status === "PENDING_PAYMENT" && !order.screenshotSubmitted && (
+            <div className="pt-2 font-sans-ui text-xs space-y-2">
+              {!confirmCancel ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmCancel(true)}
+                  className="text-[var(--ink-soft)] underline underline-offset-4 hover:text-[var(--accent)]"
+                >
+                  Cancel this unpaid order
+                </button>
+              ) : (
+                <div className="inline-flex flex-wrap items-center gap-3 bg-[var(--stone)]/60 border border-[var(--ink)]/12 px-4 py-2.5">
+                  <span className="text-[var(--ink)]">
+                    Cancel order {order.orderCode}?
+                  </span>
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={() => void handleCancelOrder()}
+                    className="font-semibold text-[var(--accent)] underline underline-offset-2 disabled:opacity-50"
+                  >
+                    {cancelling ? "Cancelling…" : "Yes, cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={() => setConfirmCancel(false)}
+                    className="text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                  >
+                    Keep order
+                  </button>
+                </div>
+              )}
+              {cancelError && (
+                <p role="alert" className="text-[var(--accent)] font-medium">
+                  {cancelError}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {status !== "CANCELLED" && (

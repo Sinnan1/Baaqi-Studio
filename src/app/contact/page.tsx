@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Custom Orders & Contact — BAAQI · باقی",
@@ -64,6 +65,24 @@ export default function ContactPage() {
                 <span className="text-[var(--ink)] font-medium">
                   Monday – Saturday, 11:00 AM – 8:00 PM PKT
                 </span>
+              </div>
+              <div className="pt-3 flex flex-wrap gap-3">
+                <a
+                  href={getMailtoUrl("BAAQI Custom Order Inquiry")}
+                  className="inline-flex items-center justify-center min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] text-xs uppercase tracking-[0.16em] hover:opacity-90 transition-opacity"
+                >
+                  Email {SUPPORT_EMAIL}
+                </a>
+                {getWhatsAppUrl("Hi BAAQI, I'd like to ask about a custom frame.") && (
+                  <a
+                    href={getWhatsAppUrl("Hi BAAQI, I'd like to ask about a custom frame.")!}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center min-h-11 px-5 bg-[var(--accent)] text-[var(--paper)] text-xs uppercase tracking-[0.16em] hover:bg-[var(--accent-soft)] transition-colors"
+                  >
+                    Message on WhatsApp
+                  </a>
+                )}
               </div>
             </div>
           </div>

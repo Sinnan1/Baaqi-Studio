@@ -8,11 +8,13 @@ import { getBag } from "@/lib/store";
 interface SiteHeaderProps {
   variant?: "overlay" | "solid" | "studio";
   sectionLabel?: string;
+  hideCta?: boolean;
 }
 
 export default function SiteHeader({
   variant = "solid",
   sectionLabel,
+  hideCta = false,
 }: SiteHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [bagCount, setBagCount] = useState(0);
@@ -138,7 +140,7 @@ export default function SiteHeader({
           >
             Bag <span className="text-[var(--accent)] tabular-nums">({bagCount})</span>
           </button>
-          {variant !== "studio" && (variant !== "overlay" || pastHero) && (
+          {!hideCta && variant !== "studio" && (variant !== "overlay" || pastHero) && (
             <Link
               href="/studio"
               className="hidden md:inline-flex items-center justify-center bg-[var(--accent)] text-[var(--paper)] text-[11px] uppercase tracking-[0.18em] font-medium px-5 py-2.5 hover:bg-[var(--accent-soft)] transition-all duration-300"

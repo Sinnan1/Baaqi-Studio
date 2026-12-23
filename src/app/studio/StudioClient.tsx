@@ -7,6 +7,7 @@ import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
 import { addBagItem } from "@/lib/store";
+import { trackEvent } from "@/lib/analytics";
 import {
   getFrameFamilies,
   getSkinSizePrice,
@@ -182,6 +183,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         return;
       }
       setUpload(payload.upload);
+      trackEvent("upload_photo", {
+        width: payload.upload.width,
+        height: payload.upload.height,
+        sizeCode: size.code,
+      });
       setLocalPreviewUrl((prev) => {
         if (prev === objectUrl) {
           URL.revokeObjectURL(objectUrl);
@@ -238,6 +244,14 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       uploadId: mode === "framed" ? upload?.id ?? null : null,
       artworkPreviewUrl: mode === "framed" ? upload?.previewUrl ?? null : null,
       accentHex: skin.accentHex,
+    });
+    trackEvent("add_to_cart", {
+      mouldingId: skin.id,
+      mouldingName: skin.name,
+      sizeCode: size.code,
+      mode,
+      value: price,
+      currency: "PKR",
     });
     setAddedFlash(true);
     setAddedSummary({

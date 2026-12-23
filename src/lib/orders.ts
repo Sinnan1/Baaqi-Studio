@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/http";
 import { signUploadToken } from "@/lib/auth";
 import { putObject, deleteObject } from "@/lib/storage";
+import { calculatePromoDiscount } from "@/lib/promos";
 import {
   getDefaultPaymentProvider,
   instructionsToConfig,
@@ -51,6 +52,8 @@ const orderItemSchema = z.object({
 
 const createOrderSchema = z.object({
   sandboxMethod: z.enum(["RAAST", "CYBERSOURCE"]).optional(),
+  promoCode: z.string().trim().max(40).optional().default(""),
+  orderNote: z.string().trim().max(400).optional().default(""),
   customer: z.object({
     name: z.string().trim().min(2, "Enter your full name.").max(120),
     email: z
@@ -260,9 +263,15 @@ export async function createOrderFromBag(
     (sum, it) => sum + (it.unitPricePkr as number) * (it.quantity as number),
     0
   );
+  const promo = input.promoCode
+    ? calculatePromoDiscount(input.promoCode, subtotalPkr)
+    : { rule: null, discountPkr: 0, error: null };
+  if (input.promoCode && promo.error) {
+    throw new ApiError(promo.error, 400);
+  }
   const shippingTier = shippingTierForCity(input.shipping.city);
   const shippingPkr = shippingRates()[shippingTier];
-  const totalPkr = subtotalPkr + shippingPkr;
+  const totalPkr = Math.max(0, subtotalPkr - promo.discountPkr + shippingPkr);
 
   const provider = getDefaultPaymentProvider();
 

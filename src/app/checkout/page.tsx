@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
+import { PaymentOptionLogos } from "@/components/PaymentLogos";
 import {
   clearBag,
   getBag,
@@ -17,12 +18,16 @@ import type {
   PaymentConfig,
   PublicOrder,
 } from "@/lib/order-types";
+import { calculatePromoDiscount, normalizePromoCode } from "@/lib/promos";
+import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
+import { trackEvent } from "@/lib/analytics";
 
 type FieldName = "name" | "email" | "phone" | "line1" | "city";
 
 const FIELD_ORDER: FieldName[] = ["name", "email", "phone", "line1", "city"];
 
 const PENDING_ORDER_KEY = "baaqi_pending_order_v1";
+const SAVED_CUSTOMER_KEY = "baaqi_customer_v1";
 
 const DEFAULT_RATES = { LAHORE: 450, NATIONWIDE: 850 } as const;
 
@@ -98,6 +103,13 @@ export default function CheckoutPage() {
   const [line1, setLine1] = useState("");
   const [line2, setLine2] = useState("");
   const [city, setCity] = useState("Lahore");
+  const [orderNote, setOrderNote] = useState("");
+  const [showNote, setShowNote] = useState(false);
+  const [hasSavedDetails, setHasSavedDetails] = useState(false);
+
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState("");
+  const [promoError, setPromoError] = useState<string | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<FieldName, string>>
@@ -124,6 +136,31 @@ export default function CheckoutPage() {
       window.removeEventListener("frame-atelier-store-update", sync);
       window.removeEventListener("storage", sync);
     };
+  }, []);
+
+  // Restore saved non-sensitive recipient details for returning customers.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(SAVED_CUSTOMER_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<{
+        name: string;
+        email: string;
+        phone: string;
+        line1: string;
+        line2: string;
+        city: string;
+      }>;
+      if (saved.name) setName(saved.name);
+      if (saved.email) setEmail(saved.email);
+      if (saved.phone) setPhone(saved.phone);
+      if (saved.line1) setLine1(saved.line1);
+      if (saved.line2) setLine2(saved.line2);
+      if (saved.city) setCity(saved.city);
+      if (saved.name || saved.email || saved.phone) setHasSavedDetails(true);
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   // Restore an unpaid order created in this tab so a refresh never leads to
@@ -228,9 +265,52 @@ export default function CheckoutPage() {
     (sum, item) => sum + item.unitPricePkr * item.quantity,
     0
   );
+  const promoResult = appliedPromo
+    ? calculatePromoDiscount(appliedPromo, subtotal)
+    : { rule: null, discountPkr: 0, error: null };
+  const discountPkr = promoResult.discountPkr;
   const shipping = items.length > 0 ? rates[tier] : 0;
-  const total = subtotal + shipping;
+  const total = Math.max(0, subtotal - discountPkr + shipping);
   const unitCount = items.reduce((sum, item) => sum + item.quantity, 0);
+
+  useEffect(() => {
+    if (ready && items.length > 0 && !createdOrder) {
+      trackEvent("begin_checkout", { value: total, items: unitCount, currency: "PKR" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  const handleApplyPromo = () => {
+    const code = normalizePromoCode(promoInput);
+    if (!code) {
+      setAppliedPromo("");
+      setPromoError(null);
+      return;
+    }
+    const result = calculatePromoDiscount(code, subtotal);
+    if (result.error) {
+      setAppliedPromo("");
+      setPromoError(result.error);
+      return;
+    }
+    setAppliedPromo(code);
+    setPromoError(null);
+  };
+
+  const handleClearSavedDetails = () => {
+    try {
+      window.localStorage.removeItem(SAVED_CUSTOMER_KEY);
+    } catch {
+      // ignore
+    }
+    setName("");
+    setEmail("");
+    setPhone("");
+    setLine1("");
+    setLine2("");
+    setCity("Lahore");
+    setHasSavedDetails(false);
+  };
 
   const clearFieldError = (field: FieldName) => {
     setFieldErrors((current) => {
@@ -292,6 +372,8 @@ export default function CheckoutPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sandboxMethod: method || undefined,
+          promoCode: appliedPromo || undefined,
+          orderNote: orderNote.trim() || undefined,
           customer: {
             name: name.trim(),
             email: email.trim(),
@@ -331,6 +413,26 @@ export default function CheckoutPage() {
       }
       const order = payload.order;
       const paymentConfig = payload.instructions;
+      try {
+        window.localStorage.setItem(
+          SAVED_CUSTOMER_KEY,
+          JSON.stringify({
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim(),
+            line1: line1.trim(),
+            line2: line2.trim(),
+            city: city.trim(),
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      trackEvent("purchase", {
+        transaction_id: order.orderCode,
+        value: order.totalPkr,
+        currency: "PKR",
+      });
       try {
         window.sessionStorage.setItem(
           PENDING_ORDER_KEY,
@@ -390,26 +492,33 @@ export default function CheckoutPage() {
     return (
       <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)]">
         {skipLink}
-        <SiteHeader variant="solid" sectionLabel="Checkout" />
+        <SiteHeader variant="solid" sectionLabel="Checkout" hideCta />
         <main
           id="checkout-main"
-          className="max-w-5xl mx-auto px-6 py-10 md:py-14 space-y-8"
+          className="max-w-[1440px] mx-auto px-[6vw] md:px-[7vw] py-8 md:py-10 space-y-8"
         >
-          <div className="space-y-2.5">
-            <p className="font-sans-ui text-[11px] uppercase tracking-[0.18em] text-[var(--ink-soft)]">
-              Step 2 of 2 · Payment
-            </p>
-            <h1 className="text-[clamp(2.4rem,5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.02em]">
-              Complete your transfer.
-            </h1>
-            <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[62ch] leading-relaxed">
-              Order{" "}
-              <strong className="text-[var(--ink)]">
-                {createdOrder.orderCode}
-              </strong>{" "}
-              is reserved. Send the exact total via Raast or bank transfer, then
-              upload your payment screenshot so our studio can verify it.
-            </p>
+          <div className="space-y-5">
+            <ol
+              aria-label="Checkout progress"
+              className="flex items-center gap-3 font-sans-ui text-[11px] uppercase tracking-[0.16em]"
+            >
+              <li className="text-[var(--ink-soft)]">01 · Details</li>
+              <li aria-hidden="true" className="h-px w-8 bg-[var(--ink)]/20" />
+              <li className="font-semibold text-[var(--accent)]">02 · Payment</li>
+            </ol>
+            <div className="space-y-2.5">
+              <h1 className="text-[clamp(2.4rem,4.8vw,3.8rem)] font-bold leading-[0.98] tracking-[-0.02em]">
+                Complete your transfer.
+              </h1>
+              <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[62ch] leading-relaxed">
+                Order{" "}
+                <strong className="text-[var(--ink)]">
+                  {createdOrder.orderCode}
+                </strong>{" "}
+                is reserved. Send the exact total via Raast or bank transfer, then
+                upload your payment screenshot so our studio can verify it.
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -470,11 +579,27 @@ export default function CheckoutPage() {
                 >
                   Edit details or add another frame
                 </button>
+                <a
+                  href={getMailtoUrl(`Help with order ${createdOrder.orderCode}`)}
+                  className="underline underline-offset-2 text-[var(--ink-soft)] hover:text-[var(--accent)]"
+                >
+                  Need help? Email {SUPPORT_EMAIL}
+                </a>
+                {getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`) && (
+                  <a
+                    href={getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`)!}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2 text-[var(--accent)] hover:opacity-80"
+                  >
+                    WhatsApp studio
+                  </a>
+                )}
               </p>
             </div>
 
-            <aside className="lg:col-span-5">
-              <div className="bg-white border border-[var(--ink)]/10 p-6 space-y-5 font-sans-ui lg:sticky lg:top-24">
+            <aside className="lg:col-span-5 lg:sticky lg:top-24">
+              <div className="border-t lg:border-t-0 lg:border-l border-[var(--ink)]/12 pt-6 lg:pt-0 lg:pl-10 space-y-5 font-sans-ui">
                 <div className="space-y-1">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-soft)]">
                     Order summary
@@ -607,38 +732,56 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)]">
       {skipLink}
-      <SiteHeader variant="solid" sectionLabel="Checkout" />
+      <SiteHeader variant="solid" sectionLabel="Checkout" hideCta />
       <main
         id="checkout-main"
-        className="max-w-5xl mx-auto px-6 py-10 md:py-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start"
+        className="max-w-[1440px] mx-auto px-[6vw] md:px-[7vw] py-8 md:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start"
       >
         <form
           onSubmit={handleSubmit}
           noValidate
           className="lg:col-span-7 space-y-6"
         >
-          <div className="space-y-2.5">
-            <p className="font-sans-ui text-[11px] uppercase tracking-[0.18em] text-[var(--ink-soft)]">
-              Step 1 of 2 · Delivery details
-            </p>
-            <h1 className="text-[clamp(2.4rem,5vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.02em]">
-              Prepaid Checkout
-            </h1>
-            <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[56ch] leading-relaxed">
-              Prepaid only. Choose your payment method below.
+          <div className="space-y-3">
+            <ol
+              aria-label="Checkout progress"
+              className="flex items-center gap-3 font-sans-ui text-[11px] uppercase tracking-[0.16em]"
+            >
+              <li className="font-semibold text-[var(--accent)]">01 · Details</li>
+              <li aria-hidden="true" className="h-px w-8 bg-[var(--ink)]/20" />
+              <li className="text-[var(--ink-soft)]/70">02 · Payment</li>
+            </ol>
+            <div className="space-y-1.5">
+              <h1 className="text-[clamp(2.2rem,4.2vw,3.4rem)] font-bold leading-[1.02] tracking-[-0.02em]">
+                Checkout
+              </h1>
+              <p className="font-sans-ui text-sm text-[var(--ink-soft)] max-w-[54ch] leading-relaxed">
+                Handcrafted in Lahore and delivered nationwide. Enter your delivery details below.
               </p>
+            </div>
           </div>
 
           <section
             aria-labelledby="checkout-recipient-heading"
-            className="bg-white border border-[var(--ink)]/10 p-6 space-y-4 font-sans-ui"
+            className="bg-white/75 border-t border-b border-[var(--ink)]/12 px-5 py-6 md:px-7 md:py-6 space-y-4 font-sans-ui"
           >
-            <h2
-              id="checkout-recipient-heading"
-              className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-soft)]"
-            >
-              1 · Recipient &amp; shipping
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="checkout-recipient-heading"
+                className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-soft)]"
+              >
+                1 · Recipient &amp; shipping
+              </h2>
+              {hasSavedDetails && (
+                <button
+                  type="button"
+                  onClick={handleClearSavedDetails}
+                  className="text-[11px] text-[var(--ink-soft)] underline underline-offset-2 hover:text-[var(--accent)]"
+                >
+                  Clear saved details
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field
                 id="checkout-name"
@@ -761,11 +904,51 @@ export default function CheckoutPage() {
                 }}
               />
             </div>
+            {!showNote && !orderNote ? (
+              <button
+                type="button"
+                onClick={() => setShowNote(true)}
+                className="text-xs text-[var(--ink-soft)] underline underline-offset-4 hover:text-[var(--accent)]"
+              >
+                + Add a gift note or delivery instruction
+              </button>
+            ) : (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="checkout-note"
+                    className="block text-xs font-medium text-[var(--ink)]"
+                  >
+                    Order note or gift message (optional)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderNote("");
+                      setShowNote(false);
+                    }}
+                    className="text-[11px] text-[var(--ink-soft)] hover:text-[var(--accent)]"
+                  >
+                    Hide
+                  </button>
+                </div>
+                <textarea
+                  id="checkout-note"
+                  rows={2}
+                  maxLength={400}
+                  value={orderNote}
+                  disabled={submitting}
+                  onChange={(e) => setOrderNote(e.target.value)}
+                  placeholder="Delivery instructions or a short card note for a gift…"
+                  className={`${inputClass} resize-y`}
+                />
+              </div>
+            )}
           </section>
 
           <section
             aria-labelledby="checkout-payment-heading"
-            className="bg-white border border-[var(--ink)]/10 p-6 space-y-3 font-sans-ui"
+            className="bg-white/75 border-t border-b border-[var(--ink)]/12 px-5 py-6 md:px-7 md:py-6 space-y-3.5 font-sans-ui"
           >
             <h2
               id="checkout-payment-heading"
@@ -780,12 +963,16 @@ export default function CheckoutPage() {
                 ["RAAST", "Raast QR · Safepay sandbox", "Requires Raast access on the sandbox account"],
               ] : []),
             ].map(([value, label, hint]) => (
-              <label key={value} className={`flex items-center gap-3 border p-4 cursor-pointer ${method === value ? "border-current bg-[var(--stone)]/40" : "border-black/15"}`}>
-                <input type="radio" name="payment" checked={method === value} value={value}
-                  disabled={submitting} onChange={() => setMethod(value)} />
-                <span className="text-sm font-semibold">{label}
-                  <span className="block text-xs font-normal mt-1">{hint}</span>
+              <label key={value} className={`flex items-start justify-between gap-4 border p-4 cursor-pointer transition-colors ${method === value ? "border-[var(--accent)] bg-[var(--stone)]/45" : "border-[var(--ink)]/15 hover:border-[var(--ink)]/35"}`}>
+                <span className="flex items-start gap-3.5 min-w-0">
+                  <input type="radio" name="payment" checked={method === value} value={value}
+                    disabled={submitting} onChange={() => setMethod(value)}
+                    className="mt-1 accent-[var(--accent)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--ink)]">{label}
+                    <span className="block text-xs font-normal text-[var(--ink-soft)] mt-1">{hint}</span>
+                  </span>
                 </span>
+                <PaymentOptionLogos method={value} />
               </label>
             ))}
           </section>
@@ -813,13 +1000,13 @@ export default function CheckoutPage() {
           </p>
         </form>
 
-        <aside className="lg:col-span-5">
-          <div className="bg-white border border-[var(--ink)]/10 p-6 space-y-5 font-sans-ui lg:sticky lg:top-24">
-            <div className="flex items-baseline justify-between gap-2">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24">
+          <div className="border-t lg:border-t-0 lg:border-l border-[var(--ink)]/12 pt-6 lg:pt-0 lg:pl-10 space-y-4 font-sans-ui">
+            <div className="flex items-baseline justify-between gap-2 pb-2.5 border-b border-[var(--ink)]/10">
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-soft)]">
                 Order summary
               </h2>
-              <span className="text-xs text-[var(--ink-soft)]">
+              <span className="text-xs text-[var(--ink-soft)] tabular-nums">
                 {unitCount} {unitCount === 1 ? "item" : "items"}
               </span>
             </div>
@@ -835,13 +1022,10 @@ export default function CheckoutPage() {
                 </Link>
               </p>
             ) : (
-              <ul className="space-y-4">
+              <ul className="divide-y divide-[var(--ink)]/10">
                 {items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex gap-3 pb-4 border-b border-[var(--ink)]/10 last:border-b-0 last:pb-0"
-                  >
-                    <div className="w-16 h-20 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
+                  <li key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="w-12 h-14 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-0.5">
                       {item.mode === "framed" && item.artworkPreviewUrl ? (
                         <img
                           src={item.artworkPreviewUrl}
@@ -851,14 +1035,14 @@ export default function CheckoutPage() {
                       ) : (
                         <span
                           aria-hidden="true"
-                          className="w-8 h-8 rounded-full border border-white/70 shadow-sm"
+                          className="w-6 h-6 rounded-full border border-white/70"
                           style={{
                             backgroundColor: item.accentHex || "#7b5a34",
                           }}
                         />
                       )}
                     </div>
-                    <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex justify-between gap-2">
                         <p className="text-sm font-medium text-[var(--ink)] truncate">
                           {item.mouldingName}
@@ -871,21 +1055,21 @@ export default function CheckoutPage() {
                         </p>
                       </div>
                       <p className="text-xs text-[var(--ink-soft)]">
-                        {item.mode === "framed" ? "Framed Print" : "Empty Frame"}{" "}
-                        · {item.sizeCode} · {item.orientation}
+                        {item.mode === "framed" ? "Framed" : "Empty"} ·{" "}
+                        {item.sizeCode} · {item.orientation}
                         {item.finishTag ? ` · ${item.finishTag}` : ""}
                       </p>
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <div className="inline-flex items-center border border-[var(--ink)]/15 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1 text-xs">
                           <button
                             type="button"
                             onClick={() => updateBagQty(item.id, -1)}
                             aria-label={`Decrease quantity of ${item.mouldingName}`}
-                            className="min-h-11 min-w-11 px-2.5 hover:bg-[var(--stone)] transition-colors"
+                            className="h-7 w-7 border border-[var(--ink)]/15 hover:bg-[var(--stone)] transition-colors"
                           >
                             −
                           </button>
-                          <span className="inline-block w-8 text-center tabular-nums">
+                          <span className="inline-block w-6 text-center tabular-nums">
                             {item.quantity}
                           </span>
                           <button
@@ -893,7 +1077,7 @@ export default function CheckoutPage() {
                             onClick={() => updateBagQty(item.id, 1)}
                             disabled={item.quantity >= 20}
                             aria-label={`Increase quantity of ${item.mouldingName}`}
-                            className="min-h-11 min-w-11 px-2.5 hover:bg-[var(--stone)] disabled:opacity-40 transition-colors"
+                            className="h-7 w-7 border border-[var(--ink)]/15 hover:bg-[var(--stone)] disabled:opacity-40 transition-colors"
                           >
                             +
                           </button>
@@ -901,7 +1085,7 @@ export default function CheckoutPage() {
                         <button
                           type="button"
                           onClick={() => removeBagItem(item.id)}
-                          className="min-h-11 px-2 text-xs text-[var(--ink-soft)] underline underline-offset-2 hover:text-[var(--accent)]"
+                          className="text-xs text-[var(--ink-soft)] hover:text-[var(--accent)] underline underline-offset-2"
                         >
                           Remove
                         </button>
@@ -913,6 +1097,52 @@ export default function CheckoutPage() {
             )}
 
             {items.length > 0 && (
+              <div className="flex gap-2 pt-3 border-t border-[var(--ink)]/10">
+                <input
+                  id="checkout-promo"
+                  aria-label="Discount code"
+                  type="text"
+                  value={promoInput}
+                  onChange={(e) => {
+                    setPromoInput(e.target.value);
+                    if (promoError) setPromoError(null);
+                  }}
+                  placeholder="Discount code (e.g. BAAQI10)"
+                  className="w-full min-h-10 border border-[var(--ink)]/18 bg-white px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-soft)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyPromo}
+                  className="min-h-10 px-4 border border-[var(--ink)]/20 bg-white text-[11px] uppercase tracking-[0.14em] font-medium hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
+                >
+                  Apply
+                </button>
+              </div>
+            )}
+            {promoError && (
+              <p role="alert" className="text-xs text-[var(--accent)] -mt-2">
+                {promoError}
+              </p>
+            )}
+            {appliedPromo && promoResult.rule && (
+              <div className="flex items-center justify-between text-xs text-[var(--accent)] -mt-2">
+                <span>
+                  Applied: <strong>{promoResult.rule.code}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedPromo("");
+                    setPromoInput("");
+                  }}
+                  className="underline underline-offset-2"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+
+            {items.length > 0 && (
               <dl className="space-y-2 text-sm pt-4 border-t border-[var(--ink)]/10">
                 <div className="flex justify-between text-[var(--ink-soft)]">
                   <dt>Subtotal</dt>
@@ -920,6 +1150,14 @@ export default function CheckoutPage() {
                     PKR {subtotal.toLocaleString("en-US")}
                   </dd>
                 </div>
+                {discountPkr > 0 && (
+                  <div className="flex justify-between text-[var(--accent)]">
+                    <dt>Discount ({appliedPromo})</dt>
+                    <dd className="tabular-nums">
+                      −PKR {discountPkr.toLocaleString("en-US")}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between text-[var(--ink-soft)]">
                   <dt>
                     {tier === "LAHORE"
@@ -953,6 +1191,20 @@ export default function CheckoutPage() {
               studio rider; all other cities ship by courier in a 5-ply
               glass-safe box.
             </p>
+            <ul className="border-t border-[var(--ink)]/10 pt-4 space-y-2 text-[11px] text-[var(--ink-soft)]">
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--accent)]" />
+                Archival prints cured &amp; framed by hand in Lahore
+              </li>
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--accent)]" />
+                48-hour free replacement if damaged in transit
+              </li>
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--accent)]" />
+                Uploaded photos stay strictly private to your order
+              </li>
+            </ul>
           </div>
         </aside>
       </main>
