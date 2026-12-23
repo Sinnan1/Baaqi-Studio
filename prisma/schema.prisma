@@ -189,6 +189,23 @@ model SampleArtwork {
   updatedAt DateTime @updatedAt
 }
 
+// Private partner files never enter consumer uploads or their preview routes.
+model YarrowArtwork {
+  id          String   @id @default(cuid())
+  reference   String   @unique
+  key         String   @unique
+  width       Int
+  height      Int
+  bytes       Int
+  state       String   @default("STAGING")
+  expiresAt   DateTime
+  // Checkout must reserve the row before starting payment.
+  reservedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([state, expiresAt])
+}
+
 model UploadedArtwork {
   id           String     @id @default(cuid())
   key          String     @unique
