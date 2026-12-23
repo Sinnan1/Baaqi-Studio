@@ -384,6 +384,10 @@ export default function CheckoutPage() {
             orientation: item.orientation,
             quantity: item.quantity,
             uploadId: item.mode === "framed" ? item.uploadId ?? null : null,
+            uploadToken: item.mode === "framed"
+              ? new URLSearchParams(item.artworkPreviewUrl?.split("?")[1]).get("token") ?? undefined
+              : undefined,
+            composition: item.mode === "framed" ? item.composition : undefined,
           })),
         }),
       });
@@ -613,10 +617,10 @@ export default function CheckoutPage() {
                     >
                       <div className="w-16 h-20 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
                         {item.mode === "framed" && item.artworkPreviewUrl ? (
-                          <img
+                          <BagPhoto
                             src={item.artworkPreviewUrl}
                             alt={`Uploaded photograph for ${item.mouldingName}`}
-                            className="w-full h-full object-cover"
+                            composition={item.printSnapshot?.composition}
                           />
                         ) : (
                           <span

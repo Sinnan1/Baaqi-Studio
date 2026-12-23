@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import AdminShell from "@/components/admin/AdminShell";
+import BagPhoto from "@/components/BagPhoto";
 import {
   ORDER_STATUS_LABELS,
   type AdminOrderDTO,
@@ -577,11 +578,23 @@ function OrderDetail({
           </h3>
           {order.items.map((item) => (
             <div key={item.id} className="flex items-start justify-between gap-3 border border-[var(--ink)]/10 p-3 font-sans-ui text-xs">
-              <div>
+              {item.artworkUrl && item.printSnapshot && (
+                <div className="flex w-16 h-20 shrink-0 items-center justify-center bg-[var(--stone)] p-1">
+                  <BagPhoto src={item.artworkUrl} composition={item.printSnapshot.composition}
+                    alt={`Print crop for ${item.mouldingName}`} />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
                 <p className="font-medium">{item.mouldingName}{item.finishTag ? ` · ${item.finishTag}` : ""}</p>
                 <p className="text-[11px] text-[var(--ink-soft)]">
                   {item.sizeCode} ({item.dimensionsMm}) · {item.orientation} · Qty {item.quantity}
                 </p>
+                {item.mode === "framed" && (
+                  <p className="mt-1 text-[11px] text-[var(--accent)]">
+                    {!item.printSnapshot ? "No saved crop" : item.printSnapshot.approvedAt
+                      ? "Crop approved" : "Crop saved · Awaiting approval"}
+                  </p>
+                )}
               </div>
               <span className="shrink-0 font-semibold tabular-nums">PKR {item.lineTotalPkr.toLocaleString()}</span>
             </div>

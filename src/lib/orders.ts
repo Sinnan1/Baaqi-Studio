@@ -6,6 +6,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/http";
 import { signUploadToken } from "@/lib/auth";
+import {
+  checkArtworkAccess, orderItemSchema, printSignature, printSnapshot, readPrintSnapshot,
+} from "@/lib/print-snapshot";
 import { putObject, deleteObject } from "@/lib/storage";
 import { calculatePromoDiscount } from "@/lib/promos";
 import {
@@ -40,15 +43,6 @@ function generateOrderCode(): string {
 export function normalizeOrderCode(code: string): string {
   return code.trim().toUpperCase();
 }
-
-const orderItemSchema = z.object({
-  mouldingId: z.string().trim().min(1, "A bag item is missing its moulding."),
-  sizeCode: z.string().trim().min(1, "A bag item is missing its size."),
-  mode: z.enum(["framed", "empty"]),
-  orientation: z.enum(["portrait", "landscape"]).default("portrait"),
-  quantity: z.number().int().min(1).max(20).default(1),
-  uploadId: z.string().trim().nullable().optional(),
-});
 
 const createOrderSchema = z.object({
   sandboxMethod: z.enum(["RAAST", "CYBERSOURCE"]).optional(),
@@ -120,6 +114,7 @@ function serializePublicOrder(
     lineTotalPkr: it.unitPricePkr * it.quantity,
     hasUpload: Boolean(it.uploadedArtworkId || it.sourcePhotoKey),
     artworkPreviewUrl: previewUrlForUpload(it.uploadedArtworkId),
+    printSnapshot: readPrintSnapshot(it.cropJson),
   }));
 
   return {
@@ -149,15 +144,12 @@ function serializePublicOrder(
   };
 }
 
-export async function createOrderFromBag(
-  raw: unknown
-): Promise<CreateOrderResponse> {
-  const input = createOrderSchema.parse(raw);
-
-  const mouldingIds = Array.from(new Set(input.items.map((i) => i.mouldingId)));
+async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
+  items.forEach(checkArtworkAccess);
+  const mouldingIds = Array.from(new Set(items.map((i) => i.mouldingId)));
   const uploadIds = Array.from(
     new Set(
-      input.items
+      items
         .map((i) => i.uploadId)
         .filter((id): id is string => Boolean(id))
     )
@@ -180,7 +172,7 @@ export async function createOrderFromBag(
 
   const lineItems: Prisma.OrderItemCreateWithoutOrderInput[] = [];
 
-  for (const item of input.items) {
+  for (const item of items) {
     const moulding = mouldingById.get(item.mouldingId);
     if (!moulding || !moulding.isActive || !moulding.railKey) {
       throw new ApiError(
@@ -214,28 +206,17 @@ export async function createOrderFromBag(
         ? rule?.framedPricePkr ?? size.framedPricePkr
         : rule?.emptyPricePkr ?? size.emptyPricePkr;
 
-    let uploadedArtworkId: string | null = null;
-    if (item.mode === "framed") {
-      if (!item.uploadId) {
-        throw new ApiError(
-          `Upload a photograph for ${moulding.name} before checking out.`,
-          400
-        );
-      }
-      const upload = uploadById.get(item.uploadId);
-      if (!upload) {
-        throw new ApiError(
-          "One of your uploaded photos could not be found. Please upload it again in the Studio.",
-          409
-        );
-      }
-      uploadedArtworkId = upload.id;
+    const upload = item.uploadId ? uploadById.get(item.uploadId) : undefined;
+    if (item.mode === "framed" && !upload) {
+      throw new ApiError(
+        "One of your uploaded photos could not be found. Please upload it again in the Studio.",
+        409
+      );
     }
 
-    const dimensionsMm =
-      item.orientation === "landscape"
-        ? `${size.innerHeightMm} × ${size.innerWidthMm} mm`
-        : `${size.innerWidthMm} × ${size.innerHeightMm} mm`;
+    const landscape = item.orientation === "landscape";
+    const widthMm = landscape ? size.innerHeightMm : size.innerWidthMm;
+    const heightMm = landscape ? size.innerWidthMm : size.innerHeightMm;
 
     lineItems.push({
       moulding: { connect: { id: moulding.id } },
@@ -248,16 +229,34 @@ export async function createOrderFromBag(
       finishTag: moulding.finishTag,
       sizeCode: size.code,
       sizeLabel: size.label,
-      dimensionsMm,
+      dimensionsMm: `${widthMm} × ${heightMm} mm`,
       printSource: item.mode === "framed" ? "DIRECT_UPLOAD" : null,
-      sourcePhotoKey: uploadedArtworkId
-        ? uploadById.get(uploadedArtworkId)?.key ?? null
-        : null,
-      uploadedArtwork: uploadedArtworkId
-        ? { connect: { id: uploadedArtworkId } }
-        : undefined,
+      sourcePhotoKey: upload?.key ?? null,
+      cropJson: upload ? printSnapshot(item, upload, { widthMm, heightMm }) : undefined,
+      uploadedArtwork: upload ? { connect: { id: upload.id } } : undefined,
     });
   }
+  return lineItems;
+}
+
+export async function approvePrint(raw: unknown) {
+  const { item } = z.strictObject({
+    confirmed: z.literal(true),
+    item: orderItemSchema.omit({ approval: true }),
+  }).parse(raw);
+  if (item.mode !== "framed" || !item.composition) {
+    throw new ApiError("Review a framed photograph before approval.", 400);
+  }
+  await prepareOrderItems([item]);
+  const approvedAt = new Date().toISOString();
+  return { approvedAt, signature: printSignature(item, approvedAt) };
+}
+
+export async function createOrderFromBag(
+  raw: unknown
+): Promise<CreateOrderResponse> {
+  const input = createOrderSchema.parse(raw);
+  const lineItems = await prepareOrderItems(input.items);
 
   const subtotalPkr = lineItems.reduce(
     (sum, it) => sum + (it.unitPricePkr as number) * (it.quantity as number),
@@ -459,6 +458,7 @@ function serializeAdminOrder(
     unitPricePkr: it.unitPricePkr,
     lineTotalPkr: it.unitPricePkr * it.quantity,
     uploadedArtworkId: it.uploadedArtworkId,
+    printSnapshot: readPrintSnapshot(it.cropJson),
     artworkUrl: it.uploadedArtworkId
       ? `/api/admin/uploads/${it.uploadedArtworkId}`
       : null,

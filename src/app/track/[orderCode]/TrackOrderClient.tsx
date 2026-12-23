@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import SandboxPayment from "@/components/SandboxPayment";
 import SiteHeader from "@/components/SiteHeader";
+import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
 import {
@@ -576,10 +577,10 @@ export default function TrackOrderClient({
               >
                 <div className="w-16 h-20 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
                   {item.mode === "framed" && item.artworkPreviewUrl ? (
-                    <img
+                    <BagPhoto
                       src={item.artworkPreviewUrl}
                       alt={`Uploaded photograph for ${item.mouldingName}`}
-                      className="w-full h-full object-cover"
+                      composition={item.printSnapshot?.composition}
                     />
                   ) : (
                     <span

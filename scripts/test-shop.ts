@@ -41,7 +41,7 @@ async function run(args: string[], cwd: string, env: NodeJS.ProcessEnv) {
   });
 }
 
-async function checkUpload() {
+async function checkUpload(testOrders: boolean) {
   const { POST } = await import("../src/app/api/uploads/route");
   const { prisma } = await import("../src/lib/db");
   const { getStorageDriver, readObjectBuffer, deleteObject } = await import("../src/lib/storage");
@@ -64,9 +64,17 @@ async function checkUpload() {
     const meta = await sharp(bytes).metadata();
     assert.deepEqual([meta.width, meta.height, meta.format], [360, 240, "jpeg"]);
     assert.deepEqual(bytes, await readFile(path.join(home, "media", row.key)));
-    await prisma.uploadedArtwork.delete({ where: { id: row.id } });
-    await deleteObject(row.key);
     console.log("PASS: synthetic upload, signed preview token, database and local media readback.");
+    try {
+      if (testOrders) {
+        const { checkOrderCrops } = await import("./check-order-crops");
+        assert.ok(token);
+        await checkOrderCrops(row.id, token);
+      }
+    } finally {
+      await prisma.uploadedArtwork.delete({ where: { id: row.id } });
+      await deleteObject(row.key);
+    }
   } finally {
     await prisma.$disconnect();
   }
@@ -156,7 +164,7 @@ async function main() {
       await run(["--conditions=react-server", "--import", "tsx", path.join(root, "prisma/seed.ts")], site, env);
       await writeFile(seeded, "example catalog only\n");
     }
-    await checkUpload();
+    await checkUpload(!serve);
     if (serve) {
       for (const file of ["src", "package.json", "tsconfig.json", "next.config.ts"]) await copy(file);
       console.log(`Test shop snapshot at ${origin}. Restart to refresh source changes.`);

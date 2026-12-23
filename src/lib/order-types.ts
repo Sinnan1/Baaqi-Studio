@@ -1,4 +1,5 @@
 import type { FrameSkin, FrameSizeSpec } from "@/lib/frames";
+import type { PrintSnapshot } from "@/lib/print-snapshot";
 
 export interface PaymentConfig {
   provider: string;
@@ -13,6 +14,7 @@ export interface PaymentConfig {
 }
 
 export interface PublicOrderItem {
+  printSnapshot: PrintSnapshot | null;
   id: string;
   mouldingName: string;
   finishTag: string | null;
@@ -139,6 +141,7 @@ export interface AdminFramesData {
 }
 
 export interface AdminOrderItemDTO {
+  printSnapshot: PrintSnapshot | null;
   id: string;
   mouldingName: string;
   finishTag: string | null;
