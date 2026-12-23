@@ -22,6 +22,7 @@ export interface FrameCanvasProps {
   className?: string;
 }
 
+const DETAIL_SCALE = 2.35;
 const imageCache = new Map<string, HTMLImageElement>();
 
 function loadCachedImage(src: string): Promise<HTMLImageElement> {
@@ -126,7 +127,7 @@ export default function FrameCanvas({
   onPickPhoto,
   onDropPhoto,
   hasPhoto,
-  cornerZoom = false,
+  cornerZoom,
   className = "",
 }: FrameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -150,6 +151,8 @@ export default function FrameCanvas({
     return () => cancelAnimationFrame(frame);
   }, [targetAngle]);
   const rotation = angle - targetAngle;
+  const inRoom = backdrop === "room";
+  const hasDetailView = cornerZoom !== undefined;
   const depthBufRef = useRef<HTMLCanvasElement | null>(null);
   const [pointer, setPointer] = useState({ x: 0.3, y: 0.25 });
   const [dragging, setDragging] = useState(false);
@@ -243,31 +246,34 @@ export default function FrameCanvas({
     const availH = Math.max(80, box.h - pad * 2);
     // A 1,100 mm console sets a constant scale across all sizes and orientations.
     const consoleWidth = Math.min(box.w * 0.84, box.h * 1.1);
-    const room = backdrop === "room";
     const rawW = realW + faceMm * 2;
     const rawH = realH + faceMm * 2;
     const fitScale = Math.min(availW / rawW, availH / rawH, 1.06 * previewScale);
-    const pxPerMm = room ? consoleWidth / 1100 : fitScale;
-
-    const innerW = Math.max(1, Math.round(realW * pxPerMm));
-    const innerH = Math.max(1, Math.round(realH * pxPerMm));
-    const thick = Math.max(room ? 1 : 14, Math.round(faceMm * pxPerMm));
+    // Keep one drawing in gallery coordinates. The wall and close-up are
+    // camera transforms of the same frame, including its photo hit area.
+    const pxPerMm = fitScale;
+    const innerW = Math.max(1, realW * pxPerMm);
+    const innerH = Math.max(1, realH * pxPerMm);
+    const thick = Math.max(hasDetailView ? 1 : 14, faceMm * pxPerMm);
 
     const outerW = innerW + thick * 2;
     const outerH = innerH + thick * 2;
     const cw = box.w;
     const ch = box.h;
 
-    const fx = Math.round((cw - outerW) / 2);
-    const fy = Math.round(ch * (room ? 0.375 : 0.5) - outerH / 2);
+    const fx = (cw - outerW) / 2;
+    const fy = (ch - outerH) / 2;
     const ix = fx + thick;
     const iy = fy + thick;
+    return { consoleWidth, availW, availH, pxPerMm, innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy };
+  }, [box, orientation, size, faceWidthOverrideMm, skin.faceWidthMm, previewScale, hasDetailView]);
 
-    const ox = Math.max(0, ((fx - 16) / cw) * 100).toFixed(2);
-    const oy = Math.max(0, ((fy - 16) / ch) * 100).toFixed(2);
-    return { consoleWidth, availW, availH, pxPerMm, innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy,
-      origin: cw && ch ? `${ox}% ${oy}%` : "center" };
-  }, [box, orientation, size, faceWidthOverrideMm, skin.faceWidthMm, previewScale, backdrop]);
+  // A shared origin and identical transform lists let CSS retarget even
+  // midway through a move without resetting the frame to the gallery.
+  const { cw, ch, fx, fy, consoleWidth, pxPerMm } = geometry;
+  const scale = cornerZoom ? DETAIL_SCALE : inRoom ? consoleWidth / (1100 * pxPerMm) : 1;
+  const x = cornerZoom ? Math.max(0, fx - 16) * (1 - scale) : cw * (1 - scale) / 2;
+  const y = cornerZoom ? Math.max(0, fy - 16) * (1 - scale) : ch * ((inRoom ? 0.375 : 0.5) - scale / 2);
 
   React.useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -278,8 +284,10 @@ export default function FrameCanvas({
     if (!ctx) return;
 
     const { innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy } = geometry;
-    const dpr =
-      Math.min(window.devicePixelRatio || 1, 2) * (cornerZoom ? 2.35 : 1);
+    // Reserve detail resolution once to avoid swapping buffers during a zoom.
+    const deviceScale = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = hasDetailView ? Math.min(3, deviceScale * DETAIL_SCALE) : deviceScale;
+    const shadowScale = dpr / deviceScale;
     const bufW = Math.round(cw * dpr);
     const bufH = Math.round(ch * dpr);
     if (canvas.width !== bufW) canvas.width = bufW;
@@ -295,7 +303,7 @@ export default function FrameCanvas({
     const sin = Math.abs(Math.sin(rotation));
     if (rotation) {
       // Fit the turning corners in Gallery. Room Wall keeps its physical scale.
-      const scale = backdrop === "room" ? 1 : Math.min(
+      const scale = inRoom ? 1 : Math.min(
         geometry.availW / (outerW * cos + outerH * sin),
         geometry.availH / (outerH * cos + outerW * sin),
         1.06 * previewScale / geometry.pxPerMm,
@@ -309,18 +317,18 @@ export default function FrameCanvas({
     // 1. Dual-layer realistic wall drop shadow
     ctx.save();
     ctx.shadowColor = "rgba(20, 16, 12, 0.24)";
-    ctx.shadowBlur = backdrop === "room" ? 18 : 38;
-    ctx.shadowOffsetX = 10;
-    ctx.shadowOffsetY = backdrop === "room" ? 9 : 18;
+    ctx.shadowBlur = 38 * shadowScale;
+    ctx.shadowOffsetX = 10 * shadowScale;
+    ctx.shadowOffsetY = 18 * shadowScale;
     ctx.fillStyle = "#2f241c";
     ctx.fillRect(fx, fy, outerW, outerH);
     ctx.restore();
 
     ctx.save();
     ctx.shadowColor = "rgba(20, 16, 12, 0.30)";
-    ctx.shadowBlur = 9;
-    ctx.shadowOffsetX = 2;
-    ctx.shadowOffsetY = 4;
+    ctx.shadowBlur = 9 * shadowScale;
+    ctx.shadowOffsetX = 2 * shadowScale;
+    ctx.shadowOffsetY = 4 * shadowScale;
     ctx.fillStyle = "#2f241c";
     ctx.fillRect(fx, fy, outerW, outerH);
     ctx.restore();
@@ -515,9 +523,9 @@ export default function FrameCanvas({
     showGlassSheen,
     lightStrength,
     faceWidthOverrideMm,
-    backdrop,
+    inRoom,
     previewScale,
-    cornerZoom,
+    hasDetailView,
     pointer,
     box.w,
     box.h,
@@ -533,12 +541,18 @@ export default function FrameCanvas({
 
   return (
     <>
-      {backdrop === "room" && (
-        <div aria-hidden="true" className="studio-console" style={{ width: geometry.consoleWidth }} />
-      )}
       <div
-        className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none"
-        style={{ transform: cornerZoom ? "scale(2.35)" : "none", transformOrigin: geometry.origin }}
+        aria-hidden="true"
+        className="studio-console"
+        style={{
+          width: consoleWidth,
+          opacity: inRoom ? 1 : 0,
+          transform: `translate(-50%, calc(-41.66667% + ${inRoom ? 0 : 28}px))`,
+        }}
+      />
+      <div
+        className="studio-camera absolute inset-0"
+        style={{ transform: `translate(${x}px, ${y}px) scale(${scale})` }}
         onPointerLeave={() => setPointer({ x: 0.3, y: 0.25 })}
         onPointerMove={handlePointerMove}
         onPointerDown={handlePointerMove}

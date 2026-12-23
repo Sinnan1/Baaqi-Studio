@@ -315,6 +315,7 @@ html:has(.studio-shell), html:has(.studio-header) {
 .studio-segment button, .studio-rotate {
   padding: 8px 14px;
   border-radius: 99px;
+  transition: background-color .28s cubic-bezier(0.22, 1, 0.36, 1), color .28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .studio-rotate { gap: 6px; }
 .studio-segment button:hover, .studio-rotate:hover { background: #e2dfd7; }
@@ -327,14 +328,31 @@ html:has(.studio-shell), html:has(.studio-header) {
   .studio-caption span:first-child { display: none; }
   .studio-caption span:last-child { display: inline; }
 }
-.studio-scene { position: relative; overflow: hidden; flex: 1; min-height: 220px; }
-.studio-wall { background: #f6f5f1; }
-.studio-wall .studio-scene {
+.studio-stage {
+  --view-motion: 560ms cubic-bezier(.32, 0, .18, 1);
+  transition: background-color var(--view-motion);
+}
+.studio-scene { position: relative; overflow: hidden; flex: 1; min-height: 220px; isolation: isolate; }
+.studio-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
   background:
     linear-gradient(124deg, transparent 18%, #fff7db55 22% 32%, transparent 36% 39%, #fff8e544 44% 60%, transparent 66%),
     radial-gradient(ellipse at 18% 25%, #eee7da, #d7cfc1 55%, #b6aa99);
+  transition: opacity var(--view-motion);
+}
+.studio-wall { background: #f6f5f1; }
+.studio-wall .studio-scene::before { opacity: 1; }
+.studio-camera {
+  transform-origin: top left;
+  transition: transform var(--view-motion);
 }
 .studio-console {
+  transition: transform var(--view-motion), opacity var(--view-motion);
   position: absolute;
   top: 75%;
   left: 50%;
@@ -342,6 +360,17 @@ html:has(.studio-shell), html:has(.studio-header) {
   aspect-ratio: 1100/720;
   background: url("/brand/studio-console.svg") center/contain no-repeat;
   pointer-events: none;
+  z-index: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-camera,
+  .studio-console,
+  .studio-scene::before,
+  .studio-stage,
+  .studio-segment button,
+  .studio-rotate {
+    transition: none;
+  }
 }
 .studio-stage canvas, .artwork-target { touch-action: pinch-zoom; }
 .artwork-target {
