@@ -1,5 +1,17 @@
 # Safepay Payments 2.0 sandbox
 
+## Yarrow checkout pilot
+
+Apply the artwork and checkout migrations to an isolated test database. Configure YARROW_CHECKOUT_TOKEN and the matching BAAQI_CHECKOUT_TOKEN on Yarrow Express. Use a separate secret from the catalog and import credentials. Configure SAFEPAY_RETURN_ORIGIN as the trusted BAAQI staging origin. Keep both customer gallery flags off until approved for testing.
+
+Yarrow rechecks photo access and source identity for quote and payment. BAAQI computes prices, quality flags and shipping. It validates the approved quote again while reserving artwork. One private checkout key maps to one order. A repeated request must resume that order. Card checkout opens in a separate tab and returns to /yarrow-return. The original gallery checks the payment report on focus and while visible. Closing Safepay does not cancel the order. Keep the private status link for recovery. Order codes alone cannot open these sessions.
+
+Use fictional contact details only. Sandbox orders are excluded from fulfilment. A captured payment records confirmationQueuedAt once. No mail worker is enabled. Before production, implement email dispatch and retries, enforce staff review in production tools and reconcile expired or declined trackers before releasing reservations. Reserved files intentionally survive temporary artwork cleanup. The current sandbox merchant supports hosted cards. Raast returned disabled during the Phase 5 capability check.
+
+Run `npm run test:yarrow-checkout` with disposable localhost PostgreSQL on port 55449. Provider calls are mocked by default. Setting TEST_YARROW_SANDBOX=1 creates an unpaid test tracker and verifies the hosted URL without opening it. This optional test needs sandbox credentials and network access. Never run it against a production merchant.
+
+## Standalone shop
+
 BAAQI checkout offers hosted cards and dynamic Raast QR alongside the default manual transfer. This covers the standalone storefront. Yarrow's lightbox and mobile Raast Request to Pay are separate work.
 
 ## Configuration

@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { loadEnv } from "./load-env";
+
+test("partner quotes, reservations and payment verification in disposable Postgres", async t => {
+  const { default: EmbeddedPostgres } = await import("embedded-postgres");
+  await mkdir(".data", { recursive: true });
+  const home = await mkdtemp(path.resolve(".data/yarrow-test-"));
+  const port = 55449;
+  const password = randomUUID();
+  const url = `postgresql://arttest:${password}@127.0.0.1:${port}/postgres`;
+  Object.assign(process.env, {
+    DATABASE_URL: url, DATABASE_URL_UNPOOLED: url, LOCAL_STORAGE_DIR: path.join(home, "storage"),
+    STORAGE_DRIVER: "local", YARROW_IMPORT_TOKEN: randomUUID(), YARROW_B2_REGION: "us-east-005",
+    YARROW_B2_BUCKET: "test-originals",
+  });
+  const pg = new EmbeddedPostgres({
+    databaseDir: path.join(home, "db"), user: "arttest", password, port,
+    persistent: false, autoRehydrateSymlinks: true, initdbFlags: ["--encoding=UTF8", "--locale=C"],
+    postgresFlags: ["-h", "127.0.0.1"], onLog: () => {}, onError: () => {},
+  });
+  await pg.initialise();
+  await pg.start();
+  const { prisma } = await import("../src/lib/db");
+  t.after(async () => {
+    await prisma.$disconnect();
+    await pg.stop();
+  });
+  const client = pg.getPgClient("postgres", "127.0.0.1");
+  await client.connect();
+  try {
+    for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
+      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout"]) {
+      await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
+    }
+  } finally { await client.end(); }
+  const liveSandbox = process.env.TEST_YARROW_SANDBOX === "1";
+  if (liveSandbox) loadEnv();
+  else Object.assign(process.env, { SAFEPAY_ENVIRONMENT: "sandbox", SAFEPAY_PUBLIC_KEY: "fixture",
+    SAFEPAY_SECRET_KEY: "fixture", SAFEPAY_WEBHOOK_SECRET: "fixture" });
+  Object.assign(process.env, { SHIPPING_LAHORE_PKR: "450", SAFEPAY_RETURN_ORIGIN: "http://localhost:3101" });
+  const { partnerCheckout } = await import("../src/lib/yarrow-checkout");
+  const { sandboxSession } = await import("../src/lib/safepay");
+  const { getPublicOrderByCode } = await import("../src/lib/orders");
+  const { FRAME_SIZES } = await import("../src/lib/frames");
+  const size = await prisma.frameSize.create({ data: FRAME_SIZES[2] });
+  const moulding = await prisma.frameMoulding.create({ data: {
+    slug: "oak", name: "Oak", railKey: "/skins/oak.png", family: { create: { name: "Classic", slug: "classic" } }
+  } });
+  const items = [];
+  for (const digit of ["1","2"]) {
+    const art = await prisma.yarrowArtwork.create({ data: {
+      reference: digit.repeat(64), key: "private/yarrow/" + digit, width: digit === "1" ? 500 : 4000,
+      height: 4500, bytes: 10000, state: "READY", expiresAt: new Date(Date.now()+60000),
+    } });
+    items.push({ artworkId: art.id, reference: art.reference, sizeId: size.id, mouldingId: moulding.id,
+      landscape: false, fit: digit === "2", quantity: 1, zoom: 1, x: 50, y: 50 });
+  }
+  const key = randomUUID();
+  const base = { items, key, action: "quote", delivery: { name: "Test Buyer", email: "buyer@example.test",
+    phone: "03000000000", address: "Test address only", city: "Lahore" } };
+  const run = (body: object) => partnerCheckout(body, "http://localhost:3101");
+  const summary = await run(base);
+  assert.ok("quote" in summary);
+  assert.deepEqual(summary.flagged, [true, false]);
+  assert.equal(summary.total, size.framedPricePkr * 2 + 450);
+  await assert.rejects(run({ ...base, items: [{ ...items[0], reference: items[1].reference }] }));
+  await assert.rejects(run({ ...base, action: "pay", quote: "0".repeat(64) }));
+  let captured = false;
+  let trackers = 0;
+  if (!liveSandbox) t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(new URL(url).host, "sandbox.api.getsafepay.com");
+    const tracker = { token: "track_fixture", environment: "sandbox", intent: "CYBERSOURCE" };
+    if (url.endsWith("/order/payments/v3/")) {
+      trackers++;
+      return Response.json({ data: { tracker, capabilities: { CYBERSOURCE: true } } });
+    }
+    if (url.endsWith("/passport/v1/token")) return Response.json({ data: "fixture" });
+    return Response.json({ data: { ...tracker, client: { api_key: "fixture" },
+      state: captured ? "TRACKER_ENDED" : "TRACKER_STARTED",
+      purchase_totals: { quote_amount: { currency: "PKR", amount: summary.total * 100 } } } });
+  });
+  const pay = { ...base, action: "pay", quote: summary.quote };
+  const result = await run(pay);
+  assert.ok("code" in result);
+  assert.equal(await getPublicOrderByCode(result.code), null);
+  await assert.rejects(sandboxSession(result.code, true, "http://localhost:3101"));
+  assert.equal(await prisma.yarrowArtwork.count({ where: { reservedAt: { not: null } } }), 2);
+  const duplicate = await run(pay);
+  assert.ok("code" in duplicate && duplicate.code === result.code);
+  const card = await run({ action: "card", key });
+  assert.ok("url" in card && card.url && new URL(card.url).host === "sandbox.api.getsafepay.com");
+  assert.equal(await prisma.order.count(), 1);
+  if (liveSandbox) return; // Never submit a card or simulate capture against Safepay.
+  assert.equal(trackers, 1);
+  captured = true;
+  await Promise.all([run({action:"status",key}), run({action:"status",key})]);
+  const order = await prisma.order.findFirstOrThrow();
+  assert.equal(order.status, "PAID");
+  assert.equal(order.reviewRequired, true);
+  assert.ok(order.confirmationQueuedAt);
+});

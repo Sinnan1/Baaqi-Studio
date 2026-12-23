@@ -13,6 +13,7 @@
     "test:storage": "tsx --test scripts/storage.test.ts",
     "test:crop": "tsx --test scripts/crop.test.ts",
     "test:yarrow": "node --conditions=react-server --import tsx --test scripts/yarrow-artwork.test.ts",
+    "test:yarrow-checkout": "node --conditions=react-server --import tsx --test scripts/yarrow-checkout.test.ts",
     "prune:yarrow": "tsx scripts/prune-yarrow.ts",
     "test:bag": "tsx --test scripts/bag.test.ts",
     "test:shop": "node --conditions=react-server --import tsx scripts/test-shop.ts",

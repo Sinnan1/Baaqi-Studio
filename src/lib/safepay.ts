@@ -113,16 +113,19 @@ async function reconcile(payment: Payment) {
     if (!changed.count) return;
     const updated = await tx.order.updateMany({
       where: { id: order.id, paymentProvider: sandbox, status: "PENDING_PAYMENT", totalPkr: payment.amountPkr },
-      data: { status: "PAID", paymentVerifiedAt: now, paymentVerifiedBy: sandbox, paymentRef: providerRef },
+      data: { status: "PAID", paymentVerifiedAt: now, paymentVerifiedBy: sandbox, paymentRef: providerRef,
+        ...(order.partnerCheckoutHash ? { confirmationQueuedAt: now } : {}) },
     });
     if (!updated.count) throw new ApiError("Order changed during verification.", 409);
   });
   return true;
 }
 
-export async function sandboxSession(orderCode: string, openCard: boolean, origin: string) {
+export async function sandboxSession(orderCode: string, openCard: boolean, origin: string, partnerHash?: string) {
   const payment = await findPayment({ order: { orderCode } });
-  if (!payment) throw new ApiError("Sandbox order not found.", 404);
+  if (!payment || (payment.order.partnerCheckoutHash ?? undefined) !== partnerHash) {
+    throw new ApiError("Sandbox order not found.", 404);
+  }
   if (await reconcile(payment)) return { paid: true };
   if (payment.order.paymentMethod === "RAAST") {
     const qr = qrSchema.parse(payment.rawPayload);
@@ -134,7 +137,7 @@ export async function sandboxSession(orderCode: string, openCard: boolean, origi
       !(process.env.SAFEPAY_RETURN_ORIGIN && /^https:\/\/[^/]+$/.test(base))) {
     throw new ApiError("Set SAFEPAY_RETURN_ORIGIN for hosted checkout.", 503);
   }
-  const back = base + "/track/" + encodeURIComponent(orderCode);
+  const back = base + (partnerHash ? "/yarrow-return" : "/track/" + encodeURIComponent(orderCode));
   const client = new Safepay(credentials().secret, { authType: "secret", host });
   const url = client.checkout.createCheckoutUrl({
     env: "sandbox", tbt: await passport(), tracker: payment.providerRef!,

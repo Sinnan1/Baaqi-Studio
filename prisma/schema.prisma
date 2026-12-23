@@ -225,6 +225,10 @@ model Order {
   user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   status              OrderStatus       @default(PENDING_PAYMENT)
   partnerSource       String? // e.g. "yarrowweddings"
+  partnerCheckoutHash String? @unique
+  partnerQuoteHash    String?
+  reviewRequired      Boolean @default(false)
+  confirmationQueuedAt DateTime?
   customerName        String
   customerEmail       String
   customerPhone       String

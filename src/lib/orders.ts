@@ -30,7 +30,7 @@ import type {
 
 const ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
-function generateOrderCode(): string {
+export function generateOrderCode(): string {
   const year = new Date().getFullYear();
   const bytes = crypto.randomBytes(8);
   let code = "";
@@ -347,7 +347,7 @@ export async function getPublicOrderByCode(
       payments: { orderBy: { createdAt: "desc" } },
     },
   });
-  if (!order) return null;
+  if (!order || order.partnerCheckoutHash) return null;
   return serializePublicOrder(order, true);
 }
 
