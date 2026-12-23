@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import AdminShell from "@/components/admin/AdminShell";
 import FrameCanvas from "@/components/FrameCanvas";
 import FamilySelector from "@/components/admin/FamilySelector";
@@ -22,7 +21,6 @@ const labelTextClass = "font-medium text-[var(--ink)]";
 const PREVIEW_SIZE_CODES = ["5x7", "A4", "A3"];
 
 export default function NewMouldingClient() {
-  const router = useRouter();
   const [data, setData] = useState<AdminFramesData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -386,7 +384,9 @@ export default function NewMouldingClient() {
       } else {
         params.set("created", "1");
       }
-      router.push(`/admin/frames?${params.toString()}`);
+      // Force a full navigation so the newly created moulding & revalidated
+      // catalog always load cleanly (avoids stuck soft-navigation / bfcache).
+      window.location.assign(`/admin/frames?${params.toString()}`);
     } catch (err) {
       console.error("Create moulding failed:", err);
       const isAbort =
