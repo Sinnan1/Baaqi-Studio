@@ -9,8 +9,11 @@ export interface PrintCrop {
 
 type Artwork = { width: number; height: number };
 type Opening = { widthMm: number; heightMm: number };
-// A one-pixel span can round just below 1 after normalization and zoom.
-const MIN_PIXEL_SPAN = 1 - 1e-9;
+// Normalization and database JSON serialization can shift the final decimal.
+// Treat a billionth of a source pixel as rounding noise at pixel boundaries.
+const PIXEL_EPSILON = 1e-9;
+const MIN_PIXEL_SPAN = 1 - PIXEL_EPSILON;
+const roundPixel = (value: number) => Math.round(value + PIXEL_EPSILON);
 
 /** A very wide upload may have only a few rows left after resizing. */
 export function maxPhotoZoom(image: Artwork, print: Opening) {
@@ -57,7 +60,8 @@ export function resolvePrintCrop(image: Artwork, print: Opening, crop = createCr
   validateDimensions(image, print);
   const { x, y, width, height } = crop;
   if (crop.version !== 1 || ![x, y, width, height].every(Number.isFinite) ||
-      x < 0 || y < 0 || x + width > 1 || y + height > 1 ||
+      x < 0 || y < 0 || (x + width - 1) * image.width > PIXEL_EPSILON ||
+      (y + height - 1) * image.height > PIXEL_EPSILON ||
       width * image.width < MIN_PIXEL_SPAN || height * image.height < MIN_PIXEL_SPAN) {
     throw new RangeError("Invalid crop bounds or version");
   }
@@ -69,11 +73,11 @@ export function resolvePrintCrop(image: Artwork, print: Opening, crop = createCr
   }
 
   // Round size separately from position so panning cannot gain or lose a pixel.
-  const w = Math.round(sourceWidth);
-  const h = Math.round(sourceHeight);
+  const w = roundPixel(sourceWidth);
+  const h = roundPixel(sourceHeight);
   const pixels = {
-    left: Math.min(image.width - w, Math.round(x * image.width)),
-    top: Math.min(image.height - h, Math.round(y * image.height)),
+    left: Math.min(image.width - w, roundPixel(x * image.width)),
+    top: Math.min(image.height - h, roundPixel(y * image.height)),
     width: w,
     height: h,
   };

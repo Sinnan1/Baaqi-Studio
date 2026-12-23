@@ -57,6 +57,13 @@ export async function checkOrderCrops(uploadId: string, uploadToken: string) {
     }
     assert.equal(await prisma.order.count({ where: { customerEmail: customer.email } }), 0);
 
+    const emptyResponse = await submit(empty);
+    assert.equal(emptyResponse.status, 201);
+    const emptyOrder = (await emptyResponse.json()).order;
+    assert.equal(emptyOrder.items.length, 1);
+    assert.equal(emptyOrder.items[0].printSnapshot, null);
+    assert.equal(emptyOrder.items[0].artworkPreviewUrl, null);
+
     const response = await submit(signed, { ...item, composition: right }, empty);
     assert.equal(response.status, 201);
     const { order } = await response.json();

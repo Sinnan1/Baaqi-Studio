@@ -51,10 +51,10 @@ Depends on 04 · Medium · `src/lib/store.ts`, `src/components/BagDrawer.tsx`, `
 
 Depends on 02, 05 · Medium · `prisma/schema.prisma`, `prisma/migrations/`, `src/lib/order-types.ts`, `src/lib/orders.ts`, `src/app/api/orders/route.ts`
 
-- [ ] Add backward-compatible item fields. Check upload authorization, bounds, aspect ratio and approval against the ordered configuration. Stage enforcement until task 07.
-- [ ] Verify — Reject tampered inputs. Round-trip two crops, read a legacy order and submit an empty frame in staging.
+- [x] Save versioned per-item snapshots in the existing nullable `cropJson` field. Verify upload access, crop bounds, physical dimensions and optional approval. Unreviewed items keep a null approval timestamp until Task 07.
+- [x] Verify — Isolated PostgreSQL tests rejected invalid requests before writes and covered two distinct crops, an empty-only order and historical rows. Chrome verified exact source pixels after checkout and both thumbnails on the tracking page.
 
-- [ ] **Checkpoint** — Record editing and persistence results and complete the checks above.
+- [x] **Checkpoint** — Isolated build, typecheck, focused lint, shop, bag, crop, storage and Safepay tests passed. Repository lint still flags two unrelated errors in NanoBananaPipeline and NewMouldingClient. The missing catalog profile depth migration was applied to the test database only.
 
 ## Workshop proof
 

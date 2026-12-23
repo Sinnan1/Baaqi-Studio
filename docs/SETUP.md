@@ -12,8 +12,8 @@ Use **Node 22** with dependencies installed and the Prisma client generated. Lea
 
 | Command | Result |
 | --- | --- |
-| `npm run test:shop` | Start test PostgreSQL, migrate, seed the example catalog once, upload a synthetic image, verify its signature and stored bytes, remove that fixture and stop. |
-| `npm run dev:shop` | Run the same checks and serve a snapshot at [the isolated studio](http://127.0.0.1:3101/studio). Stop with Ctrl+C and relaunch to pick up source edits. |
+| `npm run test:shop` | Start test PostgreSQL, migrate, seed the example catalog once and verify a synthetic upload. Check approval, distinct order crops, empty frames, invalid requests and legacy orders. Remove the test fixtures and stop. |
+| `npm run dev:shop` | Run the startup and upload checks without placing orders, then serve a snapshot at [the isolated studio](http://127.0.0.1:3101/studio). Stop with Ctrl+C and relaunch to pick up source edits. |
 
 Run one command at a time. Use a separate browser profile for testing so admin cookies stay separate. Only use synthetic customer details, photos and payment proofs.
 

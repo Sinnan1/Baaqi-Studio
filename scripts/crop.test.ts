@@ -36,6 +36,17 @@ test("a saved zoomed crop survives a JSON round trip at the bottom right", () =>
   assert.equal(result.ppi, 190.5);
 });
 
+test("database decimal drift preserves half-pixel boundaries and flush edges", () => {
+  const crop = createCrop(photo, portrait, { zoom: 2 });
+  const expected = resolvePrintCrop(photo, portrait, crop).pixels;
+  const drifted = { ...crop, x: crop.x - Number.EPSILON };
+  assert.deepEqual(resolvePrintCrop(photo, portrait, drifted).pixels, expected);
+  const edge = createCrop(photo, portrait, { focusX: 1 });
+  const right = { ...edge, x: edge.x + Number.EPSILON };
+  assert.deepEqual(resolvePrintCrop(photo, portrait, right).pixels,
+    resolvePrintCrop(photo, portrait, edge).pixels);
+});
+
 test("all catalog openings stay inside extreme photos and panning preserves resolution", () => {
   for (const { innerWidthMm: w, innerHeightMm: h } of FRAME_SIZES) {
     for (const print of [{ widthMm: w, heightMm: h }, { widthMm: h, heightMm: w }]) {
