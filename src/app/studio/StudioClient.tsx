@@ -699,7 +699,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
               <span aria-hidden="true">↻</span> Rotate
             </button>
-            {print && !uploading && (
+            {print && !uploading ? (
               <button type="button" className="studio-adjust" aria-haspopup="dialog"
                 onClick={() => setEditingPhoto(true)}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -708,6 +708,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                 </svg>
                 Adjust photo
               </button>
+            ) : (
+              <p className="studio-caption font-sans-ui text-xs text-[var(--ink-soft)]">
+                <span>Click or drop a photo inside the frame to preview</span>
+                <span>Tap inside the frame to preview your photo</span>
+              </p>
             )}
           </div>
         </section>
