@@ -533,7 +533,10 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   );
 
   return (
-    <div className="studio-shell pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col">
+    <div
+      data-dock-open={dockOpen || undefined}
+      className="studio-shell pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col"
+    >
       <input
         ref={photoPicker}
         hidden
@@ -553,11 +556,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         {/* Live Canvas Stage */}
         <section
           aria-label="Live frame preview"
-          className={`studio-stage relative min-h-0 flex flex-col overflow-hidden ${
+          className={`studio-stage relative flex-1 min-h-0 flex flex-col overflow-hidden ${
             view === "Room Wall" ? "studio-wall" : "bg-[#eeebe2]"
           }`}
         >
-          <div className="studio-stage-tools font-sans-ui">
+          <div className="studio-stage-tools shrink-0 relative z-20 font-sans-ui">
             <p className={dockOpen ? "max-lg:hidden" : "max-lg:text-[11px] max-lg:leading-snug"}>
               {size.code} {mode === "framed" ? "Print" : "Opening"} ({widthMm} × {heightMm} mm) ·{" "}
               Outer {widthMm + border} × {heightMm + border} mm · {faceInches} in moulding
@@ -572,7 +575,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
 
           {/* min-height keeps the preview usable on short landscape phones
               (the page scrolls there instead of clipping the frame). */}
-          <div className="studio-scene">
+          <div className="studio-scene flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
             <FrameCanvas
               skin={skin}
               size={size}
@@ -589,7 +592,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             />
           </div>
 
-          <div className="studio-stage-foot font-sans-ui">
+          <div
+            className={`studio-stage-foot shrink-0 relative z-20 font-sans-ui ${
+              dockOpen ? "max-lg:hidden" : ""
+            }`}
+          >
             <button type="button" className="studio-rotate" aria-label="Rotate frame"
               onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
               <span aria-hidden="true">↻</span> Rotate
@@ -719,20 +726,15 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               </span>
             </span>
           </button>
-          {dockOpen && (
-            <p className="mt-1 text-[11.5px] text-[var(--ink-soft)] leading-snug line-clamp-1">
-              {skin.subtitle}
-            </p>
-          )}
         </div>
 
         {/* 2) Scrollable middle: visible only when expanded */}
         {dockOpen && (
           <div
             id="studio-dock-controls"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-2.5"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
           >
-            <div className="space-y-3">{controls}</div>
+            <div className="space-y-2.5">{controls}</div>
           </div>
         )}
 

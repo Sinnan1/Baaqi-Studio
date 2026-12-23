@@ -260,11 +260,11 @@ export default function FrameCanvas({
     const faceMm = faceWidthOverrideMm ?? skin.faceWidthMm;
 
     const isNarrow = box.w < 460;
-    const pad = previewScale > 1 ? (isNarrow ? 10 : 20) : (isNarrow ? 22 : 44);
+    const pad = previewScale > 1 ? (isNarrow ? 12 : 20) : (isNarrow ? 22 : 44);
     const availW = Math.max(80, box.w - pad * 2);
     const availH = Math.max(80, box.h - pad * 2);
     // A 1,100 mm console sets a constant scale across all sizes and orientations.
-    const consoleWidth = Math.min(box.w * 0.84, box.h * 1.1);
+    const consoleWidth = Math.min(box.w * 0.84, box.h * (isNarrow ? 0.96 : 1.1));
     const rawW = realW + faceMm * 2;
     const rawH = realH + faceMm * 2;
     const pxPerMm = Math.min(availW / rawW, availH / rawH, 1.06 * previewScale);
@@ -283,15 +283,22 @@ export default function FrameCanvas({
     const fy = (ch - outerH) / 2;
     const ix = fx + thick;
     const iy = fy + thick;
-    return { consoleWidth, availW, availH, pxPerMm, innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy };
+    return { isNarrow, consoleWidth, availW, availH, pxPerMm, innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy };
   }, [box, orientation, size, faceWidthOverrideMm, skin.faceWidthMm, previewScale, hasDetailView]);
 
   // A shared origin and identical transform lists let CSS retarget even
   // midway through a move without resetting the frame to the gallery.
-  const { cw, ch, fx, fy, consoleWidth, pxPerMm } = geometry;
+  const { isNarrow, cw, ch, fx, fy, thick, consoleWidth, pxPerMm } = geometry;
   const scale = cornerZoom ? DETAIL_SCALE : inRoom ? consoleWidth / (1100 * pxPerMm) : 1;
-  const x = cornerZoom ? Math.max(0, fx - 16) * (1 - scale) : cw * (1 - scale) / 2;
-  const y = cornerZoom ? Math.max(0, fy - 16) * (1 - scale) : ch * ((inRoom ? 0.375 : 0.5) - scale / 2);
+  // Center the zoomed mitered corner horizontally (and in the upper-middle vertically)
+  // so the corner joint sits cleanly in the middle of the preview box at every size.
+  const scaledThick = thick * scale;
+  const cornerScreenX = cw / 2 - scaledThick / 2;
+  const cornerScreenY = Math.max(20, Math.min(ch * 0.36 - scaledThick / 2, ch - scaledThick - 24));
+  const x = cornerZoom ? cornerScreenX - fx * scale : cw * (1 - scale) / 2;
+  const y = cornerZoom
+    ? cornerScreenY - fy * scale
+    : ch * ((inRoom ? (isNarrow ? 0.36 : 0.375) : 0.5) - scale / 2);
 
   React.useLayoutEffect(() => {
     const canvas = canvasRef.current;
