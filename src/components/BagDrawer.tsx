@@ -1,11 +1,16 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
+import BagPhoto from "./BagPhoto";
+import PhotoEditor from "./PhotoEditor";
+import { createCrop } from "@/lib/crop";
 import {
   getBag,
   removeBagItem,
+  updateBagCrop,
   updateBagQty,
+  type BagComposition,
   type BagItem,
 } from "@/lib/store";
 
@@ -15,14 +20,29 @@ interface BagDrawerProps {
 }
 
 export default function BagDrawer({ open, onClose }: BagDrawerProps) {
-  const [items, setItems] = useState<BagItem[]>([]);
-  const [pendingOrderCode, setPendingOrderCode] = useState<string | null>(null);
+  return open ? <OpenBag onClose={onClose} /> : null;
+}
+
+function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
+  const [items, setItems] = useState<BagItem[]>(getBag);
+  const [pendingOrderCode] = useState(() => {
+    try {
+      const raw = window.sessionStorage.getItem("baaqi_pending_order_v1");
+      const code = raw && JSON.parse(raw)?.orderCode;
+      return typeof code === "string" ? code : null;
+    } catch {
+      return null;
+    }
+  });
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
-  const openerRef = useRef<HTMLElement | null>(null);
+  const [legacy, setLegacy] = useState<Record<string, BagComposition>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = items.find(item => item.id === editingId);
+  const composition = editing && (editing.composition ?? legacy[editing.id]);
+  const closeDrawer = useEffectEvent(onClose);
 
   useEffect(() => {
     const sync = () => setItems(getBag());
-    sync();
     window.addEventListener("frame-atelier-store-update", sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -32,36 +52,24 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    try {
-      const raw = window.sessionStorage.getItem("baaqi_pending_order_v1");
-      if (raw) {
-        const saved = JSON.parse(raw) as { orderCode?: string };
-        setPendingOrderCode(saved.orderCode ?? null);
-      } else {
-        setPendingOrderCode(null);
-      }
-    } catch {
-      setPendingOrderCode(null);
-    }
-    openerRef.current = document.activeElement as HTMLElement | null;
+    const opener = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("dialog"))) {
+        closeDrawer();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      openerRef.current?.focus();
+      opener?.focus();
     };
-  }, [open, onClose]);
+  }, []);
 
   const subtotal = items.reduce(
     (sum, item) => sum + item.unitPricePkr * item.quantity,
     0
   );
   const unitCount = items.reduce((s, i) => s + i.quantity, 0);
-
-  if (!open) return null;
 
   return (
     <div
@@ -143,13 +151,24 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                         Re-upload photo
                       </Link>
                     ) : (
-                      <img
+                      <BagPhoto
                         src={item.artworkPreviewUrl}
                         alt={`Uploaded photograph for ${item.mouldingName}`}
+                        composition={item.composition ?? legacy[item.id]}
+                        onLoad={image => {
+                          if (item.composition || legacy[item.id]) return;
+                          // Older lines stored the opening as a label and no image dimensions.
+                          const match = /^(\d+) × (\d+) mm$/.exec(item.dimensionsMm);
+                          if (!match) return;
+                          const source = { width: image.naturalWidth, height: image.naturalHeight };
+                          const opening = { widthMm: Number(match[1]), heightMm: Number(match[2]) };
+                          if (!opening.widthMm || !opening.heightMm) return;
+                          const crop = createCrop(source, opening);
+                          setLegacy(prev => ({ ...prev, [item.id]: { ...source, ...opening, crop } }));
+                        }}
                         onError={() =>
                           setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))
                         }
-                        className="w-full h-full object-cover"
                       />
                     )
                   ) : (
@@ -183,7 +202,13 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                     {item.dimensionsMm}
                     {item.finishTag ? ` · ${item.finishTag}` : ""}
                   </p>
-                  <div className="flex items-center justify-between mt-3">
+                  {item.artworkPreviewUrl && !brokenThumbs[item.id] && (item.composition ?? legacy[item.id]) && (
+                    <button type="button" aria-haspopup="dialog" onClick={() => setEditingId(item.id)}
+                      className="min-h-11 text-xs font-medium text-[var(--accent)] underline underline-offset-4">
+                      Edit crop
+                    </button>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
                     <div className="inline-flex items-center border border-[var(--ink)]/15 text-xs">
                       <button
                         type="button"
@@ -206,7 +231,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                         +
                       </button>
                     </div>
-                    <span className="w-[124px] shrink-0 text-right text-sm font-semibold tabular-nums text-[var(--ink)]">
+                    <span className="ml-auto shrink-0 text-right text-sm font-semibold tabular-nums text-[var(--ink)]">
                       PKR{" "}
                       {(item.unitPricePkr * item.quantity).toLocaleString(
                         "en-US"
@@ -251,6 +276,24 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
           </div>
         </div>
       </aside>
+      {editing?.artworkPreviewUrl && composition && (
+        <PhotoEditor
+          photo={{ ...composition, previewUrl: editing.artworkPreviewUrl }}
+          widthMm={composition.widthMm} heightMm={composition.heightMm}
+          initial={{
+            zoom: 1 / Math.max(composition.crop.width, composition.crop.height),
+            focusX: composition.crop.x + composition.crop.width / 2,
+            focusY: composition.crop.y + composition.crop.height / 2,
+          }}
+          saveLabel="Save to bag"
+          onCancel={() => setEditingId(null)}
+          onSave={adjustment => {
+            const crop = createCrop(composition, composition, adjustment);
+            if (!updateBagCrop(editing.id, { ...composition, crop })) return false;
+            setEditingId(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -11,7 +11,8 @@ interface Props {
   widthMm: number;
   heightMm: number;
   initial?: PhotoAdjustment;
-  onSave: (value: PhotoAdjustment) => void;
+  saveLabel?: string;
+  onSave: (value: PhotoAdjustment) => void | false;
   onCancel: () => void;
 }
 
@@ -30,7 +31,7 @@ function gesture(points: Map<number, Point>) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
 }
 
-export default function PhotoEditor({ photo, widthMm, heightMm, initial, onSave, onCancel }: Props) {
+export default function PhotoEditor({ photo, widthMm, heightMm, initial, saveLabel = "Save preview", onSave, onCancel }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -41,6 +42,7 @@ export default function PhotoEditor({ photo, widthMm, heightMm, initial, onSave,
   }));
   const [loading, setLoading] = useState<"loading" | "ready" | "error">("loading");
   const [dragging, setDragging] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const crop = createCrop(photo, opening, draft);
   const { pixels, quality, ppi } = resolvePrintCrop(photo, opening, crop);
   const percent = Math.round(draft.zoom * 100);
@@ -155,6 +157,7 @@ export default function PhotoEditor({ photo, widthMm, heightMm, initial, onSave,
           ))}
         </div>
         <div className="photo-info">
+          {saveFailed && <p role="alert">Crop not saved. Check browser storage and try again.</p>}
           <p>{widthMm} × {heightMm} mm · {Math.floor(ppi)} ppi</p>
           <p role="status" data-low={quality === "low"}>{quality === "low"
             ? "Low resolution. Print may look soft."
@@ -163,7 +166,9 @@ export default function PhotoEditor({ photo, widthMm, heightMm, initial, onSave,
       </div>
       <footer>
         <button type="button" onClick={onCancel}>Cancel</button>
-        <button type="button" disabled={loading !== "ready"} onClick={() => onSave(draft)}>Save preview</button>
+        <button type="button" disabled={loading !== "ready"} onClick={() => {
+          if (onSave(draft) === false) setSaveFailed(true);
+        }}>{saveLabel}</button>
       </footer>
     </dialog>
   );

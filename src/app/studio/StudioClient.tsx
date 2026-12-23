@@ -8,7 +8,8 @@ import { createCrop, maxPhotoZoom, resolvePrintCrop } from "@/lib/crop";
 import FrameCanvas from "@/components/FrameCanvas";
 import PhotoEditor, { type PhotoAdjustment } from "@/components/PhotoEditor";
 import FrameSwatch from "@/components/FrameSwatch";
-import { addBagItem } from "@/lib/store";
+import { addBagItem, type BagComposition } from "@/lib/store";
+import BagPhoto from "@/components/BagPhoto";
 import { trackEvent } from "@/lib/analytics";
 import {
   getFrameFamilies,
@@ -66,6 +67,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [addedFlash, setAddedFlash] = useState(false);
+  const [bagError, setBagError] = useState(false);
   const [addedSummary, setAddedSummary] = useState<{
     mouldingName: string;
     finishTag?: string;
@@ -73,6 +75,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     mode: ProductMode;
     priceLabel: string;
     previewUrl: string | null;
+    composition?: BagComposition;
   } | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const dockHeaderRef = useRef<HTMLDivElement>(null);
@@ -230,7 +233,9 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     if (mode !== "framed" || !upload || localPreviewUrl) return null;
     const opening = { widthMm, heightMm };
     const zoom = Math.min(adjustment?.zoom ?? 1, maxPhotoZoom(upload, opening));
-    return resolvePrintCrop(upload, opening, createCrop(upload, opening, { ...adjustment, zoom }));
+    const crop = createCrop(upload, opening, { ...adjustment, zoom });
+    const composition = { width: upload.width, height: upload.height, ...opening, crop };
+    return { ...resolvePrintCrop(upload, opening, crop), composition };
   }, [mode, upload, localPreviewUrl, widthMm, heightMm, adjustment]);
   const lowResolution = print?.quality === "low";
   const quality = !print || print.quality === "high" ? "" : lowResolution
@@ -240,7 +245,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
 
   const handleAddToBag = () => {
     if (!canAddToBag) return;
-    addBagItem({
+    const savedBag = addBagItem({
       mouldingId: skin.id,
       mouldingName: skin.name,
       finishTag: skin.finishTag,
@@ -252,8 +257,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       unitPricePkr: price,
       uploadId: mode === "framed" ? upload?.id ?? null : null,
       artworkPreviewUrl: mode === "framed" ? upload?.previewUrl ?? null : null,
+      composition: print?.composition,
       accentHex: skin.accentHex,
     });
+    setBagError(!savedBag);
+    if (!savedBag) return;
     trackEvent("add_to_cart", {
       mouldingId: skin.id,
       mouldingName: skin.name,
@@ -270,6 +278,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       mode,
       priceLabel,
       previewUrl: mode === "framed" ? upload?.previewUrl ?? null : null,
+      composition: print?.composition,
     });
     window.setTimeout(() => setAddedFlash(false), 1800);
   };
@@ -612,6 +621,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
 
   const purchase = (
     <div className="studio-purchase">
+      {bagError && (
+        <p role="alert" className="text-xs text-[var(--accent)]">
+          Bag not saved. Check browser storage and try again.
+        </p>
+      )}
       <div className="flex items-center justify-between gap-2 text-xs">
         <span>{size.code} · {mode === "framed" ? "Framed Print" : "Empty Frame"} · Front Glass</span>
         <strong className="text-base tabular-nums">{priceLabel}</strong>
@@ -907,10 +921,10 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             <div className="flex items-center gap-4 bg-white border border-[var(--ink)]/10 p-4">
               <div className="w-14 h-16 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
                 {addedSummary.previewUrl ? (
-                  <img
+                  <BagPhoto
                     src={addedSummary.previewUrl}
                     alt=""
-                    className="w-full h-full object-cover"
+                    composition={addedSummary.composition}
                   />
                 ) : (
                   <span

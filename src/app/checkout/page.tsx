@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
+import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
 import { PaymentOptionLogos } from "@/components/PaymentLogos";
@@ -92,20 +93,36 @@ function Field({
   );
 }
 
+function readSavedCustomer() {
+  const empty = { name: "", email: "", phone: "", line1: "", line2: "", city: "Lahore" };
+  if (typeof window === "undefined") return empty;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SAVED_CUSTOMER_KEY) ?? "null");
+    const details = { ...empty };
+    for (const key of Object.keys(empty) as (keyof typeof empty)[]) {
+      if (typeof saved?.[key] === "string" && saved[key]) details[key] = saved[key];
+    }
+    return details;
+  } catch {
+    return empty;
+  }
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const [items, setItems] = useState<BagItem[]>([]);
   const [ready, setReady] = useState(false);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [line1, setLine1] = useState("");
-  const [line2, setLine2] = useState("");
-  const [city, setCity] = useState("Lahore");
+  const [saved] = useState(readSavedCustomer);
+  const [name, setName] = useState(saved.name);
+  const [email, setEmail] = useState(saved.email);
+  const [phone, setPhone] = useState(saved.phone);
+  const [line1, setLine1] = useState(saved.line1);
+  const [line2, setLine2] = useState(saved.line2);
+  const [city, setCity] = useState(saved.city);
   const [orderNote, setOrderNote] = useState("");
   const [showNote, setShowNote] = useState(false);
-  const [hasSavedDetails, setHasSavedDetails] = useState(false);
+  const [hasSavedDetails, setHasSavedDetails] = useState(Boolean(saved.name || saved.email || saved.phone));
 
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState("");
@@ -137,31 +154,6 @@ export default function CheckoutPage() {
       window.removeEventListener("frame-atelier-store-update", sync);
       window.removeEventListener("storage", sync);
     };
-  }, []);
-
-  // Restore saved non-sensitive recipient details for returning customers.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(SAVED_CUSTOMER_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as Partial<{
-        name: string;
-        email: string;
-        phone: string;
-        line1: string;
-        line2: string;
-        city: string;
-      }>;
-      if (saved.name) setName(saved.name);
-      if (saved.email) setEmail(saved.email);
-      if (saved.phone) setPhone(saved.phone);
-      if (saved.line1) setLine1(saved.line1);
-      if (saved.line2) setLine2(saved.line2);
-      if (saved.city) setCity(saved.city);
-      if (saved.name || saved.email || saved.phone) setHasSavedDetails(true);
-    } catch {
-      // ignore storage errors
-    }
   }, []);
 
   // Restore an unpaid order created in this tab so a refresh never leads to
@@ -1036,7 +1028,7 @@ export default function CheckoutPage() {
                             Re-upload
                           </Link>
                         ) : (
-                          <img
+                          <BagPhoto
                             src={item.artworkPreviewUrl}
                             alt={`Uploaded photograph for ${item.mouldingName}`}
                             onError={() =>
@@ -1045,7 +1037,7 @@ export default function CheckoutPage() {
                                 [item.id]: true,
                               }))
                             }
-                            className="w-full h-full object-cover"
+                            composition={item.composition}
                           />
                         )
                       ) : (

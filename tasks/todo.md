@@ -44,8 +44,8 @@ Depends on 03 · Medium · `src/app/studio/StudioClient.tsx`, `src/components/Ph
 
 Depends on 04 · Medium · `src/lib/store.ts`, `src/components/BagDrawer.tsx`, `src/app/studio/StudioClient.tsx`
 
-- [ ] Persist crop per line. Restore edits after refresh, keep different crops separate and handle old bags gracefully.
-- [ ] Verify — Add the same upload twice with different crops. Edit one and verify the other stays unchanged.
+- [x] Persist a normalized crop per framed line. Show matching Studio, bag and checkout thumbnails. Restore edits after refresh and let older bag items start with a centered crop.
+- [x] Verify — Chrome confirmed independent edits, matching quantity increments, mobile reload, Escape and focus restoration, storage failures and legacy recovery. All three bag tests, TypeScript and the isolated build passed. Lint reported 0 errors and 18 warnings. Order storage follows in Task 06.
 
 ### 06 · Store approved order snapshots
 

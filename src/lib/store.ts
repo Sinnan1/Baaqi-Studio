@@ -1,6 +1,36 @@
 "use client";
 
 import type { Orientation, ProductMode } from "@/lib/frames";
+import { resolvePrintCrop, type PrintCrop } from "@/lib/crop";
+
+export interface BagComposition {
+  width: number;
+  height: number;
+  widthMm: number;
+  heightMm: number;
+  crop: PrintCrop;
+}
+
+function validComposition(value?: BagComposition) {
+  if (!value?.crop) return undefined;
+  try {
+    resolvePrintCrop(value, value, value.crop);
+    return value;
+  } catch {
+    // Keep the rest of the bag usable if stored crop data is unreadable.
+    return undefined;
+  }
+}
+
+function sameComposition(a?: BagComposition, b?: BagComposition) {
+  if (!a || !b) return a === b;
+  if (a.width !== b.width || a.height !== b.height ||
+      a.widthMm !== b.widthMm || a.heightMm !== b.heightMm) return false;
+  const first = resolvePrintCrop(a, a, a.crop).pixels;
+  const second = resolvePrintCrop(b, b, b.crop).pixels;
+  return first.left === second.left && first.top === second.top &&
+    first.width === second.width && first.height === second.height;
+}
 
 export interface BagItem {
   id: string;
@@ -18,6 +48,7 @@ export interface BagItem {
   uploadId?: string | null;
   /** Tokenised preview URL for the uploaded artwork. */
   artworkPreviewUrl?: string | null;
+  composition?: BagComposition;
   /** Swatch colour for compact empty-frame previews. */
   accentHex?: string;
 }
@@ -52,6 +83,7 @@ function safeRead(): BagItem[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(isBagItem).map((item) => ({
       ...item,
+      composition: item.mode === "framed" ? validComposition(item.composition) : undefined,
       quantity: Math.max(1, Math.min(MAX_QTY, Math.round(item.quantity))),
     }));
   } catch {
@@ -60,12 +92,13 @@ function safeRead(): BagItem[] {
 }
 
 function safeWrite(items: BagItem[]) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(BAG_KEY, JSON.stringify(items));
     window.dispatchEvent(new Event(STORE_EVENT));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
 }
 
@@ -82,7 +115,7 @@ export function getBag(): BagItem[] {
 
 export function addBagItem(
   item: Omit<BagItem, "id" | "quantity">
-): BagItem[] {
+): BagItem[] | null {
   const bag = getBag();
   const existing = bag.find(
     (b) =>
@@ -90,7 +123,8 @@ export function addBagItem(
       b.sizeCode === item.sizeCode &&
       b.mode === item.mode &&
       b.orientation === item.orientation &&
-      (b.uploadId ?? null) === (item.uploadId ?? null)
+      (b.uploadId ?? null) === (item.uploadId ?? null) &&
+      sameComposition(b.composition, item.composition)
   );
   if (existing) {
     const next = bag.map((b) =>
@@ -98,8 +132,7 @@ export function addBagItem(
         ? { ...b, quantity: Math.min(MAX_QTY, b.quantity + 1) }
         : b
     );
-    safeWrite(next);
-    return next;
+    return safeWrite(next) ? next : null;
   }
   const newItem: BagItem = {
     ...item,
@@ -107,8 +140,15 @@ export function addBagItem(
     quantity: 1,
   };
   const next = [newItem, ...bag];
-  safeWrite(next);
-  return next;
+  return safeWrite(next) ? next : null;
+}
+
+export function updateBagCrop(id: string, composition: BagComposition): boolean {
+  const bag = getBag();
+  const item = bag.find(line => line.id === id);
+  if (item?.mode !== "framed" || !validComposition(composition)) return false;
+  // Preserve identity and quantity, even when an edit matches another line.
+  return safeWrite(bag.map(line => line.id === id ? { ...line, composition } : line));
 }
 
 export function updateBagQty(id: string, delta: number): BagItem[] {
