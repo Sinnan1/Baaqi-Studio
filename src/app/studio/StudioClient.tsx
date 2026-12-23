@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PHOTO_MAX_BYTES } from "@/lib/photo-limit";
 import FrameCanvas from "@/components/FrameCanvas";
@@ -55,9 +56,19 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   );
   const [view, setView] = useState<"Gallery" | "Room Wall" | "Corner Detail">("Gallery");
   const [upload, setUpload] = useState<UploadedPhoto | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [addedFlash, setAddedFlash] = useState(false);
+  const [addedSummary, setAddedSummary] = useState<{
+    mouldingName: string;
+    finishTag?: string;
+    sizeCode: string;
+    mode: ProductMode;
+    priceLabel: string;
+    previewUrl: string | null;
+  } | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const dockHeaderRef = useRef<HTMLDivElement>(null);
   const dockBackdropRef = useRef<HTMLDivElement>(null);
@@ -87,7 +98,13 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const price = getSkinSizePrice(skin, size, mode);
   const faceInches = (skin.faceWidthMm / 25.4).toFixed(1).replace(/\.0$/, "");
 
-  const artworkSrc = upload?.previewUrl ?? "/samples/lahore.jpg";
+  const artworkSrc = localPreviewUrl ?? upload?.previewUrl ?? "/samples/lahore.jpg";
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+    };
+  }, [localPreviewUrl]);
 
   // Auto-fallback to the first available/in-stock size when switching mouldings
   const selectSkinByIdx = (nextIdx: number) => {
@@ -113,30 +130,81 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     }
     setUploadError(null);
     setUploading(true);
+    setUploadProgress(0);
+    const objectUrl = URL.createObjectURL(file);
+    setLocalPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return objectUrl;
+    });
+
     try {
       const form = new FormData();
       form.append("photo", file);
-      const res = await fetch("/api/uploads", { method: "POST", body: form });
-      const payload = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        upload?: UploadedPhoto;
-        error?: string;
-      };
-      if (!res.ok || !payload.ok || !payload.upload) {
+      const { status, payload } = await new Promise<{
+        status: number;
+        payload: {
+          ok?: boolean;
+          upload?: UploadedPhoto;
+          error?: string;
+        };
+      }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/uploads");
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && event.total > 0) {
+            setUploadProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+          }
+        };
+        xhr.onload = () => {
+          let parsed: { ok?: boolean; upload?: UploadedPhoto; error?: string } = {};
+          try {
+            parsed = JSON.parse(xhr.responseText || "{}");
+          } catch {
+            parsed = {};
+          }
+          resolve({ status: xhr.status, payload: parsed });
+        };
+        xhr.onerror = () => reject(new Error("network"));
+        xhr.send(form);
+      });
+
+      if (status < 200 || status >= 300 || !payload.ok || !payload.upload) {
         setUploadError(
           payload.error || "Upload failed. Please try another photograph."
         );
+        setLocalPreviewUrl((prev) => {
+          if (prev === objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            return null;
+          }
+          return prev;
+        });
         return;
       }
       setUpload(payload.upload);
+      setLocalPreviewUrl((prev) => {
+        if (prev === objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          return null;
+        }
+        return prev;
+      });
       // The server normalizes EXIF orientation before returning pixel dimensions.
       setOrientation(payload.upload.width > payload.upload.height ? "landscape" : "portrait");
     } catch {
       setUploadError(
         "Network error while uploading. Please check your connection and try again."
       );
+      setLocalPreviewUrl((prev) => {
+        if (prev === objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          return null;
+        }
+        return prev;
+      });
     } finally {
       setUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -172,8 +240,25 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       accentHex: skin.accentHex,
     });
     setAddedFlash(true);
+    setAddedSummary({
+      mouldingName: skin.name,
+      finishTag: skin.finishTag,
+      sizeCode: size.code,
+      mode,
+      priceLabel,
+      previewUrl: mode === "framed" ? upload?.previewUrl ?? null : null,
+    });
     window.setTimeout(() => setAddedFlash(false), 1800);
   };
+
+  useEffect(() => {
+    if (!addedSummary) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAddedSummary(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [addedSummary]);
 
   // The header bar stays in normal flow so the stage always reserves its real
   // height; opening slides it up while the controls sheet follows beneath it.
@@ -471,13 +556,27 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   );
 
   const photoStatus = (
-    <div className="studio-photo-status" role="status">
+    <div className="studio-photo-status" role="status" aria-live="polite">
       {mode === "framed" && (
         <>
-          <span className={uploadError || lowResolution ? "text-[var(--accent)]" : ""}>
-            {uploadError || quality}
-          </span>
-          {upload && (
+          {uploading ? (
+            <span className="inline-flex items-center gap-2 text-[var(--ink)]">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0"
+              />
+              <span>
+                {uploadProgress >= 100
+                  ? "Preparing print preview…"
+                  : `Uploading photo… ${uploadProgress}%`}
+              </span>
+            </span>
+          ) : (
+            <span className={uploadError || lowResolution ? "text-[var(--accent)]" : ""}>
+              {uploadError || quality}
+            </span>
+          )}
+          {upload && !uploading && (
             <button type="button" className="shrink-0 underline underline-offset-4"
               disabled={uploading} onClick={() => photoPicker.current?.click()}>
               Change photo
@@ -494,10 +593,32 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         <span>{size.code} · {mode === "framed" ? "Framed Print" : "Empty Frame"} · Front Glass</span>
         <strong className="text-base tabular-nums">{priceLabel}</strong>
       </div>
-      <button type="button" disabled={!stockOk || uploading || addedFlash}
-        onClick={framedNeedsUpload ? () => photoPicker.current?.click() : handleAddToBag}>
-        {!stockOk ? "Out of Stock" : uploading ? "Uploading…" : addedFlash ? "Added to Bag"
-          : framedNeedsUpload ? "Upload Photo to Continue" : "Add to Bag — " + priceLabel}
+      <button
+        type="button"
+        disabled={!stockOk || uploading || addedFlash}
+        onClick={framedNeedsUpload ? () => photoPicker.current?.click() : handleAddToBag}
+        className={uploading ? "relative overflow-hidden !bg-[var(--ink)]/90" : ""}
+      >
+        {uploading && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 bg-[var(--accent)] transition-[width] duration-150 ease-out"
+            style={{ width: `${Math.max(4, uploadProgress)}%` }}
+          />
+        )}
+        <span className="relative z-10">
+          {!stockOk
+            ? "Out of Stock"
+            : uploading
+              ? uploadProgress >= 100
+                ? "Finishing print preview…"
+                : `Securing your photo · ${uploadProgress}%`
+              : addedFlash
+                ? "Added to Bag"
+                : framedNeedsUpload
+                  ? "Upload Photo to Continue"
+                  : "Add to Bag — " + priceLabel}
+        </span>
       </button>
     </div>
   );
@@ -549,7 +670,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               orientation={orientation}
               mode={mode}
               artworkSrc={artworkSrc}
-              hasPhoto={!!upload}
+              hasPhoto={!!upload || !!localPreviewUrl}
               onPickPhoto={uploading ? undefined : () => photoPicker.current?.click()}
               onDropPhoto={handleUpload}
               backdrop={view === "Room Wall" ? "room" : "gallery"}
@@ -703,6 +824,107 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
           <div className="space-y-6">{controls}</div>
         </div>
       </div>
+
+      {addedSummary && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans-ui"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="added-to-bag-title"
+        >
+          <div
+            className="absolute inset-0 bg-[var(--ink)]/45 backdrop-blur-[2px]"
+            onClick={() => setAddedSummary(null)}
+          />
+          <div className="relative z-10 w-full max-w-md bg-[var(--paper)] border border-[var(--ink)]/15 shadow-2xl p-6 md:p-8 space-y-6">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--accent)] font-medium">
+                  Added to bag
+                </p>
+                <h2
+                  id="added-to-bag-title"
+                  className="text-2xl md:text-3xl font-bold tracking-tight text-[var(--ink)]"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Ready for checkout?
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddedSummary(null)}
+                aria-label="Close confirmation"
+                className="min-h-10 px-2 text-xs uppercase tracking-widest text-[var(--ink-soft)] hover:text-[var(--accent)]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex items-center gap-4 bg-white border border-[var(--ink)]/10 p-4">
+              <div className="w-14 h-16 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
+                {addedSummary.previewUrl ? (
+                  <img
+                    src={addedSummary.previewUrl}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="w-7 h-7 rounded-full border border-white/70"
+                    style={{ backgroundColor: skin.accentHex || "#7b5a34" }}
+                  />
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-sm font-semibold text-[var(--ink)] truncate">
+                  {addedSummary.mouldingName}
+                </p>
+                <p className="text-xs text-[var(--ink-soft)]">
+                  {addedSummary.mode === "framed" ? "Framed Print" : "Empty Frame"} ·{" "}
+                  {addedSummary.sizeCode}
+                  {addedSummary.finishTag ? ` · ${addedSummary.finishTag}` : ""}
+                </p>
+                <p className="text-sm font-semibold tabular-nums text-[var(--ink)] pt-0.5">
+                  {addedSummary.priceLabel}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <Link
+                href="/checkout"
+                onClick={() => setAddedSummary(null)}
+                className="flex items-center justify-center gap-2.5 w-full min-h-12 bg-[var(--accent)] hover:bg-[var(--accent-soft)] text-[var(--paper)] text-sm font-medium tracking-wide transition-colors"
+              >
+                <span>Proceed to Checkout</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddedSummary(null);
+                  setUpload(null);
+                  setUploadError(null);
+                  if (mode === "framed") {
+                    setTimeout(() => photoPicker.current?.click(), 120);
+                  }
+                }}
+                className="w-full min-h-11 border border-[var(--ink)]/20 hover:border-[var(--accent)] hover:text-[var(--accent)] text-sm font-medium text-[var(--ink)] transition-colors"
+              >
+                {mode === "framed" ? "Frame Another Photo" : "Add Another Frame"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddedSummary(null)}
+                className="w-full py-2 text-xs text-[var(--ink-soft)] hover:text-[var(--ink)] underline-offset-4 hover:underline"
+              >
+                Keep adjusting this frame
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

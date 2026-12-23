@@ -4,7 +4,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import FrameSwatch from "@/components/FrameSwatch";
 import { getCatalogSafe } from "@/lib/catalog";
-import { getFrameFamilies } from "@/lib/frames";
+import { getFrameFamilies, getSkinSizePrice } from "@/lib/frames";
 
 export const metadata: Metadata = {
   title: "Moulding Library — BAAQI · باقی",
@@ -88,13 +88,23 @@ export default async function FramesPage() {
                         <p className="font-sans-ui text-sm text-[var(--ink-soft)]">
                           {skin.name}
                         </p>
-                        <div className="pt-2">
+                        <div className="pt-2 flex items-center justify-between gap-3">
                           <Link
                             href={`/studio?moulding=${encodeURIComponent(skin.slug)}`}
                             className="inline-flex items-center gap-2 font-sans-ui text-xs uppercase tracking-[0.16em] text-[var(--accent)] hover:underline underline-offset-4"
                           >
                             Try in Studio <span aria-hidden="true">↗</span>
                           </Link>
+                          {catalog.sizes.length > 0 && (
+                            <span className="font-sans-ui text-xs text-[var(--ink-soft)] tabular-nums">
+                              From PKR{" "}
+                              {Math.min(
+                                ...catalog.sizes.map((s) =>
+                                  getSkinSizePrice(skin, s, "framed")
+                                )
+                              ).toLocaleString("en-US")}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </article>

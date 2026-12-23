@@ -433,8 +433,9 @@ export default function CheckoutPage() {
                     Upload your payment screenshot
                   </h2>
                   <p className="font-sans-ui text-sm text-[var(--ink-soft)] leading-relaxed">
-                    We match every transfer by hand before production begins.
-                    Your screenshot stays private to the BAAQI studio.
+                    We match every transfer by hand before production begins —
+                    usually within 2 hours during studio hours. Your screenshot
+                    stays private to the BAAQI studio.
                   </p>
                 </div>
                 <PaymentProofUpload
@@ -443,15 +444,32 @@ export default function CheckoutPage() {
                 />
               </section>
 
-              <p className="font-sans-ui text-xs text-[var(--ink-soft)]">
-                Already uploaded?{" "}
-                <Link
-                  href={`/track/${encodeURIComponent(createdOrder.orderCode)}`}
-                  className="underline underline-offset-2 text-[var(--ink)] hover:text-[var(--accent)]"
+              <p className="font-sans-ui text-xs text-[var(--ink-soft)] flex flex-wrap gap-x-5 gap-y-2">
+                <span>
+                  Already uploaded?{" "}
+                  <Link
+                    href={`/track/${encodeURIComponent(createdOrder.orderCode)}`}
+                    className="underline underline-offset-2 text-[var(--ink)] hover:text-[var(--accent)]"
+                  >
+                    View order tracking
+                  </Link>
+                  .
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      window.sessionStorage.removeItem(PENDING_ORDER_KEY);
+                    } catch {
+                      // ignore
+                    }
+                    setCreatedOrder(null);
+                    setInstructions(null);
+                  }}
+                  className="underline underline-offset-2 text-[var(--ink-soft)] hover:text-[var(--accent)]"
                 >
-                  View order tracking
-                </Link>
-                .
+                  Edit details or add another frame
+                </button>
               </p>
             </div>
 
@@ -921,10 +939,19 @@ export default function CheckoutPage() {
               </dl>
             )}
 
+            {items.length > 0 && (
+              <Link
+                href="/studio"
+                className="block text-center text-xs uppercase tracking-[0.14em] text-[var(--accent)] hover:underline underline-offset-4 pt-2"
+              >
+                + Add another frame
+              </Link>
+            )}
+
             <p className="text-[11px] leading-relaxed text-[var(--ink-soft)]">
               Shipping is calculated from your city. Lahore orders arrive by
-              studio rider; all other cities ship by courier in 4-layer
-              glass-safe packaging.
+              studio rider; all other cities ship by courier in a 5-ply
+              glass-safe box.
             </p>
           </div>
         </aside>

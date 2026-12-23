@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   getBag,
@@ -16,6 +16,7 @@ interface BagDrawerProps {
 
 export default function BagDrawer({ open, onClose }: BagDrawerProps) {
   const [items, setItems] = useState<BagItem[]>([]);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const sync = () => setItems(getBag());
@@ -30,11 +31,15 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
+    openerRef.current = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      openerRef.current?.focus();
+    };
   }, [open, onClose]);
 
   const subtotal = items.reduce(
@@ -120,7 +125,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                     <button
                       type="button"
                       onClick={() => removeBagItem(item.id)}
-                      className="text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]"
+                      className="min-h-11 px-2 -mr-2 -my-2 text-xs text-[var(--ink-soft)] hover:text-[var(--accent)]"
                     >
                       Remove
                     </button>
@@ -138,7 +143,7 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                       <button
                         type="button"
                         onClick={() => updateBagQty(item.id, -1)}
-                        className="px-3 py-1.5 hover:bg-[var(--stone)]"
+                        className="min-h-11 min-w-11 hover:bg-[var(--stone)] transition-colors"
                         aria-label="Decrease quantity"
                       >
                         −
@@ -149,7 +154,8 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
                       <button
                         type="button"
                         onClick={() => updateBagQty(item.id, 1)}
-                        className="px-3 py-1.5 hover:bg-[var(--stone)]"
+                        disabled={item.quantity >= 20}
+                        className="min-h-11 min-w-11 hover:bg-[var(--stone)] disabled:opacity-40 transition-colors"
                         aria-label="Increase quantity"
                       >
                         +
@@ -179,13 +185,25 @@ export default function BagDrawer({ open, onClose }: BagDrawerProps) {
             Shipping calculated at checkout. 100% prepaid via Raast or bank
             transfer, verified before print.
           </p>
-          <Link
-            href={items.length > 0 ? "/checkout" : "/studio"}
-            onClick={onClose}
-            className="block w-full text-center py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
-          >
-            {items.length > 0 ? "Proceed to Checkout" : "Open Studio"}
-          </Link>
+          <div className="space-y-2.5">
+            <Link
+              href={items.length > 0 ? "/checkout" : "/studio"}
+              onClick={onClose}
+              className="flex items-center justify-center gap-2.5 w-full min-h-12 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
+            >
+              <span>{items.length > 0 ? "Proceed to Checkout" : "Open Studio"}</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+            {items.length > 0 && (
+              <Link
+                href="/studio"
+                onClick={onClose}
+                className="flex items-center justify-center w-full min-h-11 border border-[var(--ink)]/20 text-[var(--ink)] text-xs uppercase tracking-[0.16em] font-medium hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+              >
+                Add Another Frame
+              </Link>
+            )}
+          </div>
         </div>
       </aside>
     </div>
