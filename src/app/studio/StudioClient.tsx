@@ -22,8 +22,6 @@ import {
   type ProductMode,
 } from "@/lib/frames";
 
-const DOCK_SNAP_TRANSITION = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
-
 interface UploadedPhoto {
   id: string;
   width: number;
@@ -78,21 +76,13 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     composition?: BagComposition;
   } | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
-  const dockHeaderRef = useRef<HTMLDivElement>(null);
-  const dockBackdropRef = useRef<HTMLDivElement>(null);
-  const dockControlsRef = useRef<HTMLDivElement>(null);
   const dockDragRef = useRef<{
     pointerId: number;
     startY: number;
-    startOffset: number;
-    offset: number;
-    height: number;
-    lastTime: number;
-    velocity: number;
+    lastY: number;
     moved: boolean;
     startedOnButton: boolean;
   } | null>(null);
-  const dockSnapTimerRef = useRef<number | null>(null);
 
   const skin = skins[skinIdx] ?? skins[0];
   const activeFamily =
@@ -238,9 +228,19 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     return { ...resolvePrintCrop(upload, opening, crop), composition };
   }, [mode, upload, localPreviewUrl, widthMm, heightMm, adjustment]);
   const lowResolution = print?.quality === "low";
-  const quality = !print || print.quality === "high" ? "" : lowResolution
-    ? "Low resolution for " + size.code + ". Print may look soft."
-    : "Good for wall viewing";
+  const currentArea = size.innerWidthMm * size.innerHeightMm;
+  const hasSmallerInStockSize = sizes.some(
+    (item) =>
+      item.innerWidthMm * item.innerHeightMm < currentArea &&
+      isSizeInStockForSkin(skin, item.code)
+  );
+  const quality = !print || print.quality === "high"
+    ? ""
+    : lowResolution
+      ? hasSmallerInStockSize
+        ? `Low resolution for ${size.code} — try a smaller size or upload a higher-res photo.`
+        : `Low resolution for ${size.code} — upload a higher-res photo for a sharp print.`
+      : "Good for wall viewing";
   const priceLabel = "PKR " + price.toLocaleString("en-US");
 
   const handleAddToBag = () => {
@@ -292,150 +292,25 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [addedSummary]);
 
-  // The header bar stays in normal flow so the stage always reserves its real
-  // height; opening slides it up while the controls sheet follows beneath it.
-  const setDockTransforms = (
-    header: HTMLElement,
-    controls: HTMLElement,
-    offset: number,
-    height: number
-  ) => {
-    header.style.transform = `translateY(${offset - height}px)`;
-    controls.style.transform = `translateY(${offset}px)`;
-  };
-
-  const clearDockInline = () => {
-    if (dockSnapTimerRef.current !== null) {
-      window.clearTimeout(dockSnapTimerRef.current);
-      dockSnapTimerRef.current = null;
-    }
-    const header = dockHeaderRef.current;
-    const controls = dockControlsRef.current;
-    if (header) {
-      header.style.transition = "";
-      header.style.transform = "";
-    }
-    if (controls) {
-      controls.style.transition = "";
-      controls.style.transform = "";
-    }
-    const backdrop = dockBackdropRef.current;
-    if (backdrop) {
-      backdrop.style.transition = "";
-      backdrop.style.opacity = "";
-      backdrop.style.pointerEvents = "";
-    }
-  };
-
-  // Animate the sheet to its open/closed resting position and hand styling
-  // back to the React classes once the transition finishes.
-  const snapDock = (open: boolean) => {
-    const header = dockHeaderRef.current;
-    const controls = dockControlsRef.current;
-    const backdrop = dockBackdropRef.current;
-    const height = controls?.getBoundingClientRect().height ?? 0;
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (header && controls && height > 0) {
-      const transition = reduceMotion ? "none" : DOCK_SNAP_TRANSITION;
-      header.style.transition = transition;
-      controls.style.transition = transition;
-      setDockTransforms(header, controls, open ? 0 : height, height);
-    }
-    if (backdrop) {
-      backdrop.style.transition = reduceMotion ? "none" : "opacity 300ms ease";
-      backdrop.style.opacity = open ? "1" : "0";
-      backdrop.style.pointerEvents = open ? "auto" : "none";
-    }
-
-    setDockOpen(open);
-
-    if (dockSnapTimerRef.current !== null) {
-      window.clearTimeout(dockSnapTimerRef.current);
-    }
-    dockSnapTimerRef.current = window.setTimeout(() => {
-      const headerNow = dockHeaderRef.current;
-      const controlsNow = dockControlsRef.current;
-      const backdropNow = dockBackdropRef.current;
-      if (headerNow) {
-        headerNow.style.transition = "";
-        headerNow.style.transform = "";
-      }
-      if (controlsNow) {
-        controlsNow.style.transition = "";
-        controlsNow.style.transform = "";
-      }
-      if (backdropNow) {
-        backdropNow.style.transition = "";
-        backdropNow.style.opacity = "";
-        backdropNow.style.pointerEvents = "";
-      }
-      dockSnapTimerRef.current = null;
-    }, 330);
-  };
-
   const toggleDock = () => {
-    snapDock(!dockOpen);
+    setDockOpen((prev) => !prev);
   };
 
   const handleDockPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    const header = dockHeaderRef.current;
-    const controls = dockControlsRef.current;
-    if (!header || !controls) return;
-    const height = controls.getBoundingClientRect().height;
-    if (height <= 0) return;
-
-    const button = e.currentTarget.querySelector(
+    const toggleBtn = e.currentTarget.querySelector(
       'button[aria-controls="studio-dock-controls"]'
     );
-    // Buttons inside the drag zone (the add-to-bag CTA) keep their normal
-    // click handling; capturing the pointer here would retarget their tap.
     const clickedButton = (e.target as Element | null)?.closest?.("button");
-    if (clickedButton && clickedButton !== button) return;
-
-    if (dockSnapTimerRef.current !== null) {
-      window.clearTimeout(dockSnapTimerRef.current);
-      dockSnapTimerRef.current = null;
-    }
-
-    // Start from the sheet's current visual position so a drag can catch it mid-snap.
-    let currentOffset = dockOpen ? 0 : height;
-    const transform = window.getComputedStyle(controls).transform;
-    if (transform && transform !== "none") {
-      const match = transform.match(/matrix(?:3d)?\(([^)]+)\)/);
-      if (match) {
-        const parts = match[1].split(",");
-        const ty = parseFloat(parts[transform.startsWith("matrix3d") ? 13 : 5]);
-        if (!Number.isNaN(ty)) {
-          currentOffset = Math.max(0, Math.min(height, ty));
-        }
-      }
-    }
+    if (clickedButton && clickedButton !== toggleBtn) return;
 
     dockDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
-      startOffset: currentOffset,
-      offset: currentOffset,
-      height,
-      lastTime: performance.now(),
-      velocity: 0,
+      lastY: e.clientY,
       moved: false,
-      startedOnButton: !!button && button.contains(e.target as Node),
+      startedOnButton: !!toggleBtn && toggleBtn.contains(e.target as Node),
     };
-
-    header.style.transition = "none";
-    controls.style.transition = "none";
-    setDockTransforms(header, controls, currentOffset, height);
-    const backdrop = dockBackdropRef.current;
-    if (backdrop) {
-      backdrop.style.transition = "none";
-      backdrop.style.opacity = String(1 - currentOffset / height);
-      backdrop.style.pointerEvents = currentOffset < height ? "auto" : "none";
-    }
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -447,34 +322,11 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
   const handleDockPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dockDragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
-    const dy = e.clientY - drag.startY;
-    if (!drag.moved) {
-      if (Math.abs(dy) < 6) return;
+    drag.lastY = e.clientY;
+    if (!drag.moved && Math.abs(e.clientY - drag.startY) >= 8) {
       drag.moved = true;
     }
-    e.preventDefault();
-
-    const offset = Math.max(0, Math.min(drag.height, drag.startOffset + dy));
-    const now = performance.now();
-    const dt = Math.max(1, now - drag.lastTime);
-    drag.velocity = (offset - drag.offset) / dt;
-    drag.offset = offset;
-    drag.lastTime = now;
-
-    const header = dockHeaderRef.current;
-    const controls = dockControlsRef.current;
-    if (header && controls) {
-      header.style.transition = "none";
-      controls.style.transition = "none";
-      setDockTransforms(header, controls, offset, drag.height);
-    }
-    const backdrop = dockBackdropRef.current;
-    if (backdrop) {
-      const progress = 1 - offset / drag.height;
-      backdrop.style.transition = "none";
-      backdrop.style.opacity = String(progress);
-      backdrop.style.pointerEvents = progress > 0.02 ? "auto" : "none";
-    }
+    if (drag.moved) e.preventDefault();
   };
 
   const finishDockDrag = (
@@ -489,30 +341,15 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     } catch {
       // Pointer capture may already be released.
     }
+    if (cancelled) return;
 
+    const dy = drag.lastY - drag.startY;
     if (!drag.moved) {
-      if (cancelled) {
-        clearDockInline();
-      } else if (drag.startedOnButton) {
-        // Pointer capture retargets the click to the drag surface, so the
-        // tap-to-toggle has to be resolved here from pointer-up.
-        snapDock(!dockOpen);
-      } else {
-        // A pointer-up without movement on the drag padding restores the
-        // sheet instead of leaving it unpinned.
-        snapDock(dockOpen);
-      }
+      if (drag.startedOnButton) toggleDock();
       return;
     }
-
-    const shouldOpen = cancelled
-      ? dockOpen
-      : drag.velocity < -0.35
-      ? true
-      : drag.velocity > 0.35
-      ? false
-      : drag.offset < drag.height * 0.5;
-    snapDock(shouldOpen);
+    if (dy < -24) setDockOpen(true);
+    else if (dy > 24) setDockOpen(false);
   };
 
   const controls = (
@@ -587,37 +424,72 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     </>
   );
 
-  const photoStatus = (
-    <div className="studio-photo-status" role="status" aria-live="polite">
-      {mode === "framed" && (
-        <>
-          {uploading ? (
-            <span className="inline-flex items-center gap-2 text-[var(--ink)]">
-              <span
-                aria-hidden="true"
-                className="size-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0"
+  const showPhotoStatus =
+    mode === "framed" && (uploading || !!uploadError || !!quality || !!upload);
+  const isWarningStatus = !uploading && (!!uploadError || lowResolution);
+
+  const photoStatus = showPhotoStatus ? (
+    <div
+      className={`studio-photo-status ${
+        isWarningStatus
+          ? "mb-1 rounded-[10px] border border-[#e6cca0] bg-[#fbf3e4] px-2.5 py-1.5 text-[#7c4a03]"
+          : ""
+      }`}
+      role="status"
+      aria-live="polite"
+    >
+      {uploading ? (
+        <span className="inline-flex items-center gap-2 text-[var(--ink)]">
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0"
+          />
+          <span>
+            {uploadProgress >= 100
+              ? "Preparing print preview…"
+              : `Uploading photo… ${uploadProgress}%`}
+          </span>
+        </span>
+      ) : (
+        <span className={`inline-flex min-w-0 items-start gap-1.5 ${isWarningStatus ? "font-medium" : ""}`}>
+          {isWarningStatus && (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              className="mt-[1px] h-3.5 w-3.5 shrink-0 text-[#9c5d06]"
+            >
+              <path
+                d="M10 3.2 2.8 16h14.4L10 3.2Z"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
               />
-              <span>
-                {uploadProgress >= 100
-                  ? "Preparing print preview…"
-                  : `Uploading photo… ${uploadProgress}%`}
-              </span>
-            </span>
-          ) : (
-            <span className={uploadError || lowResolution ? "text-[var(--accent)]" : ""}>
-              {uploadError || quality}
-            </span>
+              <path
+                d="M10 8v3.6M10 13.8h.01"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
           )}
-          {upload && !uploading && (
-            <button type="button" className="shrink-0 underline underline-offset-4"
-              disabled={uploading} onClick={() => photoPicker.current?.click()}>
-              Change photo
-            </button>
-          )}
-        </>
+          <span className="min-w-0">{uploadError || quality}</span>
+        </span>
+      )}
+      {upload && !uploading && (
+        <button
+          type="button"
+          className={`shrink-0 underline underline-offset-4 ${
+            isWarningStatus ? "text-[#7c4a03] hover:text-[#5c3602]" : "text-[var(--accent)]"
+          }`}
+          disabled={uploading}
+          onClick={() => photoPicker.current?.click()}
+        >
+          Change photo
+        </button>
       )}
     </div>
-  );
+  ) : null;
 
   const purchase = (
     <div className="studio-purchase">
@@ -654,14 +526,14 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                 ? "Added to Bag"
                 : framedNeedsUpload
                   ? "Upload Photo to Continue"
-                  : "Add to Bag — " + priceLabel}
+                  : "Add to Bag"}
         </span>
       </button>
     </div>
   );
 
   return (
-    <div className="studio-shell [--dock-h:clamp(8rem,min(56svh,500px),calc(100svh-16rem))] pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col">
+    <div className="studio-shell pt-[var(--nav-height)] min-h-[100svh] bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <input
         ref={photoPicker}
         hidden
@@ -686,7 +558,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
           }`}
         >
           <div className="studio-stage-tools font-sans-ui">
-            <p>
+            <p className={dockOpen ? "max-lg:hidden" : "max-lg:text-[11px] max-lg:leading-snug"}>
               {size.code} {mode === "framed" ? "Print" : "Opening"} ({widthMm} × {heightMm} mm) ·{" "}
               Outer {widthMm + border} × {heightMm + border} mm · {faceInches} in moulding
             </p>
@@ -753,124 +625,121 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         </aside>
       </main>
 
-      {/* Mobile dock: the header bar stays in normal flow so the stage always
-          reserves its exact height. Opening lifts the bar and slides the
-          controls sheet in beneath it — transform-only, so zero layout shift. */}
+      {/* Mobile bottom sheet: single cohesive 3-part drawer in normal flex flow
+          so the stage shrinks smoothly above it with no dark overlay dimming.
+          1) Fixed top bar  2) Scrollable middle (when expanded)  3) Fixed footer */}
       <div
-        ref={dockBackdropRef}
-        aria-hidden="true"
-        onClick={() => snapDock(false)}
-        className={`lg:hidden fixed inset-0 z-30 bg-[var(--ink)]/35 transition-opacity duration-300 ${
-          dockOpen ? "opacity-100" : "pointer-events-none opacity-0"
+        className={`lg:hidden relative z-40 shrink-0 flex flex-col bg-white rounded-t-[20px] border-t border-[var(--ink)]/10 shadow-[0_-10px_32px_rgba(20,16,12,0.12)] font-sans-ui transition-[max-height] duration-300 ease-out ${
+          dockOpen ? "max-h-[56svh]" : "max-h-[42svh]"
         }`}
-      />
-      <div className="lg:hidden sticky bottom-0 z-40 shrink-0 font-sans-ui">
+      >
+        {/* 1) Fixed top bar: drag handle, subtitle, title + Urdu label, pill toggle */}
         <div
-          ref={dockHeaderRef}
-          className={`bg-white rounded-t-[22px] border-t border-[var(--ink)]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] transition-[transform] duration-300 ease-out ${
-            dockOpen
-              ? "[transform:translateY(calc(-1*var(--dock-h)))]"
-              : "[transform:translateY(0px)]"
+          onPointerDown={handleDockPointerDown}
+          onPointerMove={handleDockPointerMove}
+          onPointerUp={(e) => finishDockDrag(e, false)}
+          onPointerCancel={(e) => finishDockDrag(e, true)}
+          onLostPointerCapture={(e) => {
+            if (dockDragRef.current) finishDockDrag(e, true);
+          }}
+          className={`group shrink-0 px-4 pt-1 cursor-grab touch-none select-none active:cursor-grabbing ${
+            dockOpen ? "pb-2 border-b border-[var(--ink)]/8" : "pb-2"
           }`}
         >
-          <div className="px-4 pt-2 pb-2.5">
-            <div
-              onPointerDown={handleDockPointerDown}
-              onPointerMove={handleDockPointerMove}
-              onPointerUp={(e) => finishDockDrag(e, false)}
-              onPointerCancel={(e) => finishDockDrag(e, true)}
-              onLostPointerCapture={(e) => {
-                if (dockDragRef.current) finishDockDrag(e, true);
-              }}
-              className="group cursor-grab touch-none select-none active:cursor-grabbing"
+          <button
+            type="button"
+            onClick={(e) => {
+              // Pointer taps are handled on pointer-up above; this covers
+              // keyboard and assistive-technology activation.
+              if (e.detail === 0) toggleDock();
+            }}
+            aria-expanded={dockOpen}
+            aria-controls="studio-dock-controls"
+            className="block w-full text-left"
+          >
+            <span
+              aria-hidden="true"
+              className="mx-auto mb-1.5 flex h-3 w-12 items-center justify-center"
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  // Pointer taps are handled on pointer-up above; this covers
-                  // keyboard and assistive-technology activation.
-                  if (e.detail === 0) toggleDock();
-                }}
-                aria-expanded={dockOpen}
-                aria-controls="studio-dock-controls"
-                className="block w-full text-left"
-              >
-                <span
-                  aria-hidden="true"
-                  className="mx-auto mb-1 flex h-4 w-14 items-center justify-center"
-                >
-                  <span className="block h-1 w-10 rounded-full bg-[var(--ink)]/25 transition-colors group-active:bg-[var(--ink)]/50" />
+              <span className="block h-1 w-9 rounded-full bg-[var(--ink)]/20 transition-colors group-active:bg-[var(--ink)]/45" />
+            </span>
+            <span className="flex items-center justify-between gap-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+                  {size.code} · {faceInches} in moulding
                 </span>
-                <span className="flex items-center justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-                      {size.code} · {skin.faceWidthMm} mm border
-                    </span>
-                    <span className="block truncate text-lg [font-family:var(--font-display)] font-bold leading-tight text-[var(--ink)]">
-                      {skin.name}
-                    </span>
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-[17px] [font-family:var(--font-display)] font-bold leading-tight text-[var(--ink)]">
+                    {skin.name}
                   </span>
-                  <span className="shrink-0 inline-flex min-h-11 items-center gap-1 border border-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent)]">
-                    {/* Both labels share one grid cell so the toggle width
-                        never changes when switching between Customize/Close. */}
-                    <span className="inline-grid">
-                      <span
-                        className={`col-start-1 row-start-1 text-left ${
-                          dockOpen ? "invisible" : ""
-                        }`}
-                      >
-                        Customize
-                      </span>
-                      <span
-                        className={`col-start-1 row-start-1 text-right ${
-                          dockOpen ? "" : "invisible"
-                        }`}
-                      >
-                        Close
-                      </span>
-                    </span>
-                    <svg
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      aria-hidden="true"
-                      className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                        dockOpen ? "rotate-180" : ""
-                      }`}
+                  {activeFamily.urduName && (
+                    <span
+                      dir="rtl"
+                      lang="ur"
+                      className="font-urdu shrink-0 text-[15px] leading-none text-[var(--accent)]/85"
                     >
-                      <path
-                        d="M5 12.5 10 7.5l5 5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                      {activeFamily.urduName}
+                    </span>
+                  )}
+                </span>
+              </span>
+              <span className="shrink-0 inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--ink)]/15 bg-[#f6f5f1] px-3 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[#e8e5dd]">
+                <span className="inline-grid">
+                  <span
+                    className={`col-start-1 row-start-1 text-left ${
+                      dockOpen ? "invisible" : ""
+                    }`}
+                  >
+                    Customize
+                  </span>
+                  <span
+                    className={`col-start-1 row-start-1 text-center ${
+                      dockOpen ? "" : "invisible"
+                    }`}
+                  >
+                    Close
                   </span>
                 </span>
-              </button>
-            </div>
-
-            {photoStatus}
-            {purchase}
-          </div>
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 text-[var(--ink-soft)] transition-transform duration-200 ${
+                    dockOpen ? "rotate-180" : ""
+                  }`}
+                >
+                  <path
+                    d="M5 12.5 10 7.5l5 5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </span>
+          </button>
+          {dockOpen && (
+            <p className="mt-1 text-[11.5px] text-[var(--ink-soft)] leading-snug line-clamp-1">
+              {skin.subtitle}
+            </p>
+          )}
         </div>
-      </div>
 
-      {/* The wrapper never captures touches while closed — only the visible
-          drag bar (above) and the open controls sheet should be hit targets. */}
-      <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 pointer-events-none font-sans-ui">
-        <div
-          ref={dockControlsRef}
-          id="studio-dock-controls"
-          aria-hidden={dockOpen ? undefined : true}
-          inert={dockOpen ? undefined : true}
-          className={`h-[var(--dock-h)] overflow-y-auto bg-white border-t border-[var(--ink)]/10 shadow-[0_-16px_48px_rgba(20,16,12,0.22)] px-4 py-4 transition-[transform] duration-300 ease-out ${
-            dockOpen
-              ? "[transform:translateY(0px)] pointer-events-auto"
-              : "[transform:translateY(var(--dock-h))] pointer-events-none"
-          }`}
-        >
-          <div className="space-y-6">{controls}</div>
+        {/* 2) Scrollable middle: visible only when expanded */}
+        {dockOpen && (
+          <div
+            id="studio-dock-controls"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-2.5"
+          >
+            <div className="space-y-3">{controls}</div>
+          </div>
+        )}
+
+        {/* 3) Fixed bottom footer: always pinned below customization options */}
+        <div className="shrink-0 px-4 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white">
+          {photoStatus}
+          {purchase}
         </div>
       </div>
 

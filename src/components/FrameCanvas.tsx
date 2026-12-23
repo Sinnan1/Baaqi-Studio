@@ -107,10 +107,25 @@ function drawLinenBacking(
   }
   ctx.stroke();
 
-  ctx.fillStyle = "rgba(92, 82, 66, 0.45)";
-  ctx.font = "500 11px system-ui, sans-serif";
+  ctx.fillStyle = "rgba(92, 82, 66, 0.48)";
   ctx.textAlign = "center";
-  ctx.fillText("EMPTY FRAME · FRONT GLASS", x + w / 2, y + h / 2);
+  ctx.textBaseline = "middle";
+  const maxTextW = Math.max(0, w - 16);
+  const fullLabel = "EMPTY FRAME · FRONT GLASS";
+  const shortLabel = "EMPTY FRAME";
+  let fontSize = 11;
+  ctx.font = `500 ${fontSize}px system-ui, sans-serif`;
+  let label = fullLabel;
+  if (ctx.measureText(fullLabel).width > maxTextW) {
+    fontSize = Math.max(8, Math.min(10, Math.floor((maxTextW / ctx.measureText(fullLabel).width) * 11)));
+    ctx.font = `500 ${fontSize}px system-ui, sans-serif`;
+    if (ctx.measureText(fullLabel).width > maxTextW) {
+      label = shortLabel;
+      fontSize = Math.max(8, Math.min(10, Math.floor((maxTextW / Math.max(1, ctx.measureText(shortLabel).width)) * 10)));
+      ctx.font = `500 ${fontSize}px system-ui, sans-serif`;
+    }
+  }
+  ctx.fillText(label, x + w / 2, y + h / 2, maxTextW);
   ctx.restore();
 }
 

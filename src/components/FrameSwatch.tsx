@@ -86,8 +86,8 @@ export default function FrameSwatch({
         if (!ctx) return;
 
         const size = resolution;
-        const effPad = pad ?? Math.round(size * 0.0625);
-        const effThick = thick ?? Math.round(size * 0.3125);
+        const effPad = pad ?? Math.round(size * 0.08);
+        const effThick = thick ?? Math.round(size * 0.30);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = size * dpr;
         canvas.height = size * dpr;
@@ -96,22 +96,22 @@ export default function FrameSwatch({
         ctx.imageSmoothingQuality = "high";
         ctx.clearRect(0, 0, size, size);
 
-        const len = size - effPad;
+        const len = size - effPad * 2;
 
         // Subtle inner drop shadow onto the swatch ground
         ctx.save();
-        ctx.shadowColor = "rgba(20, 16, 12, 0.16)";
-        ctx.shadowBlur = Math.round(size * 0.04);
-        ctx.shadowOffsetX = Math.round(size * 0.015);
-        ctx.shadowOffsetY = Math.round(size * 0.015);
+        ctx.shadowColor = "rgba(20, 16, 12, 0.14)";
+        ctx.shadowBlur = Math.round(size * 0.035);
+        ctx.shadowOffsetX = Math.round(size * 0.012);
+        ctx.shadowOffsetY = Math.round(size * 0.012);
         ctx.fillStyle = "#2f241c";
         ctx.beginPath();
         ctx.moveTo(effPad, effPad);
-        ctx.lineTo(size, effPad);
-        ctx.lineTo(size, effPad + effThick);
+        ctx.lineTo(effPad + len, effPad);
+        ctx.lineTo(effPad + len, effPad + effThick);
         ctx.lineTo(effPad + effThick, effPad + effThick);
-        ctx.lineTo(effPad + effThick, size);
-        ctx.lineTo(effPad, size);
+        ctx.lineTo(effPad + effThick, effPad + len);
+        ctx.lineTo(effPad, effPad + len);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
