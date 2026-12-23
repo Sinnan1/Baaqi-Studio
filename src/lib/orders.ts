@@ -1,3 +1,4 @@
+import { checkJob, checkTransition, printPlan, needsReview } from "./fulfilment";
 import "server-only";
 import { preparePayment, sandbox, realOrders } from "./safepay";
 import crypto from "node:crypto";
@@ -445,7 +446,16 @@ function serializeAdminOrder(
   }>
 ): AdminOrderDTO {
   const latest = order.payments[0] ?? null;
-  const items: AdminOrderItemDTO[] = order.items.map((it) => ({
+  const items: AdminOrderItemDTO[] = order.items.map((it) => {
+    const plan = printPlan(it);
+    return {
+    quality: plan ? { ppi: Math.floor(plan.ppi), fit: plan.fit } : null,
+    needsReview: needsReview(it),
+    reviewedBy: it.reviewedBy,
+    framesRequested: !!it.framesRequestedAt,
+    framesReceived: !!it.framesReceivedAt,
+    printed: !!it.printedAt,
+    fileReady: !!it.printFileKey,
     id: it.id,
     mouldingName: it.mouldingName ?? "Frame moulding",
     finishTag: it.finishTag,
@@ -462,8 +472,11 @@ function serializeAdminOrder(
     artworkUrl: it.uploadedArtworkId
       ? `/api/admin/uploads/${it.uploadedArtworkId}`
       : null,
-  }));
+    };
+  });
   return {
+    reviewRequired: order.reviewRequired || items.some(i => i.needsReview),
+    partnerSource: order.partnerSource,
     id: order.id,
     orderCode: order.orderCode,
     status: order.status as OrderStatusValue,
@@ -519,8 +532,9 @@ export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
 }
 
 const updateOrderSchema = z.object({
+  itemId: z.string().optional(),
   action: z
-    .enum(["verify_payment", "reject_payment", "set_status", "set_shipping"])
+    .enum(["verify_payment", "reject_payment", "set_status", "set_shipping", "approve_print", "request_frames", "receive_frames", "mark_printed"])
     .optional(),
   status: z
     .enum([
@@ -555,7 +569,7 @@ export async function updateAdminOrder(
   const input = updateOrderSchema.parse(raw);
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { payments: { orderBy: { createdAt: "desc" } } },
+    include: { items: true, payments: { orderBy: { createdAt: "desc" } } },
   });
   if (!order) throw new ApiError("Order not found.", 404);
   if (order.paymentProvider === sandbox) throw new ApiError("Sandbox orders are test only.", 409);
@@ -575,6 +589,24 @@ export async function updateAdminOrder(
       ? "set_shipping"
       : undefined);
 
+  if (action && ["approve_print", "request_frames", "receive_frames", "mark_printed"].includes(action)) {
+    const approval = action === "approve_print";
+    checkJob(order, approval);
+    const item = order.items.find(i => i.id === input.itemId);
+    if (!item || !["PAID", "PRINT_READY"].includes(order.status)) throw new ApiError("Inactive order item.", 409);
+    const patch = approval && needsReview(item) && printPlan(item)
+      ? { reviewedAt: now, reviewedBy: adminEmail }
+      : action === "request_frames" && !item.framesRequestedAt ? { framesRequestedAt: now }
+      : action === "receive_frames" && item.framesRequestedAt && !item.framesReceivedAt ? { framesReceivedAt: now }
+      : action === "mark_printed" && item.printFileKey && !item.printedAt ? { printedAt: now }
+      : null;
+    if (!patch) throw new ApiError("Check the previous production step first.", 409);
+    data.items = { update: { where: { id: item.id }, data: patch } };
+    if (approval) data.reviewRequired = order.items.some(i => i.id !== item.id && needsReview(i));
+  }
+  if (order.partnerSource && (action === "verify_payment" || action === "reject_payment")) {
+    throw new ApiError("Partner payments require provider verification.", 409);
+  }
   if (action === "verify_payment") {
     if (order.status !== "AWAITING_VERIFICATION" && order.status !== "PENDING_PAYMENT") {
       throw new ApiError(
@@ -622,19 +654,10 @@ export async function updateAdminOrder(
   } else if (action === "set_status") {
     const next = input.status;
     if (!next) throw new ApiError("Choose a status.", 400);
-    if (next !== "CANCELLED" && next !== "PENDING_PAYMENT") {
-      const alreadyVerified =
-        Boolean(order.paymentVerifiedAt) || order.status === "PAID" ||
-        PRODUCTION_STATUSES.includes(order.status as OrderStatusValue);
-      if (!alreadyVerified && next !== "AWAITING_VERIFICATION") {
-        throw new ApiError(
-          "Verify the customer's payment before moving this order into production.",
-          409
-        );
-      }
-    }
-    if (next === "AWAITING_VERIFICATION" && !order.paymentScreenshotKey) {
-      throw new ApiError("The customer has not uploaded a payment screenshot yet.", 409);
+    if (next === "CANCELLED") {
+      if (PRODUCTION_STATUSES.includes(order.status as OrderStatusValue)) throw new ApiError("Already in production.", 409);
+    } else {
+      checkTransition(order, next, input.courierName ?? order.courierName ?? "", input.trackingCode ?? order.trackingCode ?? "");
     }
     data.status = next;
     if (next === "CANCELLED" && latestPayment && latestPayment.status !== "PAID") {
@@ -642,6 +665,10 @@ export async function updateAdminOrder(
     }
   }
 
+  if (input.courierName !== undefined || input.trackingCode !== undefined) {
+    checkJob(order);
+    if (!input.courierName || !input.trackingCode) throw new ApiError("Enter courier and tracking together.", 409);
+  }
   if (input.courierName !== undefined) {
     data.courierName = input.courierName.trim() || null;
   }
@@ -661,8 +688,8 @@ export async function updateAdminOrder(
       });
     }
     return tx.order.update({
-      where: { id: order.id },
-      data,
+      where: { id: order.id, updatedAt: order.updatedAt },
+      data: { ...data, updatedAt: now },
       include: {
         items: true,
         payments: { orderBy: { createdAt: "desc" } },

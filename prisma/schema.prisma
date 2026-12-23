@@ -295,6 +295,11 @@ model OrderItem {
   sourcePhotoKey      String? // Private object-storage key
   cropJson            Json?
   printFileKey        String? // Processed print-ready PNG
+  reviewedAt          DateTime?
+  reviewedBy          String?
+  framesRequestedAt   DateTime?
+  framesReceivedAt    DateTime?
+  printedAt           DateTime?
   uploadedArtworkId   String?
   uploadedArtwork     UploadedArtwork? @relation(fields: [uploadedArtworkId], references: [id], onDelete: SetNull)
   createdAt           DateTime         @default(now())

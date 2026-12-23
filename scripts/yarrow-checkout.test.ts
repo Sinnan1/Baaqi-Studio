@@ -9,7 +9,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const { default: EmbeddedPostgres } = await import("embedded-postgres");
   await mkdir(".data", { recursive: true });
   const home = await mkdtemp(path.resolve(".data/yarrow-test-"));
-  const port = 55449;
+  const port = 52000 + Math.floor(Math.random() * 9000);
   const password = randomUUID();
   const url = `postgresql://arttest:${password}@127.0.0.1:${port}/postgres`;
   Object.assign(process.env, {
@@ -33,7 +33,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   await client.connect();
   try {
     for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
-      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout"]) {
+      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment"]) {
       await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
     }
   } finally { await client.end(); }
@@ -102,4 +102,53 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   assert.equal(order.status, "PAID");
   assert.equal(order.reviewRequired, true);
   assert.ok(order.confirmationQueuedAt);
+  const { updateAdminOrder, listAdminOrders } = await import("../src/lib/orders");
+  const { orderPrint } = await import("../src/lib/fulfilment");
+  const { putObject } = await import("../src/lib/storage");
+  const { default: sharp } = await import("sharp");
+  const { createHash } = await import("node:crypto");
+  const admin = "staff@example.test";
+  assert.equal((await listAdminOrders()).length, 0);
+  await assert.rejects(updateAdminOrder(order.id, {action:"request_frames"}, admin), /Sandbox/);
+  await assert.rejects(orderPrint(order.id, "test", true), /non-sandbox/);
+  const line = await prisma.orderItem.findFirstOrThrow({where:{sourcePhotoKey:"private/yarrow/1"}});
+  const ticket = randomUUID();
+  const art = await prisma.yarrowArtwork.create({data:{
+    reference:"3".repeat(64), key:"private/yarrow/3", width:500,height:4500,bytes:10000,
+    reservedAt:new Date(),state:"READY",expiresAt:new Date(Date.now()+60000)
+  }});
+  const job = await prisma.order.create({data:{
+    ...order,id:randomUUID(),orderCode:"FIXTURE",paymentProvider:"fixture",paymentVerifiedAt:new Date(),
+    partnerCheckoutHash:createHash("sha256").update(ticket).digest("hex")
+  }});
+  const item = await prisma.orderItem.create({data:{
+    ...line,id:randomUUID(),orderId:job.id,sourcePhotoKey:art.key,
+    cropJson:{...(line.cropJson as object),artworkId:art.id}
+  }});
+  const step = (action:string, status?:string, extra={}) =>
+    updateAdminOrder(job.id,{action,status,itemId:item.id,...extra},admin);
+  const move = (status:string, extra={}) => step("set_status",status,extra);
+  await putObject(art.key,await sharp({create:{width:500,height:4500,channels:3,background:"red"}}).jpeg().toBuffer(),"image/jpeg");
+  assert.equal((await sharp((await orderPrint(job.id,item.id,true)).bytes).metadata()).format,"jpeg");
+  await assert.rejects(orderPrint(job.id,item.id,false), /review/);
+  await assert.rejects(step("request_frames"), /review/);
+  assert.equal((await step("approve_print")).reviewRequired,false);
+  await assert.rejects(move("PRINT_READY"), /print file/);
+  const meta = await sharp((await orderPrint(job.id,item.id,false)).bytes).metadata();
+  assert.equal(meta.density,360);
+  assert.equal(meta.width,Math.round(size.innerWidthMm*360/25.4));
+  await move("PRINT_READY");
+  await assert.rejects(move("IN_FRAMING"), /frames/);
+  await assert.rejects(step("receive_frames"), /previous/);
+  await step("request_frames");
+  await step("receive_frames");
+  await step("mark_printed");
+  await move("IN_FRAMING");
+  await move("PACKED");
+  await assert.rejects(move("DISPATCHED"), /Courier/);
+  await move("DISPATCHED",{courierName:"Test",trackingCode:"123"});
+  const receipt = await run({action:"status",key:ticket});
+  assert.ok("tracking" in receipt && receipt.tracking === "123" && !("customerName" in receipt));
+  await move("DELIVERED");
+  await assert.rejects(move("PACKED"), /steps/);
 });

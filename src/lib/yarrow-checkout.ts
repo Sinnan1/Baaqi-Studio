@@ -62,7 +62,8 @@ async function price(tx: Prisma.TransactionClient, input: Checkout) {
       mouldingName: profile.name, finishTag: profile.finishTag, sizeCode: size.code, sizeLabel: size.label,
       mode: "FRAMED_PRINT" as const, printSource: "YARROW_IMPORT" as const, sourcePhotoKey: art.key,
       orientation: item.landscape ? "landscape" : "portrait", dimensionsMm: widthMm + " × " + heightMm,
-      cropJson: { artworkId: art.id, fit: item.fit, crop: crop && { ...crop }, ppi, review: ppi < 150 },
+      cropJson: { artworkId: art.id, width: art.width, height: art.height, widthMm, heightMm,
+        fit: item.fit, crop: crop && { ...crop }, ppi, review: ppi < 150 },
     };
   });
   const subtotal = lines.reduce((sum, l) => sum + l.quantity * l.unitPricePkr, 0);
@@ -81,8 +82,14 @@ export async function partnerCheckout(raw: unknown, origin: string) {
   const existing = await prisma.order.findUnique({ where: { partnerCheckoutHash } });
   if (existing) {
     if (input.action === "pay" && input.quote !== existing.partnerQuoteHash) throw changed();
-    const payment = await sandboxSession(existing.orderCode, input.action === "card", origin, partnerCheckoutHash);
-    return { ...payment, code: existing.orderCode, review: existing.reviewRequired, total: existing.totalPkr };
+    if (existing.paymentProvider !== sandbox && input.action !== "status") throw changed();
+    const payment = existing.paymentProvider !== sandbox
+      ? { paid: Boolean(existing.paymentVerifiedAt) }
+      : await sandboxSession(existing.orderCode, input.action === "card", origin, partnerCheckoutHash);
+    const dispatched = ["DISPATCHED", "DELIVERED"].includes(existing.status);
+    return { ...payment, sandbox: existing.paymentProvider === sandbox, code: existing.orderCode, review: existing.reviewRequired, total: existing.totalPkr,
+      status: payment.paid && existing.status === "PENDING_PAYMENT" ? "PAID" : existing.status,
+      ...(dispatched ? { courier: existing.courierName, tracking: existing.trackingCode } : {}) };
   }
   if (!("items" in input)) throw new ApiError("Checkout not found.", 404);
   if (!configured()) throw new ApiError("Sandbox unavailable.", 503);

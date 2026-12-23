@@ -158,6 +158,7 @@ export default function AdminOrdersPage() {
       if (!q) return true;
       return (
         order.orderCode.toLowerCase().includes(q) ||
+        order.partnerSource?.toLowerCase().includes(q) ||
         order.customerName.toLowerCase().includes(q) ||
         order.customerPhone.toLowerCase().includes(q) ||
         order.customerEmail.toLowerCase().includes(q) ||
@@ -403,7 +404,7 @@ export default function AdminOrdersPage() {
                       selectedOrderId === order.id ? "bg-[var(--stone)]/50" : ""
                     }`}
                   >
-                    <td className="px-4 py-4 font-semibold">{order.orderCode}</td>
+                    <td className="px-4 py-4 font-semibold">{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</td>
                     <td className="px-4 py-4">
                       <span className={`inline-block px-2 py-1 border ${STATUS_STYLES[order.status]}`}>
                         {ORDER_STATUS_LABELS[order.status] ?? order.status}
@@ -445,7 +446,7 @@ export default function AdminOrdersPage() {
               <article key={order.id} className="bg-white border border-[var(--ink)]/10 p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="font-sans-ui text-sm font-semibold">{order.orderCode}</p>
+                    <p className="font-sans-ui text-sm font-semibold">{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</p>
                     <p className="font-sans-ui text-xs text-[var(--ink-soft)]">{order.customerName}</p>
                   </div>
                   <span className={`px-2 py-1 border font-sans-ui text-[10px] ${STATUS_STYLES[order.status]}`}>
@@ -497,7 +498,7 @@ function OrderDetail({
   const [tracking, setTracking] = useState(order.trackingCode ?? "");
   const [detailError, setDetailError] = useState<string | null>(null);
   const next = NEXT_STATUS[order.status];
-  const awaiting = order.status === "AWAITING_VERIFICATION";
+  const awaiting = !order.partnerSource && order.status === "AWAITING_VERIFICATION";
   const showShipping =
     next === "DISPATCHED" ||
     order.status === "DISPATCHED" ||
@@ -518,6 +519,40 @@ function OrderDetail({
     });
   };
 
+  const [proofs, setProofs] = useState<string[]>([]);
+  const [files, setFiles] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const active = !!order.paymentVerifiedAt && ["PAID","PRINT_READY"].includes(order.status);
+  const blocked = order.reviewRequired ? "Review all flagged prints before starting work."
+    : next === "PRINT_READY" && order.items.some(i => i.mode === "framed" && !i.fileReady && !files.includes(i.id))
+      ? "Download each print file before continuing."
+    : next === "IN_FRAMING" && order.items.some(i => !i.framesReceived || (i.mode === "framed" && !i.printed))
+      ? "Confirm frame receipt and printing for every item." : null;
+  const fileUrl = (id: string) => "/api/admin/orders/" + order.id + "/prints/" + id;
+  function save(blob: Blob, name: string) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  async function download(id: string) {
+    setExporting(true);
+    setDetailError(null);
+    try {
+      const res = await fetch(fileUrl(id), { method: "POST" });
+      if (!res.ok || res.headers.get("content-type") !== "image/png") throw new Error();
+      save(await res.blob(), order.orderCode + "-" + id + ".png");
+      setFiles(prev => [...prev, id]);
+    } catch {
+      setDetailError("Print unavailable. Check the saved composition and original file.");
+    } finally { setExporting(false); }
+  }
+  function frameRequest() {
+    const rows = order.items.map(i => [i.quantity + " × " + i.mouldingName, i.finishTag,
+      i.sizeCode, "Opening " + i.dimensionsMm, i.orientation].filter(Boolean).join(" · "));
+    save(new Blob([[order.orderCode, ...rows].join("\n")], {type:"text/plain"}), order.orderCode + "-frames.txt");
+  }
   const nextLabel =
     next === "PRINT_READY"
       ? "Start print"
@@ -536,7 +571,7 @@ function OrderDetail({
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-bold">{order.orderCode}</h2>
+            <h2 className="text-2xl font-bold">{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</h2>
             <span className={`px-2.5 py-1 font-sans-ui text-[11px] border ${STATUS_STYLES[order.status]}`}>
               {ORDER_STATUS_LABELS[order.status] ?? order.status}
             </span>
@@ -576,9 +611,16 @@ function OrderDetail({
           <h3 className="font-sans-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)]">
             Items ({order.items.reduce((sum, item) => sum + item.quantity, 0)})
           </h3>
+          {active && !order.reviewRequired && <button className="text-xs underline" onClick={frameRequest}>
+            Download frame specifications without customer details
+          </button>}
           {order.items.map((item) => (
             <div key={item.id} className="flex items-start justify-between gap-3 border border-[var(--ink)]/10 p-3 font-sans-ui text-xs">
-              {item.artworkUrl && item.printSnapshot && (
+              {active && item.quality ? (
+                <img className="w-20 max-h-32 object-contain" src={fileUrl(item.id)} alt="Print proof"
+                  onLoad={() => setProofs(p => [...p,item.id])}
+                  onError={() => setDetailError("Print proof unavailable. Check original file.")} />
+              ) : item.artworkUrl && item.printSnapshot && (
                 <div className="flex w-16 h-20 shrink-0 items-center justify-center bg-[var(--stone)] p-1">
                   <BagPhoto src={item.artworkUrl} composition={item.printSnapshot.composition}
                     alt={`Print crop for ${item.mouldingName}`} />
@@ -591,10 +633,26 @@ function OrderDetail({
                 </p>
                 {item.mode === "framed" && (
                   <p className="mt-1 text-[11px] text-[var(--accent)]">
-                    {!item.printSnapshot ? "No saved crop" : item.printSnapshot.approvedAt
-                      ? "Crop approved" : "Crop saved · Awaiting approval"}
+                    {item.quality ? item.quality.ppi + " PPI · " + (item.quality.fit ? "Fit with white margins" : "Saved crop") : "Composition unavailable"}
+                    {item.reviewedBy && " · Approved by " + item.reviewedBy}
                   </p>
                 )}
+                {active && <fieldset disabled={busy || exporting} className="mt-2 flex flex-wrap gap-2 [&_button]:underline disabled:opacity-60">
+                  {item.needsReview && item.quality && <button disabled={!proofs.includes(item.id)}
+                    onClick={() => window.confirm("Have you checked the proof and confirmed customer acceptance of the crop and print quality?") &&
+                      runMutation({action:"approve_print",itemId:item.id},"Print review recorded.")}>Approve print</button>}
+                  {!order.reviewRequired && <>
+                    {item.framesReceived ? "Frames received" :
+                      <button onClick={() => runMutation({action:item.framesRequested ? "receive_frames" : "request_frames",itemId:item.id},"Frame progress saved.")}>
+                        {item.framesRequested ? "Confirm frames received" : "Mark frames requested"}
+                      </button>}
+                    {item.mode === "framed" && <>
+                      <button onClick={() => download(item.id)}>Download 360 DPI PNG</button>
+                      {item.printed ? "Printed" : (item.fileReady || files.includes(item.id)) &&
+                        <button onClick={() => runMutation({action:"mark_printed",itemId:item.id},"Printing confirmed.")}>Confirm printed</button>}
+                    </>}
+                  </>}
+                </fieldset>}
               </div>
               <span className="shrink-0 font-semibold tabular-nums">PKR {item.lineTotalPkr.toLocaleString()}</span>
             </div>
@@ -655,7 +713,7 @@ function OrderDetail({
         </div>
       )}
 
-      {order.status === "PENDING_PAYMENT" && !order.proofUrl && (
+      {!order.partnerSource && order.status === "PENDING_PAYMENT" && !order.proofUrl && (
         <button
           type="button"
           disabled={busy}
@@ -686,7 +744,7 @@ function OrderDetail({
           {(order.status === "DISPATCHED" || order.status === "DELIVERED") && (
             <button
               type="button"
-              disabled={busy || !shippingDirty}
+              disabled={busy || !shippingDirty || !tracking.trim() || !courier.trim()}
               onClick={() =>
                 runMutation(
                   { action: "set_shipping", courierName: courier.trim(), trackingCode: tracking.trim() },
@@ -701,7 +759,8 @@ function OrderDetail({
         </div>
       )}
 
-      {next && nextLabel && (
+      {next && blocked && <p className="text-sm" role="status">{blocked}</p>}
+      {next && nextLabel && !blocked && (
         <button
           type="button"
           disabled={busy}
