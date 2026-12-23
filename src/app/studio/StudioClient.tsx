@@ -728,15 +728,23 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
           </button>
         </div>
 
-        {/* 2) Scrollable middle: visible only when expanded */}
-        {dockOpen && (
+        {/* 2) Scrollable middle: smoothly expands/collapses via grid-template-rows */}
+        <div
+          aria-hidden={!dockOpen}
+          inert={!dockOpen ? true : undefined}
+          className={`grid min-h-0 overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            dockOpen
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+          }`}
+        >
           <div
             id="studio-dock-controls"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
+            className="min-h-0 overflow-y-auto overscroll-contain px-4"
           >
-            <div className="space-y-2.5">{controls}</div>
+            <div className="space-y-2.5 pt-2 pb-4">{controls}</div>
           </div>
-        )}
+        </div>
 
         {/* 3) Fixed bottom footer: always pinned below customization options */}
         <div className="shrink-0 px-4 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white">

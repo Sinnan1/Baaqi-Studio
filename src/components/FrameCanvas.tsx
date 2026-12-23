@@ -310,8 +310,13 @@ export default function FrameCanvas({
 
     const { innerW, innerH, outerW, outerH, cw, ch, thick, fx, fy, ix, iy } = geometry;
     // Reserve detail resolution once to avoid swapping buffers during a zoom.
+    // Guard total pixel area (~8M px) so high-DPI mobile browsers stay well
+    // under canvas memory limits while keeping Corner Detail razor-sharp.
     const deviceScale = Math.min(window.devicePixelRatio || 1, 2);
-    const dpr = hasDetailView ? Math.min(3, deviceScale * DETAIL_SCALE) : deviceScale;
+    const maxSafeDpr = Math.sqrt(8_000_000 / Math.max(1, cw * ch));
+    const dpr = hasDetailView
+      ? Math.min(deviceScale * DETAIL_SCALE, maxSafeDpr)
+      : deviceScale;
     const shadowScale = dpr / deviceScale;
     const bufW = Math.round(cw * dpr);
     const bufH = Math.round(ch * dpr);
