@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { configured } from "@/lib/safepay";
 import { shippingRates } from "@/lib/payments";
 
 export async function GET() {
@@ -6,5 +7,6 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     shipping: shippingRates(),
+    sandbox: configured(),
   });
 }

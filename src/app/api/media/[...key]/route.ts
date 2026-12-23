@@ -1,7 +1,5 @@
 import { connection, type NextRequest } from "next/server";
-import { getObject } from "@/lib/storage";
-
-const PUBLIC_PREFIXES = ["frames/", "samples/"];
+import { getObject, isCatalogKey } from "@/lib/storage";
 
 function toBody(body: ReadableStream<Uint8Array> | Buffer): BodyInit {
   if (Buffer.isBuffer(body)) {
@@ -21,7 +19,7 @@ export async function GET(
   if (
     !key ||
     key.includes("..") ||
-    !PUBLIC_PREFIXES.some((prefix) => key.startsWith(prefix))
+    !isCatalogKey(key)
   ) {
     return new Response("Not found", { status: 404 });
   }

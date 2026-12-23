@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import SandboxPayment from "@/components/SandboxPayment";
 import SiteHeader from "@/components/SiteHeader";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
@@ -134,7 +135,7 @@ export default function TrackOrderClient({
   // Poll while the order is active so verification and production updates appear
   // without a manual reload. Pauses while the tab is in the background.
   useEffect(() => {
-    if (!currentStatus || isTerminal) return;
+    if (!currentStatus || isTerminal || order?.payment?.provider === "safepay_sandbox") return;
     const tick = () => {
       if (document.visibilityState === "visible") void refresh(true);
     };
@@ -144,7 +145,7 @@ export default function TrackOrderClient({
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [currentStatus, isTerminal, refresh]);
+  }, [currentStatus, isTerminal, refresh, order?.payment?.provider]);
 
   const skipLink = (
     <a
@@ -209,6 +210,10 @@ export default function TrackOrderClient({
         )}
       </div>
     );
+  }
+
+  if (order.payment?.provider === "safepay_sandbox") {
+    return shell(<SandboxPayment order={order} />);
   }
 
   const status = asStatus(order.status);

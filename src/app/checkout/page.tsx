@@ -103,6 +103,8 @@ export default function CheckoutPage() {
     Partial<Record<FieldName, string>>
   >({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [sandbox, setSandbox] = useState(false);
+  const [method, setMethod] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const [createdOrder, setCreatedOrder] = useState<PublicOrder | null>(null);
@@ -201,9 +203,11 @@ export default function CheckoutPage() {
       .then(
         (payload: {
           ok?: boolean;
+          sandbox?: boolean;
           shipping?: { LAHORE?: number; NATIONWIDE?: number };
         } | null) => {
           if (cancelled || !payload?.ok || !payload.shipping) return;
+          setSandbox(Boolean(payload.sandbox));
           const nextLahore = payload.shipping.LAHORE;
           const nextNationwide = payload.shipping.NATIONWIDE;
           if (typeof nextLahore === "number" && typeof nextNationwide === "number") {
@@ -287,6 +291,7 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          sandboxMethod: method || undefined,
           customer: {
             name: name.trim(),
             email: email.trim(),
@@ -313,6 +318,10 @@ export default function CheckoutPage() {
         instructions?: PaymentConfig;
         error?: string;
       } | null;
+      if (res.ok && payload?.ok && payload.order?.payment?.provider === "safepay_sandbox") {
+        router.push("/track/" + encodeURIComponent(payload.order.orderCode));
+        return;
+      }
       if (!res.ok || !payload?.ok || !payload.order || !payload.instructions) {
         setSubmitError(
           payload?.error ||
@@ -598,9 +607,8 @@ export default function CheckoutPage() {
               Prepaid Checkout
             </h1>
             <p className="font-sans-ui text-sm md:text-base text-[var(--ink-soft)] max-w-[56ch] leading-relaxed">
-              100% prepaid via Raast or bank transfer — no cash on delivery. We
-              verify your transfer by hand before printing begins.
-            </p>
+              Prepaid only. Choose your payment method below.
+              </p>
           </div>
 
           <section
@@ -747,23 +755,21 @@ export default function CheckoutPage() {
             >
               2 · Payment method
             </h2>
-            <div className="flex items-center justify-between gap-4 border border-[var(--ink)] bg-[var(--stone)]/40 px-4 py-3.5">
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-[var(--ink)]">
-                  Raast / Bank Transfer
-                </p>
-                <p className="text-xs text-[var(--ink-soft)]">
-                  Manual transfer, verified by the BAAQI studio.
-                </p>
-              </div>
-              <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] bg-[var(--ink)] text-[var(--paper)] px-2.5 py-1">
-                Prepaid
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-[var(--ink-soft)]">
-              Your order is reserved first; the studio&apos;s Raast ID, IBAN,
-              and exact total appear on the next step with a screenshot upload.
-            </p>
+            {[
+              ["", "Raast / Bank transfer", "Manual transfer with screenshot verification"],
+              ...(sandbox ? [
+                ["CYBERSOURCE", "Card or Apple Pay · Safepay sandbox", "Apple Pay appears on Safepay’s checkout when eligible."],
+                ["RAAST", "Raast QR · Safepay sandbox", "Requires Raast access on the sandbox account"],
+              ] : []),
+            ].map(([value, label, hint]) => (
+              <label key={value} className={`flex items-center gap-3 border p-4 cursor-pointer ${method === value ? "border-current bg-[var(--stone)]/40" : "border-black/15"}`}>
+                <input type="radio" name="payment" checked={method === value} value={value}
+                  disabled={submitting} onChange={() => setMethod(value)} />
+                <span className="text-sm font-semibold">{label}
+                  <span className="block text-xs font-normal mt-1">{hint}</span>
+                </span>
+              </label>
+            ))}
           </section>
 
           {submitError && (
@@ -785,8 +791,7 @@ export default function CheckoutPage() {
               : `Continue to payment · PKR ${total.toLocaleString("en-US")}`}
           </button>
           <p className="font-sans-ui text-xs text-center text-[var(--ink-soft)]">
-            No payment is taken on this step. You&apos;ll transfer manually and
-            upload your screenshot next.
+            {method ? "Test only. No money moves and nothing will be shipped. Use fictional details." : "Transfer manually and upload your screenshot on the next step."}
           </p>
         </form>
 

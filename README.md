@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BAAQI
 
-## Getting Started
+[Safepay sandbox setup and tests](docs/SAFEPAY.md) cover hosted cards, Raast QR and automatic verification. Manual transfers remain the default.
 
-First, run the development server:
+BAAQI is a custom frame storefront and studio dashboard. Customers can preview a photo, select a frame and size, place an order, submit payment proof and track fulfilment. Staff manage the catalog, verify transfers and update order status.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+**Local app, live services.** The original checkout connects to **production** Neon in Singapore and a private [Backblaze B2 bucket](docs/OPERATIONS.md#connect-backblaze-b2). All 28 catalog files were copied and verified. Use isolated settings for experiments. Public deployment and the Yarrow integration remain pending.
+
+## Start here
+
+| Goal | Read |
+| --- | --- |
+| Pick up where work stopped | [Handoff, verified results and pending decisions](docs/HANDOFF.md) |
+| Run the app without touching production | [Local setup and environment reference](docs/SETUP.md) |
+| Understand the application and its endpoints | [Architecture and API](docs/ARCHITECTURE.md) |
+| Manage orders, test, back up or recover data | [Operations and recovery](docs/OPERATIONS.md) |
+| Revisit the proposed wedding gallery integration | [Yarrow product and implementation plan](docs/YARROW.md) |
+
+## Run a local preview
+
+Use Node.js 22 and npm. The commands below assume you have already [selected and checked the database and storage](docs/SETUP.md). On a fresh clone, follow that guide first.
+
+```powershell
+npm run dev -- --hostname 127.0.0.1 --port 3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open the [studio](http://127.0.0.1:3000/studio) or [admin login](http://127.0.0.1:3000/admin/login). Stop the server with Ctrl+C. Starting the server locally does **not** isolate data. Uploads, admin edits and orders write to the configured services.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Do not run the seed against the existing catalog.** It can replace prices and media. The original local data and the hosted database are separate copies.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Repository map
 
-## Learn More
+- [App routes](src/app) and [components](src/components) contain the Next.js 16 App Router storefront and admin UI.
+- [Server and client libraries](src/lib) handle Prisma 6, storage, Sharp image processing, authentication and checkout.
+- [Prisma schema](prisma/schema.prisma), [migration history](prisma/migrations), [seed](prisma/seed.ts) and [Neon config](neon.ts) define database setup.
+- [Environment template](.env.example) documents settings. The live values and local artwork stay outside Git.
+- [Project instructions](AGENTS.md) point developers to the bundled Next.js guides. [Earlier phase plan](docs/PHASED_PLAN.md) records the design backlog.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The npm package name is `frame-atelier`. Use npm and the checked-in lockfile for this repository.

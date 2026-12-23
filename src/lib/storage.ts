@@ -8,7 +8,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-export type StorageDriver = "r2" | "local";
+export type StorageDriver = "r2" | "b2" | "local";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
@@ -35,8 +35,8 @@ export function isR2Configured(): boolean {
 
 export function getStorageDriver(): StorageDriver {
   const explicit = process.env.STORAGE_DRIVER?.trim().toLowerCase();
-  if (explicit === "local") return "local";
-  if (explicit === "r2") return "r2";
+  if (explicit === "local" || explicit === "r2" || explicit === "b2") return explicit;
+  if (explicit) throw new Error("STORAGE_DRIVER must be local, b2 or r2");
   return isR2Configured() ? "r2" : "local";
 }
 
@@ -73,15 +73,59 @@ function localPath(key: string): string {
 }
 
 function getBucket(): string {
+  if (getStorageDriver() === "b2") return requiredB2("B2_BUCKET");
   const bucket = process.env.R2_BUCKET;
   if (!bucket) throw new Error("R2_BUCKET is not configured");
   return bucket;
 }
 
-let cachedClient: S3Client | null = null;
+function requiredB2(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`${name} is required for Backblaze B2`);
+  return value;
+}
+
+export function isCatalogKey(key: string): boolean {
+  return key.startsWith("frames/") || key.startsWith("samples/");
+}
+
+function cacheControl(key: string): string {
+  return isCatalogKey(key) ? "public, max-age=31536000, immutable" : "private, no-store";
+}
+
+const clients = new Map<StorageDriver, S3Client>();
 
 export function getS3Client(): S3Client {
-  if (cachedClient) return cachedClient;
+  const driver = getStorageDriver();
+  if (driver === "local") throw new Error("Local storage cannot sign S3 requests");
+  const existing = clients.get(driver);
+  if (existing) return existing;
+  if (driver === "b2") {
+    const bucket = getBucket();
+    if (!/^[a-z0-9][a-z0-9-]{4,48}[a-z0-9]$/.test(bucket)) {
+      throw new Error("Use a dedicated B2 bucket with 6–50 lowercase letters, digits or hyphens");
+    }
+    const region = requiredB2("B2_REGION");
+    const host = `s3.${region}.backblazeb2.com`;
+    const endpoint = `https://${host}`;
+    const override = process.env.B2_ENDPOINT?.trim().replace(/\/+$/, "");
+    if (!/^[a-z0-9-]+$/.test(region) || (override && override !== endpoint && override !== host)) {
+      throw new Error("B2_ENDPOINT must match s3.<B2_REGION>.backblazeb2.com");
+    }
+    const client = new S3Client({
+      region,
+      endpoint,
+      forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+      credentials: {
+        accessKeyId: requiredB2("B2_KEY_ID"),
+        secretAccessKey: requiredB2("B2_APPLICATION_KEY"),
+      },
+    });
+    clients.set(driver, client);
+    return client;
+  }
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
@@ -90,13 +134,14 @@ export function getS3Client(): S3Client {
       "Cloudflare R2 is not configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)"
     );
   }
-  cachedClient = new S3Client({
+  const client = new S3Client({
     region: process.env.R2_REGION || "auto",
     endpoint:
       process.env.R2_ENDPOINT || `https://${accountId}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId, secretAccessKey },
   });
-  return cachedClient;
+  clients.set(driver, client);
+  return client;
 }
 
 export async function putObject(
@@ -105,14 +150,14 @@ export async function putObject(
   contentType: string
 ): Promise<void> {
   assertSafeKey(key);
-  if (getStorageDriver() === "r2") {
+  if (!isLocalStorageDriver()) {
     await getS3Client().send(
       new PutObjectCommand({
         Bucket: getBucket(),
         Key: key,
         Body: body,
         ContentType: contentType,
-        CacheControl: "public, max-age=31536000, immutable",
+        CacheControl: cacheControl(key),
       })
     );
     return;
@@ -130,7 +175,7 @@ export interface StoredObject {
 
 export async function getObject(key: string): Promise<StoredObject | null> {
   assertSafeKey(key);
-  if (getStorageDriver() === "r2") {
+  if (!isLocalStorageDriver()) {
     try {
       const res = await getS3Client().send(
         new GetObjectCommand({ Bucket: getBucket(), Key: key })
@@ -177,7 +222,8 @@ export async function readObjectBuffer(key: string): Promise<Buffer | null> {
 
 export async function deleteObject(key: string): Promise<void> {
   assertSafeKey(key);
-  if (getStorageDriver() === "r2") {
+  if (!isLocalStorageDriver()) {
+    // A normal B2 delete hides the current key. Retention rules govern prior versions.
     await getS3Client().send(
       new DeleteObjectCommand({ Bucket: getBucket(), Key: key })
     );
@@ -202,8 +248,9 @@ export async function createPresignedPutUrl(
       Bucket: getBucket(),
       Key: key,
       ContentType: contentType,
+      CacheControl: cacheControl(key),
     }),
-    { expiresIn: expiresInSeconds }
+    { expiresIn: expiresInSeconds, signableHeaders: new Set(["content-type", "cache-control"]) }
   );
 }
 

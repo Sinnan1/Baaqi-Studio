@@ -1,5 +1,7 @@
 # BAAQI — Remaining Work: Phased Plan
 
+> **Historical planning record.** The database, migration and verification notes below predate the Neon setup. Use the [current handoff](HANDOFF.md) and [setup guide](SETUP.md) before running any commands. The remaining design backlog is preserved here for reference.
+
 - **Date:** 2026-12-22
 - **Baseline commit:** `886ef46` (backend, storefront and admin wiring committed)
 - **Companion docs:** `docs/IMPECCABLE_CRITIQUE.md`, `docs/superpowers/plans/2026-12-22-baaqi-admin-redesign.md`

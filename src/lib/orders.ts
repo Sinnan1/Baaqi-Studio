@@ -1,4 +1,5 @@
 import "server-only";
+import { preparePayment, sandbox, realOrders } from "./safepay";
 import crypto from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -49,6 +50,7 @@ const orderItemSchema = z.object({
 });
 
 const createOrderSchema = z.object({
+  sandboxMethod: z.enum(["RAAST", "CYBERSOURCE"]).optional(),
   customer: z.object({
     name: z.string().trim().min(2, "Enter your full name.").max(120),
     email: z
@@ -136,7 +138,7 @@ function serializePublicOrder(
           verifiedAt: latestPayment.verifiedAt?.toISOString() ?? null,
         }
       : null,
-    paymentConfig: showConfig ? config : null,
+    paymentConfig: showConfig && order.paymentProvider !== sandbox ? config : null,
     screenshotSubmitted: Boolean(order.paymentScreenshotKey),
     courierName: order.courierName,
     trackingCode: order.trackingCode,
@@ -267,6 +269,9 @@ export async function createOrderFromBag(
   let created: OrderWithRelations | null = null;
   for (let attempt = 0; attempt < 6 && !created; attempt += 1) {
     const orderCode = generateOrderCode();
+    const test = input.sandboxMethod
+      ? await preparePayment(input.sandboxMethod, orderCode, totalPkr)
+      : null;
     try {
       created = await prisma.$transaction(async (tx) => {
         const order = await tx.order.create({
@@ -283,13 +288,13 @@ export async function createOrderFromBag(
             subtotalPkr,
             shippingPkr,
             totalPkr,
-            paymentMethod: provider.id,
-            paymentProvider: provider.id,
+            paymentMethod: input.sandboxMethod ?? provider.id,
+            paymentProvider: test ? sandbox : provider.id,
             items: { create: lineItems },
             payments: {
               create: {
-                provider: provider.id,
-                methodLabel: provider.label,
+                provider: test ? sandbox : provider.id,
+                ...(test ?? { methodLabel: provider.label }),
                 amountPkr: totalPkr,
                 status: "PENDING",
               },
@@ -318,7 +323,7 @@ export async function createOrderFromBag(
 
   return {
     order: serializePublicOrder(created, false),
-    instructions: instructionsToConfig(instructions),
+    instructions: input.sandboxMethod ? null : instructionsToConfig(instructions),
   };
 }
 
@@ -349,6 +354,7 @@ export async function attachPaymentProof(
     include: { payments: { orderBy: { createdAt: "desc" } } },
   });
   if (!order) throw new ApiError("Order not found.", 404);
+  if (order.paymentProvider === sandbox) throw new ApiError("Sandbox orders are test only.", 409);
 
   const blocking: OrderStatusValue[] = [
     "PAID",
@@ -493,6 +499,7 @@ function serializeAdminOrder(
 
 export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
   const orders = await prisma.order.findMany({
+    where: realOrders,
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
@@ -542,6 +549,7 @@ export async function updateAdminOrder(
     include: { payments: { orderBy: { createdAt: "desc" } } },
   });
   if (!order) throw new ApiError("Order not found.", 404);
+  if (order.paymentProvider === sandbox) throw new ApiError("Sandbox orders are test only.", 409);
   const latestPayment = order.payments[0] ?? null;
   const now = new Date();
 

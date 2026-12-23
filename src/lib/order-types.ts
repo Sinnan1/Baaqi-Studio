@@ -54,7 +54,7 @@ export interface PublicOrder {
 
 export interface CreateOrderResponse {
   order: PublicOrder;
-  instructions: PaymentConfig;
+  instructions: PaymentConfig | null;
 }
 
 /** Client-safe status metadata (mirrors Prisma OrderStatus). */
