@@ -11,6 +11,8 @@
     "storage:catalog": "tsx scripts/b2-catalog.ts",
     "test:safepay": "node --conditions=react-server --import tsx --test scripts/safepay.test.ts",
     "test:storage": "tsx --test scripts/storage.test.ts",
+    "test:shop": "node --conditions=react-server --import tsx scripts/test-shop.ts",
+    "dev:shop": "node --conditions=react-server --import tsx scripts/test-shop.ts --serve",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",

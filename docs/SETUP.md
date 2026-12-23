@@ -6,6 +6,24 @@ Use PowerShell from the repository root. The verified setup used Node.js 22, npm
 
 ## Choose an environment
 
+### Isolated test shop in this checkout
+
+Use **Node 22** with dependencies installed and the Prisma client generated. Leave the existing `.env` and any shop on port 3000 alone. Start from a terminal without database, storage, payment, email or public configuration overrides. The launcher refuses conflicting shell variables and identifies the name without printing its value.
+
+| Command | Result |
+| --- | --- |
+| `npm run test:shop` | Start test PostgreSQL, migrate, seed the example catalog once, upload a synthetic image, verify its signature and stored bytes, remove that fixture and stop. |
+| `npm run dev:shop` | Run the same checks and serve a snapshot at [the isolated studio](http://127.0.0.1:3101/studio). Stop with Ctrl+C and relaunch to pick up source edits. |
+
+Run one command at a time. Use a separate browser profile for testing so admin cookies stay separate. Only use synthetic customer details, photos and payment proofs.
+
+- The launcher verifies the PostgreSQL data directory on `127.0.0.1:55439` before database creation or migrations. Both Prisma URLs use `baaqi_test`. Media uses the local driver. No hosted test bucket is required.
+- Database files, media and generated credentials persist in Git-ignored `.data/test-shop/`. The test admin is `admin@shop.invalid`. Its password is the `admin` field in `credentials.json`. Keep that file private. Do not edit the generated `site-*` snapshots. The launcher removes marked snapshots on exit or on the next successful startup after an interruption.
+- Payment instructions are synthetic. Safepay is in sandbox mode with empty keys so no hosted transaction can start. `npm run test:safepay` uses mocked requests. The local inbox directory is reserved for the email worker in Task 16. No provider is contacted.
+- These protections apply to the two shop commands only. Ordinary `npm run dev`, Prisma commands and other scripts can still use the original configuration. Never run the normal seed command to prepare this shop.
+
+### Other environments
+
 | Goal | Database | Files |
 | --- | --- | --- |
 | Explore safely | New local Postgres database | Local objects in a separate checkout |
