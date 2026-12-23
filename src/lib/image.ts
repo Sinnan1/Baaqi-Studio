@@ -142,6 +142,28 @@ export async function processPaymentProof(buffer: Buffer): Promise<ProcessedImag
 
 export type FrameAssetKind = "rail" | "depth" | "corner";
 
+async function trimStripMargins(
+  buffer: Buffer,
+  background: { r: number; g: number; b: number }
+): Promise<Buffer> {
+  const trimmed = await sharp(buffer, { limitInputPixels: 80_000_000 })
+    .trim({ background, threshold: 18 })
+    .toBuffer({ resolveWithObject: true });
+
+  // Shave 2px off top & bottom to remove anti-aliased white/black fringe
+  if (trimmed.info.height > 20) {
+    return sharp(trimmed.data)
+      .extract({
+        left: 0,
+        top: 2,
+        width: trimmed.info.width,
+        height: trimmed.info.height - 4,
+      })
+      .toBuffer();
+  }
+  return trimmed.data;
+}
+
 export async function processFrameAsset(
   kind: FrameAssetKind,
   buffer: Buffer
@@ -163,7 +185,8 @@ export async function processFrameAsset(
         "Rail sprite must be a horizontal strip (width at least 2.2× its height)."
       );
     }
-    const out = await sharp(buffer, { limitInputPixels: 80_000_000 })
+    const stripped = await trimStripMargins(buffer, { r: 255, g: 255, b: 255 });
+    const out = await sharp(stripped, { limitInputPixels: 80_000_000 })
       .resize({ width: 2000, withoutEnlargement: true })
       .png({ compressionLevel: 9 })
       .toBuffer({ resolveWithObject: true });
@@ -183,7 +206,8 @@ export async function processFrameAsset(
         "Depth map must match the horizontal rail strip proportions."
       );
     }
-    const out = await sharp(buffer, { limitInputPixels: 80_000_000 })
+    const stripped = await trimStripMargins(buffer, { r: 0, g: 0, b: 0 });
+    const out = await sharp(stripped, { limitInputPixels: 80_000_000 })
       .resize({ width: 2000, withoutEnlargement: true })
       .grayscale()
       .png({ compressionLevel: 9 })

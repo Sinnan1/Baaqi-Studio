@@ -1,15 +1,19 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import AdminShell from "@/components/admin/AdminShell";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
-import {
-  UNIVERSAL_PIPELINE_PROMPTS,
-  NANO_BANANA_URL,
-  parseMouldingMetadata,
-} from "@/lib/prompt-templates";
+import FamilySelector from "@/components/admin/FamilySelector";
+import NanoBananaPipeline, {
+  type SpriteAssetState,
+} from "@/components/admin/NanoBananaPipeline";
+import DefaultPricesModal from "@/components/admin/DefaultPricesModal";
+import { SAMPLE_ARTWORKS, type FrameSizeSpec } from "@/lib/frames";
+import type { MouldingMetadata } from "@/lib/prompt-templates";
 import type {
+  AdminFamily,
   AdminFramesData,
   AdminMoulding,
   FrameAssetKind,
@@ -38,6 +42,7 @@ type MouldingDraft = {
   filterCss: string;
   faceWidthMm: string;
   rabbetDepthMm: string;
+  profileDepthMm: string;
   accentHex: string;
   sortOrder: string;
   isActive: boolean;
@@ -45,7 +50,10 @@ type MouldingDraft = {
   sizeRules: SizeRuleDraft[];
 };
 
+type SidebarFilter = "all" | "live" | "hidden" | "out";
+
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const PREVIEW_SIZE_CODES = ["5x7", "A4", "A3"];
 
 function toDraft(m: AdminMoulding): MouldingDraft {
   return {
@@ -59,6 +67,7 @@ function toDraft(m: AdminMoulding): MouldingDraft {
     filterCss: m.filterCss || "none",
     faceWidthMm: String(m.faceWidthMm),
     rabbetDepthMm: String(m.rabbetDepthMm),
+    profileDepthMm: m.profileDepthMm != null ? String(m.profileDepthMm) : "",
     accentHex: m.accentHex,
     sortOrder: String(m.sortOrder),
     isActive: m.isActive,
@@ -85,6 +94,18 @@ function parseWholeNumber(value: string, label: string): number {
   return Number.parseInt(trimmed, 10);
 }
 
+function parseOptionalWholeNumber(
+  value: string,
+  label: string
+): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`${label} must be a whole number or left blank.`);
+  }
+  return Number.parseInt(trimmed, 10);
+}
+
 function parseOptionalPrice(value: string, label: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -98,21 +119,6 @@ const fieldClass =
   "w-full min-h-11 border border-[var(--ink)]/20 px-3 py-2 font-sans-ui text-sm bg-white focus:outline-none focus:border-[var(--ink)]";
 const labelClass = "block font-sans-ui text-xs space-y-1.5";
 const labelTextClass = "font-medium text-[var(--ink)]";
-
-const NEW_MOULDING_DEFAULTS = {
-  name: "",
-  nameUrdu: "",
-  familyId: "",
-  newFamilyName: "",
-  newFamilyUrdu: "",
-  finishTag: "",
-  subtitle: "",
-  sku: "",
-  renderMode: "MITER_RAIL" as "MITER_RAIL" | "CORNER_CAP",
-  faceWidthMm: "44",
-  rabbetDepthMm: "18",
-  accentHex: "#7b5a34",
-};
 
 async function fetchFrames(): Promise<{
   data?: AdminFramesData;
@@ -134,104 +140,6 @@ async function fetchFrames(): Promise<{
   }
 }
 
-function PipelineStepBadge({ n }: { n: number }) {
-  return (
-    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-xs font-semibold">
-      {n}
-    </span>
-  );
-}
-
-function PipelinePromptBox({
-  id,
-  label,
-  value,
-  copied,
-  onCopy,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  copied: boolean;
-  onCopy: () => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label
-          htmlFor={id}
-          className="font-sans-ui text-xs font-medium text-[var(--ink)]"
-        >
-          {label}
-        </label>
-        <button
-          type="button"
-          onClick={onCopy}
-          className="inline-flex min-h-9 items-center border border-[var(--ink)]/15 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]"
-        >
-          {copied ? "Copied" : "Copy prompt"}
-        </button>
-      </div>
-      <pre
-        id={id}
-        className="w-full select-all whitespace-pre-wrap break-words border border-[var(--ink)]/20 bg-white px-3 py-2 font-sans-ui text-xs leading-relaxed"
-      >
-        {value}
-      </pre>
-    </div>
-  );
-}
-
-function PipelineSpriteSlot({
-  label,
-  hint,
-  file,
-  onPick,
-  onClear,
-}: {
-  label: string;
-  hint: string;
-  file: { file: File; url: string } | null;
-  onPick: (file: File | undefined) => void;
-  onClear: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      {file && (
-        <>
-          <img
-            src={file.url}
-            alt={`${label} generated image preview`}
-            className="h-12 w-16 border border-[var(--ink)]/15 bg-white object-contain"
-          />
-          <span className="max-w-[220px] truncate font-sans-ui text-xs text-[var(--ink)]">
-            {file.file.name}
-          </span>
-          <button
-            type="button"
-            onClick={onClear}
-            className="font-sans-ui text-xs text-[var(--ink-soft)] underline hover:text-[var(--accent)]"
-          >
-            Remove
-          </button>
-        </>
-      )}
-      {!file && (
-        <p className="font-sans-ui text-xs text-[var(--ink-soft)]">{hint}</p>
-      )}
-      <label className="inline-flex min-h-11 cursor-pointer items-center border border-[var(--ink)]/20 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]">
-        {file ? "Replace generated image" : "Choose generated image"}
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="sr-only"
-          onChange={(e) => onPick(e.target.files?.[0])}
-        />
-      </label>
-    </div>
-  );
-}
-
 export default function FrameAdminClient() {
   const [data, setData] = useState<AdminFramesData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -244,130 +152,49 @@ export default function FrameAdminClient() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MouldingDraft | null>(null);
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<SidebarFilter>("all");
 
   const [busyAsset, setBusyAsset] = useState<FrameAssetKind | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
 
-  const [creating, setCreating] = useState(false);
-  const [newMoulding, setNewMoulding] = useState(NEW_MOULDING_DEFAULTS);
-  const [createBusy, setCreateBusy] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
-  // Nano Banana guided pipeline state
-  const [refPhoto, setRefPhoto] = useState<{ url: string; name: string } | null>(
-    null
-  );
-  const [railFile, setRailFile] = useState<{ file: File; url: string } | null>(
-    null
-  );
-  const [depthFile, setDepthFile] = useState<{ file: File; url: string } | null>(
-    null
-  );
-  const [metaText, setMetaText] = useState("");
-  const [metaResult, setMetaResult] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
-
-  const pickRefPhoto = (file?: File) => {
-    if (!file) return;
-    if (refPhoto) URL.revokeObjectURL(refPhoto.url);
-    setRefPhoto({ url: URL.createObjectURL(file), name: file.name });
-  };
-
-  const removeRefPhoto = () => {
-    if (refPhoto) URL.revokeObjectURL(refPhoto.url);
-    setRefPhoto(null);
-  };
-
-  const pickSprite = (key: "rail" | "depth", file: File | undefined) => {
-    if (!file) return;
-    if (key === "rail") {
-      if (railFile) URL.revokeObjectURL(railFile.url);
-      setRailFile({ file, url: URL.createObjectURL(file) });
-    } else {
-      if (depthFile) URL.revokeObjectURL(depthFile.url);
-      setDepthFile({ file, url: URL.createObjectURL(file) });
-    }
-  };
-
-  const clearSprite = (key: "rail" | "depth") => {
-    if (key === "rail") {
-      if (railFile) URL.revokeObjectURL(railFile.url);
-      setRailFile(null);
-    } else {
-      if (depthFile) URL.revokeObjectURL(depthFile.url);
-      setDepthFile(null);
-    }
-  };
-
-  const resetPipeline = () => {
-    if (refPhoto) URL.revokeObjectURL(refPhoto.url);
-    if (railFile) URL.revokeObjectURL(railFile.url);
-    if (depthFile) URL.revokeObjectURL(depthFile.url);
-    setRefPhoto(null);
-    setRailFile(null);
-    setDepthFile(null);
-    setMetaText("");
-    setMetaResult(null);
-  };
-
-  const applyMetadataFromText = () => {
-    const result = parseMouldingMetadata(metaText);
-    if (!result.ok) {
-      setMetaResult({ ok: false, message: result.error });
-      return;
-    }
-    const md = result.value;
-    const famLower = md.familyName.toLowerCase().trim();
-    const existing = famLower
-      ? (data?.families ?? []).find(
-          (f) => f.name.trim().toLowerCase() === famLower
-        )
-      : undefined;
-    setNewMoulding((prev) => ({
-      ...prev,
-      name: md.name || prev.name,
-      nameUrdu: md.nameUrdu || prev.nameUrdu,
-      finishTag: md.finishTag || prev.finishTag,
-      subtitle: md.subtitle || prev.subtitle,
-      sku: md.sku || prev.sku,
-      faceWidthMm: md.faceWidthMm ? String(md.faceWidthMm) : prev.faceWidthMm,
-      familyId: existing?.id ?? "",
-      newFamilyName: existing
-        ? ""
-        : md.familyName || prev.newFamilyName,
-      newFamilyUrdu: existing
-        ? ""
-        : md.familyNameUrdu || prev.newFamilyUrdu,
-    }));
-    const filled: string[] = [];
-    if (md.name) filled.push("name");
-    if (md.finishTag) filled.push("finish");
-    if (md.familyName || existing) filled.push("family");
-    if (md.nameUrdu) filled.push("Urdu name");
-    if (md.subtitle) filled.push("subtitle");
-    if (md.sku) filled.push("SKU");
-    if (md.faceWidthMm) filled.push("face width");
-    const familyNote = existing
-      ? `Matched existing family “${existing.name}”.`
-      : md.familyName
-      ? "A new family will be created."
-      : "";
-    const ignoredNote = result.ignored.length
-      ? `Ignored: ${result.ignored.join(", ")}.`
-      : "";
-    setMetaResult({
-      ok: true,
-      message: `Filled ${filled.join(", ") || "nothing"}. ${familyNote} ${ignoredNote}`.trim(),
-    });
-  };
-
-  const [editingFamilyId, setEditingFamilyId] = useState<string | null>(null);
+  // Modals / Drawers / Accordions
+  const [editingFamily, setEditingFamily] = useState<AdminFamily | null>(null);
   const [familyDraft, setFamilyDraft] = useState({ name: "", urduName: "" });
   const [familyBusy, setFamilyBusy] = useState(false);
+
+  const [showDefaultPricesModal, setShowDefaultPricesModal] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Preview micro-toggles
+  const [previewMode, setPreviewMode] = useState<"empty" | "framed">("framed");
+  const [previewSizeCode, setPreviewSizeCode] = useState("A4");
+  const [showSheenDepth, setShowSheenDepth] = useState(true);
+  const [cornerZoom, setCornerZoom] = useState(false);
+
+  // Nano Banana slide-over drawer (edit mode)
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerRail, setDrawerRail] = useState<SpriteAssetState | null>(null);
+  const [drawerDepth, setDrawerDepth] = useState<SpriteAssetState | null>(null);
+  const [drawerKeepBg, setDrawerKeepBg] = useState(false);
+  const [drawerBusy, setDrawerBusy] = useState(false);
+
+  const drawerRailUrlRef = useRef<string | null>(null);
+  const drawerDepthUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    drawerRailUrlRef.current = drawerRail?.url ?? null;
+  }, [drawerRail]);
+  useEffect(() => {
+    drawerDepthUrlRef.current = drawerDepth?.url ?? null;
+  }, [drawerDepth]);
+  useEffect(() => {
+    return () => {
+      if (drawerRailUrlRef.current) URL.revokeObjectURL(drawerRailUrlRef.current);
+      if (drawerDepthUrlRef.current)
+        URL.revokeObjectURL(drawerDepthUrlRef.current);
+    };
+  }, []);
 
   const flash = useCallback((tone: "ok" | "error", text: string) => {
     setNotice({ tone, text });
@@ -386,17 +213,29 @@ export default function FrameAdminClient() {
   const applyLoadedFrames = useCallback(
     (frames: AdminFramesData) => {
       setData(frames);
-      const wanted =
+      const params =
         typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search).get("moulding")
+          ? new URLSearchParams(window.location.search)
           : null;
+      const wanted = params?.get("moulding") ?? null;
       const first =
         frames.mouldings.find((m) => m.id === wanted) ??
         frames.mouldings[0] ??
         null;
       applyMoulding(first);
+
+      const warning = params?.get("warning");
+      if (warning && warning.startsWith("sprite_failed:")) {
+        const failed = warning.replace("sprite_failed:", "").replace(",", " + ");
+        flash(
+          "error",
+          `Moulding created, but the ${failed} sprite upload failed. Retry uploading it below.`
+        );
+      } else if (params?.get("created") === "1" && first) {
+        flash("ok", `Created ${first.name}.`);
+      }
     },
-    [applyMoulding]
+    [applyMoulding, flash]
   );
 
   const loadFrames = useCallback(async () => {
@@ -435,167 +274,109 @@ export default function FrameAdminClient() {
     [data, selectedId]
   );
 
+  const isDirty = useMemo(() => {
+    if (!selected || !draft) return false;
+    return JSON.stringify(draft) !== JSON.stringify(toDraft(selected));
+  }, [selected, draft]);
+
+  const selectedFamily = useMemo(
+    () =>
+      selected && draft
+        ? data?.families.find((f) => f.id === draft.familyId) ?? null
+        : null,
+    [data, selected, draft]
+  );
+
   const familiesWithMouldings = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     return data.families
       .map((family) => ({
         family,
-        mouldings: data.mouldings.filter(
-          (m) =>
-            m.familyId === family.id &&
-            (!q ||
-              m.name.toLowerCase().includes(q) ||
-              m.finishTag.toLowerCase().includes(q) ||
-              (m.sku ?? "").toLowerCase().includes(q))
-        ),
+        mouldings: data.mouldings.filter((m) => {
+          if (m.familyId !== family.id) return false;
+          if (
+            q &&
+            !m.name.toLowerCase().includes(q) &&
+            !m.finishTag.toLowerCase().includes(q) &&
+            !(m.sku ?? "").toLowerCase().includes(q)
+          ) {
+            return false;
+          }
+          const isLive = Boolean(m.railUrl) && m.isActive;
+          if (filter === "live" && !isLive) return false;
+          if (filter === "hidden" && isLive) return false;
+          if (filter === "out" && m.isInStock) return false;
+          return true;
+        }),
       }))
       .filter((group) => group.mouldings.length > 0);
-  }, [data, search]);
+  }, [data, search, filter]);
+
+  const previewSizes = useMemo(() => {
+    if (!data) return [];
+    const preferred = PREVIEW_SIZE_CODES.map((code) =>
+      data.sizes.find((s) => s.code.toLowerCase() === code.toLowerCase())
+    ).filter((s): s is FrameSizeSpec => Boolean(s));
+    return preferred.length > 0 ? preferred : data.sizes.slice(0, 3);
+  }, [data]);
+
+  const activePreviewSize =
+    previewSizes.find(
+      (s) => s.code.toLowerCase() === previewSizeCode.toLowerCase()
+    ) ??
+    previewSizes[0] ??
+    null;
 
   const livePreviewSkin = useMemo(() => {
     if (!selected?.previewSkin || !draft) return null;
+    const parsedDepth = draft.profileDepthMm.trim()
+      ? Number.parseInt(draft.profileDepthMm, 10)
+      : undefined;
     return {
       ...selected.previewSkin,
       name: draft.name || selected.previewSkin.name,
       subtitle: draft.subtitle,
       finishTag: draft.finishTag || selected.previewSkin.finishTag,
       filterCss: draft.filterCss.trim() || "none",
-      faceWidthMm: Number.parseInt(draft.faceWidthMm, 10) || selected.previewSkin.faceWidthMm,
-      accentHex: HEX_RE.test(draft.accentHex) ? draft.accentHex : selected.previewSkin.accentHex,
+      faceWidthMm:
+        Number.parseInt(draft.faceWidthMm, 10) ||
+        selected.previewSkin.faceWidthMm,
+      profileDepthMm:
+        parsedDepth && Number.isFinite(parsedDepth)
+          ? parsedDepth
+          : selected.previewSkin.profileDepthMm,
+      accentHex: HEX_RE.test(draft.accentHex)
+        ? draft.accentHex
+        : selected.previewSkin.accentHex,
     };
   }, [selected, draft]);
 
-  const previewSize = data?.sizes[1] ?? data?.sizes[0] ?? null;
+  const allOfferedUnavailable = useMemo(() => {
+    if (!draft) return false;
+    const offered = draft.sizeRules.filter((r) => r.isAvailable);
+    return offered.length === 0 || offered.every((r) => !r.isInStock);
+  }, [draft]);
 
   const handleSelect = (m: AdminMoulding) => {
+    if (m.id === selectedId) return;
+    if (isDirty) {
+      const ok = window.confirm(
+        `You have unsaved changes to "${selected?.name}". Discard them and switch?`
+      );
+      if (!ok) return;
+    }
     applyMoulding(m);
     setNotice(null);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreateError(null);
-    const faceWidthMm = Number.parseInt(newMoulding.faceWidthMm, 10);
-    const rabbetDepthMm = Number.parseInt(newMoulding.rabbetDepthMm, 10);
-    if (!newMoulding.name.trim() || !newMoulding.finishTag.trim()) {
-      setCreateError("Name and finish are required.");
-      return;
-    }
-    if (!newMoulding.familyId && !newMoulding.newFamilyName.trim()) {
-      setCreateError("Choose an existing family or type a new family name.");
-      return;
-    }
-    if (!Number.isFinite(faceWidthMm) || !Number.isFinite(rabbetDepthMm)) {
-      setCreateError("Face width and rabbet depth must be whole millimetres.");
-      return;
-    }
-    setCreateBusy(true);
-    try {
-      const previousIds = new Set((data?.mouldings ?? []).map((m) => m.id));
-      const res = await fetch("/api/admin/frames", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newMoulding.name.trim(),
-          nameUrdu: newMoulding.nameUrdu.trim() || undefined,
-          familyId: newMoulding.familyId || undefined,
-          newFamilyName: newMoulding.familyId
-            ? undefined
-            : newMoulding.newFamilyName.trim(),
-          newFamilyUrdu: newMoulding.familyId
-            ? undefined
-            : newMoulding.newFamilyUrdu.trim() || undefined,
-          finishTag: newMoulding.finishTag.trim(),
-          subtitle: newMoulding.subtitle.trim() || undefined,
-          sku: newMoulding.sku.trim() || undefined,
-          renderMode: newMoulding.renderMode,
-          faceWidthMm,
-          rabbetDepthMm,
-          accentHex: newMoulding.accentHex,
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        data?: AdminFramesData;
-        error?: string;
-      };
-      if (!res.ok || !body.ok || !body.data) {
-        setCreateError(body.error || "Could not create the moulding.");
-        return;
-      }
-      const created =
-        body.data.mouldings.find((m) => !previousIds.has(m.id)) ?? null;
-      let finalData = body.data;
-      const uploadedSprites: string[] = [];
-      const failedSprites: string[] = [];
-      if (created) {
-        const uploadSprite = async (kind: "rail" | "depth", file: File) => {
-          const form = new FormData();
-          form.append("file", file);
-          const r = await fetch(
-            `/api/admin/frames/${created.id}/assets/${kind}`,
-            { method: "POST", body: form }
-          );
-          const b = (await r.json().catch(() => ({}))) as {
-            ok?: boolean;
-            data?: AdminFramesData;
-            error?: string;
-          };
-          if (!r.ok || !b.ok || !b.data) {
-            failedSprites.push(kind);
-            return;
-          }
-          finalData = b.data;
-          uploadedSprites.push(kind);
-        };
-        try {
-          if (railFile) await uploadSprite("rail", railFile.file);
-          if (depthFile) await uploadSprite("depth", depthFile.file);
-        } catch {
-          failedSprites.push("sprite");
-        }
-      }
-      setData(finalData);
-      const updated =
-        finalData.mouldings.find((m) => m.id === created?.id) ??
-        finalData.mouldings[0] ??
-        null;
-      applyMoulding(updated);
-      setCreating(false);
-      setNewMoulding(NEW_MOULDING_DEFAULTS);
-      resetPipeline();
-      const displayName = updated?.name ?? created?.name ?? "moulding";
-      if (failedSprites.length > 0) {
-        flash(
-          "error",
-          `Created ${displayName}, but the ${failedSprites.join(
-            " + "
-          )} upload failed — retry it from the asset cards below.`
-        );
-        return;
-      }
-      flash(
-        "ok",
-        uploadedSprites.length > 0
-          ? `Created ${displayName} and uploaded ${uploadedSprites.join(
-              " + "
-            )} sprite${uploadedSprites.length > 1 ? "s" : ""}. It is live in the Studio.`
-          : `Created ${displayName}. Upload its rail sprite to publish it in the Studio.`
-      );
-    } catch {
-      setCreateError("Network error while creating the moulding.");
-    } finally {
-      setCreateBusy(false);
-    }
-  };
-
-  const handleSaveDetails = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveDetails = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!selected || !draft) return;
     setNotice(null);
     let faceWidthMm: number;
     let rabbetDepthMm: number;
+    let profileDepthMm: number | null;
     let sortOrder: number;
     const sizeRules: Array<{
       sizeId: string;
@@ -607,6 +388,10 @@ export default function FrameAdminClient() {
     try {
       faceWidthMm = parseWholeNumber(draft.faceWidthMm, "Face width");
       rabbetDepthMm = parseWholeNumber(draft.rabbetDepthMm, "Rabbet depth");
+      profileDepthMm = parseOptionalWholeNumber(
+        draft.profileDepthMm,
+        "Profile depth"
+      );
       sortOrder = parseWholeNumber(draft.sortOrder, "Sort order");
       for (const rule of draft.sizeRules) {
         sizeRules.push({
@@ -651,6 +436,7 @@ export default function FrameAdminClient() {
           filterCss: draft.filterCss.trim() || "none",
           faceWidthMm,
           rabbetDepthMm,
+          profileDepthMm,
           accentHex: draft.accentHex.trim(),
           sortOrder,
           isActive: draft.isActive,
@@ -742,7 +528,10 @@ export default function FrameAdminClient() {
         return;
       }
       setData(body.data);
-      flash("ok", `${kind[0].toUpperCase()}${kind.slice(1)} sprite uploaded. Storefront updated.`);
+      flash(
+        "ok",
+        `${kind[0].toUpperCase()}${kind.slice(1)} sprite uploaded. Storefront updated.`
+      );
     } catch {
       flash("error", `Network error while uploading the ${kind} sprite.`);
     } finally {
@@ -752,7 +541,9 @@ export default function FrameAdminClient() {
 
   const handleAssetRemove = async (kind: FrameAssetKind) => {
     if (!selected) return;
-    const confirmed = window.confirm(`Remove the ${kind} sprite from ${selected.name}?`);
+    const confirmed = window.confirm(
+      `Remove the ${kind} sprite from ${selected.name}?`
+    );
     if (!confirmed) return;
     setBusyAsset(kind);
     try {
@@ -778,27 +569,85 @@ export default function FrameAdminClient() {
     }
   };
 
-  const handleCopy = async (label: string, text: string) => {
-    if (!text.trim()) {
-      flash("error", "Nothing to copy yet — write or generate this prompt first.");
-      return;
-    }
+  const handleApplyDrawerSprites = async () => {
+    if (!selected || (!drawerRail && !drawerDepth)) return;
+    setDrawerBusy(true);
+    setNotice(null);
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(label);
-      window.setTimeout(() => {
-        setCopied((current) => (current === label ? null : current));
-      }, 1800);
-    } catch {
-      flash("error", "Clipboard access was blocked by the browser.");
+      let latestData: AdminFramesData | null = null;
+      const uploaded: string[] = [];
+      const failed: string[] = [];
+
+      const send = async (kind: "rail" | "depth", file: File) => {
+        const form = new FormData();
+        form.append("file", file);
+        const res = await fetch(
+          `/api/admin/frames/${selected.id}/assets/${kind}`,
+          { method: "POST", body: form }
+        );
+        const body = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          data?: AdminFramesData;
+        };
+        if (res.ok && body.ok && body.data) {
+          latestData = body.data;
+          uploaded.push(kind);
+        } else {
+          failed.push(kind);
+        }
+      };
+
+      if (drawerRail) await send("rail", drawerRail.file);
+      if (drawerDepth) await send("depth", drawerDepth.file);
+
+      if (latestData) setData(latestData);
+      if (drawerRail?.url) URL.revokeObjectURL(drawerRail.url);
+      if (drawerDepth?.url) URL.revokeObjectURL(drawerDepth.url);
+      setDrawerRail(null);
+      setDrawerDepth(null);
+      setDrawerOpen(false);
+
+      if (failed.length > 0) {
+        flash("error", `Could not upload ${failed.join(" + ")} sprite.`);
+      } else {
+        flash("ok", `Updated ${uploaded.join(" + ")} sprite on ${selected.name}.`);
+      }
+    } finally {
+      setDrawerBusy(false);
     }
   };
 
-  const handleSaveFamily = async (familyId: string) => {
-    if (!familyDraft.name.trim()) return;
+  const handleDrawerMetadata = (
+    md: MouldingMetadata,
+    meta: { matchedFamily: AdminFamily | null }
+  ) => {
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            name: md.name || prev.name,
+            nameUrdu: md.nameUrdu || prev.nameUrdu,
+            finishTag: md.finishTag || prev.finishTag,
+            subtitle: md.subtitle || prev.subtitle,
+            sku: md.sku || prev.sku,
+            faceWidthMm: md.faceWidthMm
+              ? String(md.faceWidthMm)
+              : prev.faceWidthMm,
+            profileDepthMm: md.profileDepthMm
+              ? String(md.profileDepthMm)
+              : prev.profileDepthMm,
+            familyId: meta.matchedFamily?.id ?? prev.familyId,
+          }
+        : prev
+    );
+  };
+
+  const handleSaveFamily = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFamily || !familyDraft.name.trim()) return;
     setFamilyBusy(true);
     try {
-      const res = await fetch(`/api/admin/families/${familyId}`, {
+      const res = await fetch(`/api/admin/families/${editingFamily.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -816,7 +665,7 @@ export default function FrameAdminClient() {
         return;
       }
       setData(body.data);
-      setEditingFamilyId(null);
+      setEditingFamily(null);
       flash("ok", "Family updated.");
     } catch {
       flash("error", "Network error while updating the family.");
@@ -825,10 +674,7 @@ export default function FrameAdminClient() {
     }
   };
 
-  const updateRule = (
-    sizeId: string,
-    patch: Partial<SizeRuleDraft>
-  ) => {
+  const updateRule = (sizeId: string, patch: Partial<SizeRuleDraft>) => {
     setDraft((prev) =>
       prev
         ? {
@@ -841,7 +687,18 @@ export default function FrameAdminClient() {
     );
   };
 
-  const assetKinds: Array<{
+  const toggleAllRules = (field: "isAvailable" | "isInStock") => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const allChecked = prev.sizeRules.every((r) => r[field]);
+      return {
+        ...prev,
+        sizeRules: prev.sizeRules.map((r) => ({ ...r, [field]: !allChecked })),
+      };
+    });
+  };
+
+  const primaryAssets: Array<{
     kind: FrameAssetKind;
     title: string;
     target: string;
@@ -860,38 +717,20 @@ export default function FrameAdminClient() {
           target: "Grayscale PNG · same size as rail",
           url: selected.depthUrl,
         },
-        {
-          kind: "corner",
-          title: "Corner sprite (optional)",
-          target:
-            "Square PNG ~1600 px · stored for future corner-detail views — the Studio zoom currently magnifies the rail",
-          url: selected.cornerUrl,
-        },
       ]
     : [];
 
   return (
     <AdminShell
       heading="Frames & Mouldings"
-      description="Upload rail, depth and corner sprites, tune stock and pricing, and create mouldings with the Nano Banana cleaning workflow."
+      description="Browse families, inspect live Studio previews, and manage sprites, stock, and pricing."
       actions={
-        <button
-          type="button"
-          onClick={() => {
-            setCreating((v) => !v);
-            setCreateError(null);
-            if (!creating && data?.families[0]) {
-              setNewMoulding((prev) => ({
-                ...prev,
-                familyId: data.families[0].id,
-              }));
-            }
-          }}
-          aria-expanded={creating}
-          className="min-h-11 px-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:bg-[var(--accent-soft)] transition-colors"
+        <Link
+          href="/admin/frames/new"
+          className="inline-flex min-h-11 items-center px-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:bg-[var(--accent-soft)] transition-colors"
         >
-          {creating ? "Close new moulding form" : "New Moulding"}
-        </button>
+          + New moulding
+        </Link>
       }
     >
       {notice && (
@@ -905,433 +744,6 @@ export default function FrameAdminClient() {
         >
           {notice.text}
         </p>
-      )}
-
-      {creating && data && (
-        <section className="bg-white border border-[var(--ink)]/15 p-5 md:p-6 space-y-4">
-          <div>
-            <h2 className="text-xl font-bold">New moulding</h2>
-            <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-              Creates the moulding and its size rules. Rail and depth sprites
-              attached in the Nano Banana panel above upload automatically on
-              create, so the moulding can go live immediately. It otherwise
-              stays hidden from the Studio until a rail sprite is uploaded.
-            </p>
-          </div>
-          {createError && (
-            <p role="alert" className="font-sans-ui text-xs text-[var(--accent)]">
-              {createError}
-            </p>
-          )}
-
-          <section
-            aria-labelledby="nano-pipeline-heading"
-            className="border border-[var(--ink)]/15 bg-[var(--paper)] p-5 md:p-6 space-y-5"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="max-w-xl">
-                <h3
-                  id="nano-pipeline-heading"
-                  className="font-sans-ui text-sm font-semibold uppercase tracking-[0.14em] text-[var(--ink)]"
-                >
-                  Clean &amp; name it with Nano Banana
-                </h3>
-                <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1.5">
-                  Guided steps that turn a workshop photo into sprite-ready
-                  assets and catalogue details in Gemini (Nano Banana). Work the
-                  steps in order, then review the form below before creating.
-                  You can skip this panel entirely and fill the form by hand.
-                  These are the studio prompt defaults, maintained in code.
-                </p>
-              </div>
-              <a
-                href={NANO_BANANA_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-1.5 bg-[var(--ink)] px-4 font-sans-ui text-xs font-medium text-[var(--paper)] hover:opacity-90"
-              >
-                Open Nano Banana <span aria-hidden="true">↗</span>
-              </a>
-            </div>
-
-            <ol className="space-y-6">
-              <li className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <PipelineStepBadge n={1} />
-                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
-                    Start with your raw reference photo
-                  </h4>
-                </div>
-                <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
-                  Pick the unedited moulding photo you photographed in the
-                  workshop. It stays on this screen — attach the same photo
-                  inside Nano Banana with each prompt below.
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  {refPhoto && (
-                    <span className="flex items-center gap-3">
-                      <img
-                        src={refPhoto.url}
-                        alt="Reference moulding photo preview"
-                        className="h-16 w-20 border border-[var(--ink)]/15 bg-white object-contain"
-                      />
-                      <span className="max-w-[220px] truncate font-sans-ui text-xs text-[var(--ink)]">
-                        {refPhoto.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={removeRefPhoto}
-                        className="font-sans-ui text-xs text-[var(--ink-soft)] underline hover:text-[var(--accent)]"
-                      >
-                        Remove
-                      </button>
-                    </span>
-                  )}
-                  <label className="inline-flex min-h-11 cursor-pointer items-center border border-[var(--ink)]/20 bg-white px-3 font-sans-ui text-xs font-medium hover:bg-[var(--stone)]">
-                    {refPhoto ? "Replace photo" : "Choose raw photo"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => pickRefPhoto(e.target.files?.[0])}
-                    />
-                  </label>
-                </div>
-              </li>
-
-              <li className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <PipelineStepBadge n={2} />
-                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
-                    Generate the straight rail sprite
-                  </h4>
-                </div>
-                <ol className="max-w-2xl list-decimal space-y-1 pl-5 font-sans-ui text-xs text-[var(--ink-soft)]">
-                  <li>Copy the prompt, then open Nano Banana with your raw photo.</li>
-                  <li>
-                    Paste the prompt, generate, and download the resulting image.
-                  </li>
-                  <li>Attach the downloaded image here.</li>
-                </ol>
-                <PipelinePromptBox
-                  id="pipe-rail-prompt"
-                  label="Universal straight rail prompt"
-                  value={UNIVERSAL_PIPELINE_PROMPTS.rail}
-                  copied={copied === "PIPE_RAIL"}
-                  onCopy={() =>
-                    handleCopy("PIPE_RAIL", UNIVERSAL_PIPELINE_PROMPTS.rail)
-                  }
-                />
-                <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
-                  Tip: a transparent PNG blends best in the Studio preview; a
-                  white-background strip will appear solid in the render.
-                </p>
-                <PipelineSpriteSlot
-                  label="Rail sprite"
-                  hint="This becomes frames/<slug>/rail.png. The moulding appears in the Studio as soon as the sprite is saved."
-                  file={railFile}
-                  onPick={(f) => pickSprite("rail", f)}
-                  onClear={() => clearSprite("rail")}
-                />
-              </li>
-
-              <li className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <PipelineStepBadge n={3} />
-                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
-                    Generate the grayscale depth map <span className="font-normal text-[var(--ink-soft)]">(optional)</span>
-                  </h4>
-                </div>
-                <ol className="max-w-2xl list-decimal space-y-1 pl-5 font-sans-ui text-xs text-[var(--ink-soft)]">
-                  <li>
-                    Copy the prompt, then run it in Nano Banana with your new
-                    rail image (or the raw photo).
-                  </li>
-                  <li>Download the grayscale relief map and attach it here.</li>
-                </ol>
-                <PipelinePromptBox
-                  id="pipe-depth-prompt"
-                  label="Universal grayscale relief / depth prompt"
-                  value={UNIVERSAL_PIPELINE_PROMPTS.depth}
-                  copied={copied === "PIPE_DEPTH"}
-                  onCopy={() =>
-                    handleCopy("PIPE_DEPTH", UNIVERSAL_PIPELINE_PROMPTS.depth)
-                  }
-                />
-                <PipelineSpriteSlot
-                  label="Depth map"
-                  hint="Must share the rail sprite's dimensions. Powers the light response across the frame."
-                  file={depthFile}
-                  onPick={(f) => pickSprite("depth", f)}
-                  onClear={() => clearSprite("depth")}
-                />
-              </li>
-
-              <li className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <PipelineStepBadge n={4} />
-                  <h4 className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
-                    Get the names &amp; details — fills the form below
-                  </h4>
-                </div>
-                <p className="max-w-2xl font-sans-ui text-xs text-[var(--ink-soft)]">
-                  Run the metadata prompt in Nano Banana with the same raw photo.
-                  It returns a single JSON object with the English and Urdu
-                  names, family, finish, and suggested sizes.
-                </p>
-                <PipelinePromptBox
-                  id="pipe-metadata-prompt"
-                  label="Names &amp; details prompt"
-                  value={UNIVERSAL_PIPELINE_PROMPTS.metadata}
-                  copied={copied === "PIPE_METADATA"}
-                  onCopy={() =>
-                    handleCopy("PIPE_METADATA", UNIVERSAL_PIPELINE_PROMPTS.metadata)
-                  }
-                />
-                <div className="space-y-2">
-                  <label
-                    htmlFor="pipe-meta-paste"
-                    className="block font-sans-ui text-xs font-medium text-[var(--ink)]"
-                  >
-                    Paste Nano Banana&apos;s JSON here
-                  </label>
-                  <textarea
-                    id="pipe-meta-paste"
-                    rows={5}
-                    value={metaText}
-                    onChange={(e) => setMetaText(e.target.value)}
-                    placeholder={'{\n  "name": "Woven Gold Tile",\n  ...\n}'}
-                    className="w-full resize-y border border-[var(--ink)]/20 bg-white px-3 py-2 font-sans-ui text-xs leading-relaxed focus:border-[var(--ink)] focus:outline-none"
-                  />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={applyMetadataFromText}
-                      className="inline-flex min-h-11 items-center bg-[var(--accent)] px-4 font-sans-ui text-xs font-medium text-[var(--paper)] hover:bg-[var(--accent-soft)]"
-                    >
-                      Fill form from JSON
-                    </button>
-                    {metaResult && (
-                      <p
-                        role={metaResult.ok ? "status" : "alert"}
-                        className={
-                          metaResult.ok
-                            ? "font-sans-ui text-xs text-[#1d4e31]"
-                            : "font-sans-ui text-xs text-[var(--accent)]"
-                        }
-                      >
-                        {metaResult.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </li>
-            </ol>
-          </section>
-
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <label className={labelClass}>
-                <span className={labelTextClass}>Moulding name</span>
-                <input
-                  required
-                  value={newMoulding.name}
-                  onChange={(e) =>
-                    setNewMoulding({ ...newMoulding, name: e.target.value })
-                  }
-                  placeholder="Antique Bronze Scroll"
-                  className={fieldClass}
-                />
-              </label>
-              <label className={labelClass}>
-                <span className={labelTextClass}>Urdu name</span>
-                <input
-                  dir="rtl"
-                  lang="ur"
-                  value={newMoulding.nameUrdu}
-                  onChange={(e) =>
-                    setNewMoulding({ ...newMoulding, nameUrdu: e.target.value })
-                  }
-                  placeholder="نقشِ کہن"
-                  className={`${fieldClass} font-urdu`}
-                />
-              </label>
-              <label className={labelClass}>
-                <span className={labelTextClass}>Finish / colour name</span>
-                <input
-                  required
-                  value={newMoulding.finishTag}
-                  onChange={(e) =>
-                    setNewMoulding({ ...newMoulding, finishTag: e.target.value })
-                  }
-                  placeholder="Antique Bronze"
-                  className={fieldClass}
-                />
-              </label>
-              <label className={labelClass}>
-                <span className={labelTextClass}>SKU (internal)</span>
-                <input
-                  value={newMoulding.sku}
-                  onChange={(e) =>
-                    setNewMoulding({ ...newMoulding, sku: e.target.value })
-                  }
-                  placeholder="Optional"
-                  className={fieldClass}
-                />
-              </label>
-              <label className={labelClass}>
-                <span className={labelTextClass}>Existing family</span>
-                <select
-                  value={newMoulding.familyId}
-                  onChange={(e) =>
-                    setNewMoulding({ ...newMoulding, familyId: e.target.value })
-                  }
-                  className={fieldClass}
-                >
-                  <option value="">Create a new family…</option>
-                  {data.families.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!newMoulding.familyId && (
-                <>
-                  <label className={labelClass}>
-                    <span className={labelTextClass}>New family name</span>
-                    <input
-                      value={newMoulding.newFamilyName}
-                      onChange={(e) =>
-                        setNewMoulding({
-                          ...newMoulding,
-                          newFamilyName: e.target.value,
-                        })
-                      }
-                      placeholder="Baroque Scroll"
-                      className={fieldClass}
-                    />
-                  </label>
-                  <label className={labelClass}>
-                    <span className={labelTextClass}>Urdu family name</span>
-                    <input
-                      dir="rtl"
-                      lang="ur"
-                      value={newMoulding.newFamilyUrdu}
-                      onChange={(e) =>
-                        setNewMoulding({
-                          ...newMoulding,
-                          newFamilyUrdu: e.target.value,
-                        })
-                      }
-                      placeholder="نقشِ کہن"
-                      className={`${fieldClass} font-urdu`}
-                    />
-                  </label>
-                </>
-              )}
-              <label className={labelClass}>
-                <span className={labelTextClass}>Face width (mm)</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={300}
-                  required
-                  value={newMoulding.faceWidthMm}
-                  onChange={(e) =>
-                    setNewMoulding({
-                      ...newMoulding,
-                      faceWidthMm: e.target.value,
-                    })
-                  }
-                  className={fieldClass}
-                />
-              </label>
-              <label className={labelClass}>
-                <span className={labelTextClass}>Rabbet depth (mm)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={200}
-                  required
-                  value={newMoulding.rabbetDepthMm}
-                  onChange={(e) =>
-                    setNewMoulding({
-                      ...newMoulding,
-                      rabbetDepthMm: e.target.value,
-                    })
-                  }
-                  className={fieldClass}
-                />
-              </label>
-              <label className={labelClass}>
-                <span className={labelTextClass}>Accent colour (hex)</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Accent colour picker"
-                    value={
-                      HEX_RE.test(newMoulding.accentHex)
-                        ? newMoulding.accentHex
-                        : "#7b5a34"
-                    }
-                    onChange={(e) =>
-                      setNewMoulding({
-                        ...newMoulding,
-                        accentHex: e.target.value,
-                      })
-                    }
-                    className="h-11 w-12 border border-[var(--ink)]/20 bg-white p-1"
-                  />
-                  <input
-                    value={newMoulding.accentHex}
-                    onChange={(e) =>
-                      setNewMoulding({
-                        ...newMoulding,
-                        accentHex: e.target.value,
-                      })
-                    }
-                    className={fieldClass}
-                  />
-                </div>
-              </label>
-              <label className={`${labelClass} sm:col-span-2`}>
-                <span className={labelTextClass}>Subtitle / description</span>
-                <input
-                  value={newMoulding.subtitle}
-                  onChange={(e) =>
-                    setNewMoulding({
-                      ...newMoulding,
-                      subtitle: e.target.value,
-                    })
-                  }
-                  placeholder="Hand-rubbed bronze with raised baroque relief…"
-                  className={fieldClass}
-                />
-              </label>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="submit"
-                disabled={createBusy}
-                className="min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                {createBusy
-                  ? "Creating…"
-                  : railFile || depthFile
-                  ? "Create moulding & upload sprites"
-                  : "Create moulding"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                className="min-h-11 px-4 border border-[var(--ink)]/20 font-sans-ui text-sm hover:bg-[var(--stone)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </section>
       )}
 
       {pageError && (
@@ -1361,7 +773,11 @@ export default function FrameAdminClient() {
       )}
 
       {data && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${
+            isDirty ? "pb-20" : ""
+          }`}
+        >
           {/* Library sidebar */}
           <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-[var(--ink)]/10 lg:sticky lg:top-20">
             <div className="p-3.5 border-b border-[var(--ink)]/10 space-y-2.5">
@@ -1374,22 +790,46 @@ export default function FrameAdminClient() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name, finish or SKU…"
-                className="w-full min-h-11 border border-[var(--ink)]/20 px-3 py-2 font-sans-ui text-sm bg-white focus:outline-none focus:border-[var(--ink)]"
+                className="w-full min-h-10 border border-[var(--ink)]/20 px-3 py-1.5 font-sans-ui text-sm bg-white focus:outline-none focus:border-[var(--ink)]"
               />
+              <div className="flex flex-wrap gap-1 font-sans-ui text-[11px]">
+                {(
+                  [
+                    ["all", "All"],
+                    ["live", "Live"],
+                    ["hidden", "Hidden"],
+                    ["out", "Out of stock"],
+                  ] as Array<[SidebarFilter, string]>
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilter(key)}
+                    className={`px-2 py-0.5 border transition-colors ${
+                      filter === key
+                        ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                        : "border-[var(--ink)]/15 bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <p className="font-sans-ui text-[11px] text-[var(--ink-soft)]">
-                {data.mouldings.length} mouldings across {data.families.length}{" "}
+                {data.mouldings.length} mouldings · {data.families.length}{" "}
                 families · {data.sizes.length} sizes
               </p>
             </div>
+
             <div className="max-h-[70vh] overflow-y-auto divide-y divide-[var(--ink)]/10">
               {familiesWithMouldings.length === 0 && (
                 <p className="p-4 font-sans-ui text-xs text-[var(--ink-soft)]">
-                  No mouldings match “{search}”.
+                  No mouldings match your filter.
                 </p>
               )}
               {familiesWithMouldings.map(({ family, mouldings }) => (
-                <div key={family.id} className="p-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 px-1.5 pt-1">
+                <div key={family.id} className="p-2 space-y-1">
+                  <div className="flex items-center justify-between gap-1.5 px-1.5 py-1">
                     <div className="min-w-0">
                       <p className="font-sans-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)] truncate">
                         {family.name}
@@ -1398,70 +838,48 @@ export default function FrameAdminClient() {
                         <p
                           dir="rtl"
                           lang="ur"
-                          className="font-urdu text-sm text-[var(--accent)] leading-tight truncate"
+                          className="font-urdu text-xs text-[var(--accent)] leading-tight truncate"
                         >
                           {family.urduName}
                         </p>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (editingFamilyId === family.id) {
-                          setEditingFamilyId(null);
-                        } else {
-                          setEditingFamilyId(family.id);
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Link
+                        href={`/admin/frames/new?familyId=${encodeURIComponent(
+                          family.id
+                        )}`}
+                        className="px-1.5 py-0.5 font-sans-ui text-[10px] text-[var(--ink-soft)] border border-[var(--ink)]/15 hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                        title={`Add a finish variant to ${family.name}`}
+                      >
+                        + Add finish
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingFamily(family);
                           setFamilyDraft({
                             name: family.name,
                             urduName: family.urduName ?? "",
                           });
-                        }
-                      }}
-                      className="inline-flex items-center min-h-11 px-2 font-sans-ui text-[11px] text-[var(--ink-soft)] underline hover:text-[var(--ink)]"
-                    >
-                      {editingFamilyId === family.id ? "Close" : "Edit family"}
-                    </button>
-                  </div>
-                  {editingFamilyId === family.id && (
-                    <div className="mx-1 mb-2 p-3 bg-[var(--paper)] border border-[var(--ink)]/10 space-y-2">
-                      <label className="block font-sans-ui text-[11px] space-y-1">
-                        <span>Family name</span>
-                        <input
-                          value={familyDraft.name}
-                          onChange={(e) =>
-                            setFamilyDraft({
-                              ...familyDraft,
-                              name: e.target.value,
-                            })
-                          }
-                          className="w-full min-h-11 border border-[var(--ink)]/20 px-2.5 py-1.5 bg-white text-xs"
-                        />
-                      </label>
-                      <label className="block font-sans-ui text-[11px] space-y-1">
-                        <span>Urdu name</span>
-                        <input
-                          dir="rtl"
-                          lang="ur"
-                          value={familyDraft.urduName}
-                          onChange={(e) =>
-                            setFamilyDraft({
-                              ...familyDraft,
-                              urduName: e.target.value,
-                            })
-                          }
-                          className="w-full min-h-11 border border-[var(--ink)]/20 px-2.5 py-1.5 bg-white text-xs font-urdu"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        disabled={familyBusy}
-                        onClick={() => handleSaveFamily(family.id)}
-                        className="w-full min-h-11 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-xs font-medium disabled:opacity-50"
+                        }}
+                        aria-label={`Edit ${family.name} family`}
+                        title="Edit family name & Urdu"
+                        className="p-1 text-[var(--ink-soft)] hover:text-[var(--ink)]"
                       >
-                        {familyBusy ? "Saving…" : "Save family"}
+                        <svg
+                          viewBox="0 0 16 16"
+                          className="h-3.5 w-3.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        >
+                          <path d="M11.5 2.5l2 2-8 8H3.5v-2l8-8z" />
+                        </svg>
                       </button>
                     </div>
-                  )}
+                  </div>
+
                   {mouldings.map((m) => {
                     const active = m.id === selectedId;
                     const published = Boolean(m.railUrl) && m.isActive;
@@ -1471,44 +889,32 @@ export default function FrameAdminClient() {
                         type="button"
                         onClick={() => handleSelect(m)}
                         aria-pressed={active}
-                        className={`w-full text-left flex items-center gap-3 p-2 border transition-colors ${
+                        className={`w-full text-left flex items-center gap-2.5 p-2 border transition-colors ${
                           active
                             ? "border-[var(--ink)] bg-[var(--paper)]"
                             : "border-transparent hover:bg-[var(--stone)]/50"
                         }`}
                       >
-                        <span className="relative w-12 h-12 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 flex items-center justify-center overflow-hidden">
+                        <span className="relative h-9 w-9 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 flex items-center justify-center overflow-hidden">
                           {m.previewSkin && m.railUrl ? (
-                            <FrameSwatch
-                              skin={m.previewSkin}
-                              resolution={140}
-                            />
+                            <FrameSwatch skin={m.previewSkin} resolution={108} />
                           ) : (
                             <span
                               aria-hidden="true"
-                              className="w-5 h-5 rounded-full border border-black/15"
+                              className="h-4 w-4 rounded-full border border-black/15"
                               style={{ backgroundColor: m.accentHex }}
                             />
                           )}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-sans-ui text-sm font-medium">
+                          <span className="block truncate font-sans-ui text-xs font-medium">
                             {m.name}
                           </span>
-                          <span className="block truncate font-sans-ui text-[11px] text-[var(--ink-soft)]">
+                          <span className="block truncate font-sans-ui text-[10px] text-[var(--ink-soft)]">
                             {m.finishTag}
                             {m.sku ? ` · ${m.sku}` : ""}
                           </span>
-                          {m.nameUrdu && (
-                            <span
-                              dir="rtl"
-                              lang="ur"
-                              className="block truncate font-urdu text-xs text-[var(--ink-soft)] leading-tight"
-                            >
-                              {m.nameUrdu}
-                            </span>
-                          )}
-                          <span className="mt-0.5 flex flex-wrap gap-1 font-sans-ui text-[10px]">
+                          <span className="mt-0.5 flex flex-wrap gap-1 font-sans-ui text-[9px]">
                             <span
                               className={`px-1.5 py-0.5 ${
                                 published
@@ -1519,9 +925,7 @@ export default function FrameAdminClient() {
                               {published
                                 ? "Live"
                                 : m.railUrl
-                                ? m.isActive
-                                  ? "Live"
-                                  : "Inactive"
+                                ? "Hidden"
                                 : "Needs rail"}
                             </span>
                             {!m.isInStock && (
@@ -1544,16 +948,46 @@ export default function FrameAdminClient() {
             {!selected || !draft ? (
               <div className="bg-white border border-[var(--ink)]/10 p-10 text-center font-sans-ui text-sm text-[var(--ink-soft)] space-y-3">
                 <p>Select a moulding from the library, or create a new one.</p>
-                <button
-                  type="button"
-                  onClick={() => setCreating(true)}
-                  className="min-h-11 px-4 bg-[var(--accent)] text-[var(--paper)]"
+                <Link
+                  href="/admin/frames/new"
+                  className="inline-flex min-h-11 items-center px-4 bg-[var(--accent)] text-[var(--paper)]"
                 >
-                  New Moulding
-                </button>
+                  + New moulding
+                </Link>
               </div>
             ) : (
               <>
+                {/* Live storefront header check chip */}
+                <div className="border border-[var(--ink)]/15 bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                    <span className="font-sans-ui text-[10px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+                      Storefront header
+                    </span>
+                    <span className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
+                      {draft.name || selected.name}
+                      {draft.nameUrdu.trim() && (
+                        <span
+                          dir="rtl"
+                          lang="ur"
+                          className="font-urdu font-normal text-[var(--accent)]"
+                        >
+                          {" "}
+                          · {draft.nameUrdu.trim()}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <span className="font-sans-ui text-xs text-[var(--ink-soft)]">
+                    Family:{" "}
+                    <strong className="font-medium text-[var(--ink)]">
+                      {selectedFamily?.name ?? selected.familyName}
+                      {selectedFamily?.urduName
+                        ? ` · ${selectedFamily.urduName}`
+                        : ""}
+                    </strong>
+                  </span>
+                </div>
+
                 {/* Preview + assets */}
                 <section className="bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1561,18 +995,8 @@ export default function FrameAdminClient() {
                       <h2 className="text-2xl font-bold leading-tight">
                         {selected.name}
                       </h2>
-                      {selected.nameUrdu && (
-                        <p
-                          dir="rtl"
-                          lang="ur"
-                          className="font-urdu text-lg text-[var(--ink-soft)] leading-tight mt-0.5"
-                        >
-                          {selected.nameUrdu}
-                        </p>
-                      )}
                       <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-                        Slug: <code>{selected.slug}</code>
-                        {selected.sku ? ` · SKU ${selected.sku}` : ""} ·{" "}
+                        {selected.sku ? `SKU ${selected.sku} · ` : ""}
                         {selected.orderItemCount} order item
                         {selected.orderItemCount === 1 ? "" : "s"}
                       </p>
@@ -1580,63 +1004,134 @@ export default function FrameAdminClient() {
                     <div className="flex flex-wrap gap-2 font-sans-ui text-[11px]">
                       <span
                         className={`px-2.5 py-1 border ${
-                          selected.isActive
+                          draft.isActive
                             ? "border-[#1d4e31]/30 bg-[#e7efe9] text-[#1d4e31]"
                             : "border-[var(--ink)]/15 bg-[var(--stone)] text-[var(--ink-soft)]"
                         }`}
                       >
-                        {selected.isActive ? "Active in Studio" : "Inactive"}
+                        {draft.isActive ? "Active in Studio" : "Hidden"}
                       </span>
                       <span
                         className={`px-2.5 py-1 border ${
-                          selected.isInStock
+                          draft.isInStock && !allOfferedUnavailable
                             ? "border-[#1d4e31]/30 bg-[#e7efe9] text-[#1d4e31]"
                             : "border-[var(--accent)]/25 bg-[var(--accent)]/5 text-[var(--accent)]"
                         }`}
                       >
-                        {selected.isInStock ? "In stock" : "Sold out"}
+                        {draft.isInStock && !allOfferedUnavailable
+                          ? "In stock"
+                          : "Sold out"}
                       </span>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-                    <div className="xl:col-span-7 bg-[var(--stone)]/70 border border-[var(--ink)]/10 p-3">
-                      <div className="relative w-full h-[280px] md:h-[320px]">
-                        {livePreviewSkin && previewSize ? (
-                          <FrameCanvas
-                            skin={livePreviewSkin}
-                            size={previewSize}
-                            orientation="portrait"
-                            mode="framed"
-                            showDepthLight
-                            showGlassSheen
-                          />
-                        ) : (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center text-center gap-2 font-sans-ui text-sm text-[var(--ink-soft)] px-6">
-                            <span
-                              aria-hidden="true"
-                              className="w-12 h-12 rounded-full border border-black/15"
-                              style={{ backgroundColor: draft.accentHex }}
+                    {/* Live Preview with micro-toggles */}
+                    <div className="xl:col-span-7 space-y-2.5">
+                      <div className="bg-[var(--stone)]/70 border border-[var(--ink)]/10 p-3 overflow-hidden">
+                        <div className="relative w-full h-[280px] md:h-[320px] overflow-hidden">
+                          {livePreviewSkin && activePreviewSize ? (
+                            <FrameCanvas
+                              skin={livePreviewSkin}
+                              size={activePreviewSize}
+                              orientation="portrait"
+                              mode={previewMode}
+                              artworkSrc={
+                                previewMode === "framed"
+                                  ? SAMPLE_ARTWORKS[0].src
+                                  : null
+                              }
+                              showDepthLight={showSheenDepth}
+                              showGlassSheen={showSheenDepth}
+                              cornerZoom={cornerZoom}
                             />
-                            <p className="font-medium text-[var(--ink)]">
-                              Rail sprite required
-                            </p>
-                            <p className="text-xs max-w-[36ch]">
-                              Upload the seamless horizontal rail PNG below to
-                              activate the live Studio preview and publish this
-                              moulding.
-                            </p>
-                          </div>
-                        )}
+                          ) : (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center gap-2 font-sans-ui text-sm text-[var(--ink-soft)] px-6">
+                              <span
+                                aria-hidden="true"
+                                className="w-12 h-12 rounded-full border border-black/15"
+                                style={{ backgroundColor: draft.accentHex }}
+                              />
+                              <p className="font-medium text-[var(--ink)]">
+                                Rail sprite required
+                              </p>
+                              <p className="text-xs max-w-[36ch]">
+                                Upload the seamless horizontal rail PNG to activate the live Studio preview.
+                              </p>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <p className="font-sans-ui text-[11px] text-[var(--ink-soft)] text-center mt-2">
-                        Live preview · {draft.isInStock ? "In stock" : "Sold out"} ·{" "}
-                        {draft.filterCss || "none"}
-                      </p>
+
+                      <div className="flex flex-wrap items-center gap-1.5 font-sans-ui text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMode("empty")}
+                          className={`px-2.5 py-1 border ${
+                            previewMode === "empty"
+                              ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                              : "border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)]"
+                          }`}
+                        >
+                          Empty
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMode("framed")}
+                          className={`px-2.5 py-1 border ${
+                            previewMode === "framed"
+                              ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                              : "border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)]"
+                          }`}
+                        >
+                          Sample Photo
+                        </button>
+                        <span className="mx-1 h-4 border-r border-[var(--ink)]/15" />
+                        {previewSizes.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setPreviewSizeCode(s.code)}
+                            className={`px-2 py-1 border ${
+                              activePreviewSize?.id === s.id
+                                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                                : "border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)]"
+                            }`}
+                          >
+                            {s.code.replace("x", "×")}
+                          </button>
+                        ))}
+                        <span className="mx-1 h-4 border-r border-[var(--ink)]/15" />
+                        <button
+                          type="button"
+                          onClick={() => setShowSheenDepth((v) => !v)}
+                          aria-pressed={showSheenDepth}
+                          className={`px-2.5 py-1 border ${
+                            showSheenDepth
+                              ? "border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)] font-medium"
+                              : "border-[var(--ink)]/15 bg-white text-[var(--ink-soft)]"
+                          }`}
+                        >
+                          Test Sheen &amp; Depth
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCornerZoom((v) => !v)}
+                          aria-pressed={cornerZoom}
+                          className={`px-2.5 py-1 border ${
+                            cornerZoom
+                              ? "border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)] font-medium"
+                              : "border-[var(--ink)]/15 bg-white text-[var(--ink-soft)]"
+                          }`}
+                        >
+                          Corner zoom
+                        </button>
+                      </div>
                     </div>
 
+                    {/* Primary Sprites + Nano Banana drawer trigger */}
                     <div className="xl:col-span-5 space-y-3">
-                      {assetKinds.map(({ kind, title, target, url }) => {
+                      {primaryAssets.map(({ kind, title, target, url }) => {
                         const busy = busyAsset === kind;
                         return (
                           <div
@@ -1645,25 +1140,11 @@ export default function FrameAdminClient() {
                           >
                             <div className="w-16 h-16 shrink-0 bg-white border border-[var(--ink)]/10 flex items-center justify-center overflow-hidden">
                               {url ? (
-                                kind === "depth" ? (
-                                  <img
-                                    src={url}
-                                    alt={`${title} preview`}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : kind === "corner" ? (
-                                  <img
-                                    src={url}
-                                    alt={`${title} preview`}
-                                    className="w-full h-full object-contain p-1"
-                                  />
-                                ) : (
-                                  <img
-                                    src={url}
-                                    alt={`${title} preview`}
-                                    className="w-full h-full object-cover"
-                                  />
-                                )
+                                <img
+                                  src={url}
+                                  alt={`${title} preview`}
+                                  className="w-full h-full object-cover"
+                                />
                               ) : (
                                 <span className="font-sans-ui text-[10px] text-[var(--ink-soft)] text-center px-1">
                                   No file
@@ -1702,7 +1183,7 @@ export default function FrameAdminClient() {
                                     onChange={(e) => {
                                       const file = e.target.files?.[0];
                                       e.target.value = "";
-                                      handleAssetUpload(kind, file);
+                                      void handleAssetUpload(kind, file);
                                     }}
                                     className="sr-only"
                                   />
@@ -1711,7 +1192,7 @@ export default function FrameAdminClient() {
                                   <button
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => handleAssetRemove(kind)}
+                                    onClick={() => void handleAssetRemove(kind)}
                                     className="inline-flex items-center min-h-9 px-2 font-sans-ui text-xs text-[var(--accent)] hover:underline disabled:opacity-50"
                                   >
                                     Remove
@@ -1722,6 +1203,14 @@ export default function FrameAdminClient() {
                           </div>
                         );
                       })}
+
+                      <button
+                        type="button"
+                        onClick={() => setDrawerOpen(true)}
+                        className="w-full min-h-10 border border-[var(--ink)]/25 bg-white px-3 font-sans-ui text-xs font-medium text-[var(--ink)] hover:bg-[var(--stone)] transition-colors"
+                      >
+                        Clean / regenerate with Nano Banana
+                      </button>
                     </div>
                   </div>
                 </section>
@@ -1729,14 +1218,25 @@ export default function FrameAdminClient() {
                 {/* Details & pricing */}
                 <section className="bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
                   <div>
-                    <h2 className="text-xl font-bold">Details, stock &amp; pricing</h2>
+                    <h2 className="text-xl font-bold">
+                      Details, stock &amp; pricing
+                    </h2>
                     <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-                      Prices are in PKR. Leave a size price blank to use the
-                      default size price shown underneath.
+                      Prices are in PKR. Leave a size price blank to use the default size price.
                     </p>
                   </div>
-                  <form onSubmit={handleSaveDetails} className="space-y-5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                  <form onSubmit={handleSaveDetails} className="space-y-6">
+                    <FamilySelector
+                      families={data.families}
+                      mouldings={data.mouldings}
+                      selectedFamilyId={draft.familyId}
+                      onSelectFamily={(nextId) =>
+                        setDraft({ ...draft, familyId: nextId })
+                      }
+                      allowCreate={false}
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 pt-2 border-t border-[var(--ink)]/10">
                       <label className={labelClass}>
                         <span className={labelTextClass}>Moulding name</span>
                         <input
@@ -1762,7 +1262,9 @@ export default function FrameAdminClient() {
                         />
                       </label>
                       <label className={labelClass}>
-                        <span className={labelTextClass}>Finish / colour name</span>
+                        <span className={labelTextClass}>
+                          Finish / colour name
+                        </span>
                         <input
                           required
                           value={draft.finishTag}
@@ -1782,43 +1284,6 @@ export default function FrameAdminClient() {
                           className={fieldClass}
                         />
                       </label>
-                      <label className={`${labelClass} sm:col-span-2 xl:col-span-3`}>
-                        <span className={labelTextClass}>Subtitle / description</span>
-                        <input
-                          value={draft.subtitle}
-                          onChange={(e) =>
-                            setDraft({ ...draft, subtitle: e.target.value })
-                          }
-                          className={fieldClass}
-                        />
-                      </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>Family</span>
-                        <select
-                          value={draft.familyId}
-                          onChange={(e) =>
-                            setDraft({ ...draft, familyId: e.target.value })
-                          }
-                          className={fieldClass}
-                        >
-                          {data.families.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>CSS filter tweak</span>
-                        <input
-                          value={draft.filterCss}
-                          onChange={(e) =>
-                            setDraft({ ...draft, filterCss: e.target.value })
-                          }
-                          placeholder="none"
-                          className={fieldClass}
-                        />
-                      </label>
                       <label className={labelClass}>
                         <span className={labelTextClass}>Face width (mm)</span>
                         <input
@@ -1833,20 +1298,46 @@ export default function FrameAdminClient() {
                         />
                       </label>
                       <label className={labelClass}>
-                        <span className={labelTextClass}>Rabbet depth (mm)</span>
+                        <span className={labelTextClass}>
+                          Rabbet depth (mm)
+                        </span>
                         <input
                           type="number"
                           min={1}
                           max={200}
                           value={draft.rabbetDepthMm}
                           onChange={(e) =>
-                            setDraft({ ...draft, rabbetDepthMm: e.target.value })
+                            setDraft({
+                              ...draft,
+                              rabbetDepthMm: e.target.value,
+                            })
                           }
                           className={fieldClass}
                         />
                       </label>
                       <label className={labelClass}>
-                        <span className={labelTextClass}>Accent colour (hex)</span>
+                        <span className={labelTextClass}>
+                          Profile depth / thickness (mm)
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={draft.profileDepthMm}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              profileDepthMm: e.target.value,
+                            })
+                          }
+                          placeholder="Optional (e.g. 28)"
+                          className={fieldClass}
+                        />
+                      </label>
+                      <label className={labelClass}>
+                        <span className={labelTextClass}>
+                          Accent colour (hex)
+                        </span>
                         <div className="flex items-center gap-2">
                           <input
                             type="color"
@@ -1870,58 +1361,107 @@ export default function FrameAdminClient() {
                           />
                         </div>
                       </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>Sort order</span>
+                      <label className={`${labelClass} sm:col-span-2 xl:col-span-3`}>
+                        <span className={labelTextClass}>
+                          Subtitle / description
+                        </span>
                         <input
-                          type="number"
-                          min={0}
-                          value={draft.sortOrder}
+                          value={draft.subtitle}
                           onChange={(e) =>
-                            setDraft({ ...draft, sortOrder: e.target.value })
+                            setDraft({ ...draft, subtitle: e.target.value })
                           }
                           className={fieldClass}
                         />
                       </label>
-                      <div className="flex items-end gap-4 pb-1 font-sans-ui text-sm">
-                        <label className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={draft.isActive}
-                            onChange={(e) =>
-                              setDraft({ ...draft, isActive: e.target.checked })
-                            }
-                            className="w-4 h-4 accent-[var(--ink)]"
-                          />
-                          <span>Active in Studio</span>
-                        </label>
-                        <label className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={draft.isInStock}
-                            onChange={(e) =>
-                              setDraft({ ...draft, isInStock: e.target.checked })
-                            }
-                            className="w-4 h-4 accent-[var(--ink)]"
-                          />
-                          <span>In stock</span>
-                        </label>
-                      </div>
                     </div>
 
-                    <div>
-                      <h3 className="font-sans-ui text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)] mb-2">
-                        Size availability &amp; price overrides
-                      </h3>
+                    {/* Master visibility & stock override */}
+                    <div className="flex flex-wrap items-center gap-5 border border-[var(--ink)]/10 bg-[var(--paper)]/70 px-4 py-3 font-sans-ui text-sm">
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={draft.isActive}
+                          onChange={(e) =>
+                            setDraft({ ...draft, isActive: e.target.checked })
+                          }
+                          className="w-4 h-4 accent-[var(--ink)]"
+                        />
+                        <span>Active in Studio</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={draft.isInStock}
+                          onChange={(e) =>
+                            setDraft({ ...draft, isInStock: e.target.checked })
+                          }
+                          className="w-4 h-4 accent-[var(--ink)]"
+                        />
+                        <span>
+                          In stock{" "}
+                          <span className="text-xs text-[var(--ink-soft)]">
+                            (master override)
+                          </span>
+                        </span>
+                      </label>
+                      {draft.isInStock && allOfferedUnavailable && (
+                        <span className="text-xs font-medium text-[var(--accent)]">
+                          ⚠ All offered sizes below are unavailable — customers will see “Sold out”.
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Size availability & pricing */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="font-sans-ui text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)]">
+                            Size availability &amp; price overrides
+                          </h3>
+                          <p className="font-sans-ui text-[11px] text-[var(--ink-soft)]">
+                            Available unchecked = displays &ldquo;Sold out&rdquo; in Studio.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowDefaultPricesModal(true)}
+                          className="font-sans-ui text-xs font-medium text-[var(--ink)] underline underline-offset-4 hover:text-[var(--accent)]"
+                        >
+                          Edit default prices ↗
+                        </button>
+                      </div>
                       <div className="overflow-x-auto border border-[var(--ink)]/10">
                         <table className="w-full text-left font-sans-ui text-xs">
                           <thead className="bg-[var(--stone)]/60 text-[var(--ink-soft)]">
                             <tr>
                               <th className="py-2.5 px-3 font-medium">Size</th>
                               <th className="py-2.5 px-3 font-medium text-center">
-                                Offer
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.sizeRules.every(
+                                      (r) => r.isAvailable
+                                    )}
+                                    onChange={() =>
+                                      toggleAllRules("isAvailable")
+                                    }
+                                    className="w-3.5 h-3.5 accent-[var(--ink)]"
+                                  />
+                                  <span>Show in Studio</span>
+                                </label>
                               </th>
                               <th className="py-2.5 px-3 font-medium text-center">
-                                In stock
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.sizeRules.every(
+                                      (r) => r.isInStock
+                                    )}
+                                    onChange={() => toggleAllRules("isInStock")}
+                                    className="w-3.5 h-3.5 accent-[var(--ink)]"
+                                  />
+                                  <span>Available</span>
+                                </label>
                               </th>
                               <th className="py-2.5 px-3 font-medium">
                                 Empty frame price (PKR)
@@ -1946,7 +1486,7 @@ export default function FrameAdminClient() {
                                 <td className="py-2.5 px-3 text-center">
                                   <input
                                     type="checkbox"
-                                    aria-label={`Offer ${rule.sizeLabel}`}
+                                    aria-label={`Show ${rule.sizeLabel} in Studio`}
                                     checked={rule.isAvailable}
                                     onChange={(e) =>
                                       updateRule(rule.sizeId, {
@@ -1959,7 +1499,7 @@ export default function FrameAdminClient() {
                                 <td className="py-2.5 px-3 text-center">
                                   <input
                                     type="checkbox"
-                                    aria-label={`${rule.sizeLabel} in stock`}
+                                    aria-label={`${rule.sizeLabel} available`}
                                     checked={rule.isInStock}
                                     onChange={(e) =>
                                       updateRule(rule.sizeId, {
@@ -2004,6 +1544,119 @@ export default function FrameAdminClient() {
                       </div>
                     </div>
 
+                    {/* Collapsed Advanced & Display accordion */}
+                    <div className="border border-[var(--ink)]/15 bg-[var(--paper)]/50">
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvanced((v) => !v)}
+                        aria-expanded={showAdvanced}
+                        className="w-full flex items-center justify-between px-4 py-3 font-sans-ui text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                      >
+                        <span>Advanced &amp; Display</span>
+                        <span>{showAdvanced ? "▴" : "▾"}</span>
+                      </button>
+                      {showAdvanced && (
+                        <div className="border-t border-[var(--ink)]/10 p-4 space-y-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <label className={labelClass}>
+                              <span className={labelTextClass}>
+                                CSS filter tweak
+                              </span>
+                              <input
+                                value={draft.filterCss}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    filterCss: e.target.value,
+                                  })
+                                }
+                                placeholder="none"
+                                className={fieldClass}
+                              />
+                            </label>
+                            <label className={labelClass}>
+                              <span className={labelTextClass}>Sort order</span>
+                              <input
+                                type="number"
+                                min={0}
+                                value={draft.sortOrder}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    sortOrder: e.target.value,
+                                  })
+                                }
+                                className={fieldClass}
+                              />
+                            </label>
+                            <div className={labelClass}>
+                              <span className={labelTextClass}>Slug</span>
+                              <div className="min-h-11 border border-[var(--ink)]/10 bg-[var(--stone)]/40 px-3 flex items-center font-mono text-xs text-[var(--ink-soft)]">
+                                {selected.slug}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Corner sprite moved here */}
+                          <div className="border border-[var(--ink)]/10 p-3 flex gap-3 items-center bg-white">
+                            <div className="w-14 h-14 shrink-0 bg-[var(--stone)]/40 border border-[var(--ink)]/10 flex items-center justify-center overflow-hidden">
+                              {selected.cornerUrl ? (
+                                <img
+                                  src={selected.cornerUrl}
+                                  alt="Corner sprite preview"
+                                  className="w-full h-full object-contain p-1"
+                                />
+                              ) : (
+                                <span className="font-sans-ui text-[10px] text-[var(--ink-soft)]">
+                                  None
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-sans-ui text-xs font-medium">
+                                Corner sprite (optional)
+                              </p>
+                              <p className="font-sans-ui text-[11px] text-[var(--ink-soft)]">
+                                Square PNG ~1600 px · stored for future corner-detail views.
+                              </p>
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <label className="inline-flex items-center min-h-8 px-2.5 border border-[var(--ink)]/25 bg-white font-sans-ui text-[11px] font-medium cursor-pointer hover:bg-[var(--stone)]">
+                                  {busyAsset === "corner"
+                                    ? "Uploading…"
+                                    : selected.cornerUrl
+                                    ? "Replace corner"
+                                    : "Upload corner"}
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/avif"
+                                    disabled={busyAsset === "corner"}
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      e.target.value = "";
+                                      void handleAssetUpload("corner", file);
+                                    }}
+                                    className="sr-only"
+                                  />
+                                </label>
+                                {selected.cornerUrl && (
+                                  <button
+                                    type="button"
+                                    disabled={busyAsset === "corner"}
+                                    onClick={() =>
+                                      void handleAssetRemove("corner")
+                                    }
+                                    className="font-sans-ui text-[11px] text-[var(--accent)] hover:underline"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
                         type="submit"
@@ -2030,7 +1683,7 @@ export default function FrameAdminClient() {
                             ? "Used by existing orders — set it inactive instead."
                             : undefined
                         }
-                        onClick={handleDelete}
+                        onClick={() => void handleDelete()}
                         className="min-h-11 px-4 border border-[var(--accent)]/35 text-[var(--accent)] font-sans-ui text-sm hover:bg-[var(--accent)]/5 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         {deleting ? "Deleting…" : "Delete moulding"}
@@ -2045,6 +1698,206 @@ export default function FrameAdminClient() {
                 </section>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Sticky bottom Save bar when dirty */}
+      {isDirty && selected && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ink)]/15 bg-white/95 backdrop-blur px-4 py-3 md:pl-72">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 font-sans-ui text-xs">
+            <span className="font-medium text-[var(--ink)]">
+              Unsaved changes to <strong>{selected.name}</strong>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  applyMoulding(selected);
+                  flash("ok", "Changes discarded.");
+                }}
+                className="min-h-10 px-4 border border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)]"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveDetails()}
+                className="min-h-10 px-5 bg-[var(--ink)] text-[var(--paper)] font-medium hover:opacity-90 disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save details & pricing"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Family modal */}
+      {editingFamily && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-family-title"
+        >
+          <form
+            onSubmit={handleSaveFamily}
+            className="w-full max-w-sm border border-[var(--ink)]/20 bg-white p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="edit-family-title" className="text-lg font-bold">
+                Edit family
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingFamily(null)}
+                className="px-2 py-1 text-[var(--ink-soft)] hover:text-[var(--ink)]"
+              >
+                ✕
+              </button>
+            </div>
+            <label className={labelClass}>
+              <span className={labelTextClass}>Family name</span>
+              <input
+                required
+                value={familyDraft.name}
+                onChange={(e) =>
+                  setFamilyDraft({ ...familyDraft, name: e.target.value })
+                }
+                className={fieldClass}
+              />
+            </label>
+            <label className={labelClass}>
+              <span className={labelTextClass}>Urdu family name</span>
+              <input
+                dir="rtl"
+                lang="ur"
+                value={familyDraft.urduName}
+                onChange={(e) =>
+                  setFamilyDraft({ ...familyDraft, urduName: e.target.value })
+                }
+                className={`${fieldClass} font-urdu`}
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingFamily(null)}
+                className="min-h-10 px-4 border border-[var(--ink)]/20 font-sans-ui text-xs hover:bg-[var(--stone)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={familyBusy}
+                className="min-h-10 px-4 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-xs font-medium disabled:opacity-50"
+              >
+                {familyBusy ? "Saving…" : "Save family"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Default size prices modal */}
+      {showDefaultPricesModal && data && (
+        <DefaultPricesModal
+          sizes={data.sizes}
+          onClose={() => setShowDefaultPricesModal(false)}
+          onSaved={(updatedData) => {
+            setData(updatedData);
+            const updatedSelected = updatedData.mouldings.find(
+              (m) => m.id === selectedId
+            );
+            if (updatedSelected) {
+              setDraft((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      sizeRules: prev.sizeRules.map((r) => {
+                        const fresh = updatedSelected.sizeRules.find(
+                          (sr) => sr.sizeId === r.sizeId
+                        );
+                        return fresh
+                          ? {
+                              ...r,
+                              baseEmptyPricePkr: fresh.baseEmptyPricePkr,
+                              baseFramedPricePkr: fresh.baseFramedPricePkr,
+                            }
+                          : r;
+                      }),
+                    }
+                  : prev
+              );
+            }
+            flash("ok", "Default size prices updated.");
+          }}
+        />
+      )}
+
+      {/* Nano Banana slide-over drawer (edit mode) */}
+      {drawerOpen && selected && data && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Clean or regenerate sprites with Nano Banana"
+        >
+          <div className="h-full w-full max-w-xl bg-white shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between border-b border-[var(--ink)]/10 px-5 py-4">
+              <div>
+                <h2 className="text-lg font-bold">
+                  Nano Banana · {selected.name}
+                </h2>
+                <p className="font-sans-ui text-xs text-[var(--ink-soft)]">
+                  Replace rail or depth sprites cleanly. Metadata JSON is optional.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="px-2 py-1 text-[var(--ink-soft)] hover:text-[var(--ink)]"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5">
+              <NanoBananaPipeline
+                mode="edit"
+                families={data.families}
+                lockedFamily={selectedFamily}
+                railAsset={drawerRail}
+                depthAsset={drawerDepth}
+                onRailChange={setDrawerRail}
+                onDepthChange={setDrawerDepth}
+                onExtractAccentHex={(hex) =>
+                  setDraft((prev) => (prev ? { ...prev, accentHex: hex } : prev))
+                }
+                onApplyMetadata={handleDrawerMetadata}
+                keepOriginalBg={drawerKeepBg}
+                onKeepOriginalBgChange={setDrawerKeepBg}
+              />
+            </div>
+            <div className="border-t border-[var(--ink)]/10 px-5 py-3 flex items-center justify-end gap-2 bg-[var(--paper)]">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="min-h-10 px-4 border border-[var(--ink)]/20 bg-white font-sans-ui text-xs hover:bg-[var(--stone)]"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={drawerBusy || (!drawerRail && !drawerDepth)}
+                onClick={() => void handleApplyDrawerSprites()}
+                className="min-h-10 px-4 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-xs font-medium disabled:opacity-40"
+              >
+                {drawerBusy
+                  ? "Uploading…"
+                  : "Upload attached sprites"}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -119,9 +119,11 @@ model FrameMoulding {
   cornerKey     String?
   /// Optional CSS color/filter tweak for finish variants sharing one carving
   filterCss     String          @default("none")
-  faceWidthMm   Int             @default(44)
-  rabbetDepthMm Int             @default(18)
-  accentHex     String          @default("#7b5a34")
+  faceWidthMm    Int             @default(44)
+  rabbetDepthMm  Int             @default(18)
+  /// Optional outer moulding profile thickness / height off wall (mm) for realistic shadow projection
+  profileDepthMm Int?
+  accentHex      String          @default("#7b5a34")
   isActive      Boolean         @default(true)
   isInStock     Boolean         @default(true)
   sortOrder     Int             @default(0)

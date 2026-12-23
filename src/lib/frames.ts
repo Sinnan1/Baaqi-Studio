@@ -25,6 +25,7 @@ export interface FrameSkin {
   filterCss: string;
   faceWidthMm: number;
   rabbetDepthMm: number;
+  profileDepthMm?: number;
   accentHex: string;
   /** Optional list of supported size codes (omit = all sizes supported) */
   availableSizes?: string[];

@@ -92,6 +92,7 @@ export function mapAdminMoulding(
     filterCss: moulding.filterCss || "none",
     faceWidthMm: moulding.faceWidthMm,
     rabbetDepthMm: moulding.rabbetDepthMm,
+    profileDepthMm: moulding.profileDepthMm ?? null,
     accentHex: moulding.accentHex,
     isActive: moulding.isActive,
     isInStock: moulding.isInStock,
@@ -179,6 +180,7 @@ const mouldingBaseSchema = z.object({
   filterCss: z.string().trim().max(200).optional(),
   faceWidthMm: z.number().int().min(5).max(300),
   rabbetDepthMm: z.number().int().min(1).max(200),
+  profileDepthMm: z.number().int().min(1).max(200).nullable().optional(),
   accentHex: z
     .string()
     .trim()
@@ -254,6 +256,7 @@ export async function createMoulding(raw: unknown): Promise<AdminFramesData> {
       filterCss: input.filterCss?.trim() || "none",
       faceWidthMm,
       rabbetDepthMm,
+      profileDepthMm: input.profileDepthMm ?? null,
       accentHex: input.accentHex || "#7b5a34",
       isActive: input.isActive ?? true,
       isInStock: input.isInStock ?? true,
@@ -294,6 +297,7 @@ export async function updateMoulding(
   if (input.filterCss !== undefined) data.filterCss = input.filterCss.trim() || "none";
   if (input.faceWidthMm !== undefined) data.faceWidthMm = input.faceWidthMm;
   if (input.rabbetDepthMm !== undefined) data.rabbetDepthMm = input.rabbetDepthMm;
+  if (input.profileDepthMm !== undefined) data.profileDepthMm = input.profileDepthMm;
   if (input.accentHex !== undefined) data.accentHex = input.accentHex;
   if (input.isActive !== undefined) data.isActive = input.isActive;
   if (input.isInStock !== undefined) data.isInStock = input.isInStock;
@@ -467,6 +471,34 @@ export async function updateFamily(
       ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
     },
   });
+  return getAdminFramesData();
+}
+
+const updateSizesSchema = z.object({
+  sizes: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1),
+        emptyPricePkr: z.number().int().min(0).max(10_000_000),
+        framedPricePkr: z.number().int().min(0).max(10_000_000),
+      })
+    )
+    .min(1),
+});
+
+export async function updateFrameSizes(raw: unknown): Promise<AdminFramesData> {
+  const input = updateSizesSchema.parse(raw);
+  await prisma.$transaction(
+    input.sizes.map((s) =>
+      prisma.frameSize.update({
+        where: { id: s.id },
+        data: {
+          emptyPricePkr: s.emptyPricePkr,
+          framedPricePkr: s.framedPricePkr,
+        },
+      })
+    )
+  );
   return getAdminFramesData();
 }
 

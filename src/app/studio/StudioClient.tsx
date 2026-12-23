@@ -57,6 +57,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     initialMode === "empty" ? "empty" : "framed"
   );
   const [view, setView] = useState<"Gallery" | "Room Wall" | "Corner Detail">("Gallery");
+  const [showDepth, setShowDepth] = useState(true);
+  const [showSheen, setShowSheen] = useState(true);
   const [upload, setUpload] = useState<UploadedPhoto | null>(null);
   const [adjustment, setAdjustment] = useState<PhotoAdjustment>();
   const [editingPhoto, setEditingPhoto] = useState(false);
@@ -655,6 +657,8 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                 onDropPhoto={handleUpload}
                 backdrop={view === "Room Wall" ? "room" : "gallery"}
                 cornerZoom={view === "Corner Detail"}
+                showDepthLight={showDepth}
+                showGlassSheen={showSheen}
                 previewScale={1.15}
               />
             </div>
@@ -664,10 +668,46 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             ref={stageFootRef}
             className="studio-stage-foot shrink-0 relative z-20 font-sans-ui"
           >
-            <button type="button" className="studio-rotate" aria-label="Rotate frame"
-              onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
-              <span aria-hidden="true">↻</span> Rotate
-            </button>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button type="button" className="studio-rotate" aria-label="Rotate frame"
+                onClick={() => setOrientation(landscape ? "portrait" : "landscape")}>
+                <span aria-hidden="true">↻</span> Rotate
+              </button>
+              <div
+                role="group"
+                aria-label="Lighting effects"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#f6f5f1] p-[3px] text-xs"
+              >
+                <button
+                  type="button"
+                  aria-pressed={showDepth}
+                  onClick={() => setShowDepth((v) => !v)}
+                  title={showDepth ? "Turn off carving depth lighting" : "Turn on carving depth lighting"}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors duration-200 max-lg:px-2.5 max-lg:py-1.5 max-lg:text-[12px] ${
+                    showDepth
+                      ? "bg-[#141413] text-white"
+                      : "text-[var(--ink)] hover:bg-[#e2dfd7]"
+                  }`}
+                >
+                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
+                  Depth
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showSheen}
+                  onClick={() => setShowSheen((v) => !v)}
+                  title={showSheen ? "Turn off glass sheen" : "Turn on glass sheen"}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors duration-200 max-lg:px-2.5 max-lg:py-1.5 max-lg:text-[12px] ${
+                    showSheen
+                      ? "bg-[#141413] text-white"
+                      : "text-[var(--ink)] hover:bg-[#e2dfd7]"
+                  }`}
+                >
+                  <span aria-hidden="true" className="leading-none">✦</span>
+                  Sheen
+                </button>
+              </div>
+            </div>
             {print && !uploading ? (
               <button type="button" className="studio-adjust" aria-haspopup="dialog"
                 onClick={() => setEditingPhoto(true)}>
@@ -679,8 +719,17 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
               </button>
             ) : (
               <p className="studio-caption font-sans-ui text-xs text-[var(--ink-soft)]">
-                <span>Move across frame to preview relief &amp; glass sheen</span>
-                <span>Drag across frame to preview relief &amp; glass sheen</span>
+                {showDepth || showSheen ? (
+                  <>
+                    <span>Move across frame to preview relief &amp; glass sheen</span>
+                    <span>Drag across frame to preview relief &amp; glass sheen</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Flat view · relief &amp; glass sheen off</span>
+                    <span>Flat view · relief &amp; glass sheen off</span>
+                  </>
+                )}
               </p>
             )}
           </div>

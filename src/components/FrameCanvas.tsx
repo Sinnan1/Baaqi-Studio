@@ -344,21 +344,25 @@ export default function FrameCanvas({
       ctx.translate(-cx, -cy);
     }
 
-    // 1. Dual-layer realistic wall drop shadow
+    // 1. Dual-layer realistic wall drop shadow (subtly scaled by profileDepthMm when provided)
+    const depthFactor =
+      skin.profileDepthMm && skin.profileDepthMm > 0
+        ? Math.max(0.75, Math.min(1.65, skin.profileDepthMm / 28))
+        : 1;
     ctx.save();
     ctx.shadowColor = "rgba(20, 16, 12, 0.24)";
-    ctx.shadowBlur = 38 * shadowScale;
-    ctx.shadowOffsetX = 10 * shadowScale;
-    ctx.shadowOffsetY = 18 * shadowScale;
+    ctx.shadowBlur = 38 * shadowScale * depthFactor;
+    ctx.shadowOffsetX = 10 * shadowScale * depthFactor;
+    ctx.shadowOffsetY = 18 * shadowScale * depthFactor;
     ctx.fillStyle = "#2f241c";
     ctx.fillRect(fx, fy, outerW, outerH);
     ctx.restore();
 
     ctx.save();
     ctx.shadowColor = "rgba(20, 16, 12, 0.30)";
-    ctx.shadowBlur = 9 * shadowScale;
-    ctx.shadowOffsetX = 2 * shadowScale;
-    ctx.shadowOffsetY = 4 * shadowScale;
+    ctx.shadowBlur = 9 * shadowScale * depthFactor;
+    ctx.shadowOffsetX = 2 * shadowScale * depthFactor;
+    ctx.shadowOffsetY = 4 * shadowScale * depthFactor;
     ctx.fillStyle = "#2f241c";
     ctx.fillRect(fx, fy, outerW, outerH);
     ctx.restore();

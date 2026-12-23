@@ -92,6 +92,7 @@ export function mapMouldingToSkin(
     filterCss: moulding.filterCss || "none",
     faceWidthMm: moulding.faceWidthMm,
     rabbetDepthMm: moulding.rabbetDepthMm,
+    profileDepthMm: moulding.profileDepthMm ?? undefined,
     accentHex: moulding.accentHex,
     inStock: moulding.isInStock,
     availableSizes,

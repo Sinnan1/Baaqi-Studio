@@ -124,6 +124,7 @@ export interface AdminMoulding {
   filterCss: string;
   faceWidthMm: number;
   rabbetDepthMm: number;
+  profileDepthMm: number | null;
   accentHex: string;
   isActive: boolean;
   isInStock: boolean;
