@@ -317,3 +317,25 @@ model CatalogProduct {
   isActive    Boolean  @default(false)
   createdAt   DateTime @default(now())
 }
+
+// PartnerSession is a read-only SQL view over events and verified orders.
+model PartnerEvent {
+  partner String
+  id String @db.Uuid
+  session_id String
+  account_ref String?
+  gallery_ref String?
+  creator_ref String?
+  photo_ref String?
+  event String
+  device String?
+  moulding String?
+  size String?
+  quantity Int?
+  checkout_hash String?
+  occurred_at DateTime @db.Timestamptz(6)
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([partner, id])
+  @@index([partner, session_id, occurred_at], map: "partner_session_time")
+  @@index([partner, event, received_at], map: "partner_event_time")
+}
