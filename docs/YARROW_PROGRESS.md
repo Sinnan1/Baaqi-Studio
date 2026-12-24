@@ -34,7 +34,9 @@ Local results include nine passing Yarrow backend tests, including a simulated o
 
 TypeScript passed in BAAQI and both Yarrow applications. Six Yarrow tests passed. The disposable PostgreSQL test in `scripts/yarrow-checkout.test.ts` exercised mocked payment reconciliation, sandbox exclusion, review holds, PNG output and dispatch through delivery using a separate synthetic order.
 
-- [ ] Apply pending migrations through `20261226000100_fulfilment` in isolated staging. Verify private storage, expiry cleanup with `npm run prune:yarrow`, reserved originals and backup procedures.
+- [x] Applied BAAQI migrations through `20261226000100_fulfilment` on the owner-confirmed BAAQI staging endpoint. Verified five completed migrations, four partner indexes, one existing order, and 14 finishes across four sizes. Yarrow’s shared database remains unchanged.
+- [x] Checked the per-gallery switch on disposable Yarrow PostgreSQL. Verified an unpaid Safepay sandbox URL using a disposable BAAQI database and fictional data. Capture and fulfilment used simulated payment responses.
+- [ ] Verify private storage, expiry cleanup with `npm run prune:yarrow`, reserved originals and backup procedures.
 - [ ] Check desktop and mobile with an authorized test gallery, two photos, guest access, disabled downloads, revoked access, Buy Now, cart and return to the same photo.
 - [ ] Exercise sandbox payment success, decline, cancellation, duplicate callbacks and retry. Verify a physical print, frame fit, packing and dispatch with test data.
 - [ ] Complete merchant approval and review [Safepay setup](SAFEPAY.md) before enabling live payments. No production deployment or live notification delivery was part of Phase 6.
@@ -59,3 +61,8 @@ TypeScript passed in BAAQI and both Yarrow applications. Six Yarrow tests passed
 - [ ] **7.4 · WhatsApp** Evaluate Meta Cloud API, record consent and opt-outs, approve templates and handle delivery receipts. Keep review requests separate from transactional updates.
 - [ ] **7.5 · Admin** Show sent, delivered, failed and retried messages with audited resend. Alert the owner about paid orders, print reviews, pending frame receipts, approaching delivery dates and notification failures.
 - [ ] **7.6 · Pilot QA** Map Yarrow milestones without changing lightbox structure. Test duplicate events, failures, retries, expired links, mixed-quality carts and channel preferences with test recipients. Confirm no sends for sandbox orders.
+
+### Photo-first framing pilot
+On the separate Yarrow and BAAQI branches, the gallery waits for visible photos before warming public catalog metadata and versioned WebPs. Data Saver and constrained connections skip speculative loading. Preview sizes are swatch, studio and on-demand corner detail. Deploy media support before enabling Yarrow. Use node backend/pilot/warm.cjs from the Yarrow root against the local pilot to regenerate the development cache. The 14 sampled finishes totalled 59,486 bytes for swatches, 618,392 for studio and 3,243,532 for detail. No private original is needed for prefetch.
+
+Chrome touch emulation at 390 × 844 showed the three sample photos requested before the catalog and all finishes rendered. Offline reopen disabled purchasing and reconnect restored it. Tests used isolated Yarrow pilot data. Physical device and deployed cold start timings remain unverified.

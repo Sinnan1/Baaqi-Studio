@@ -45,7 +45,7 @@ async function request(path: string, body?: object, bearer?: string): Promise<un
   throw new ApiError("Safepay sandbox did not respond successfully. Please retry.", 502);
 }
 
-async function passport() {
+export async function passport() {
   const token = await request("/client/passport/v1/token", {});
   if (typeof token !== "string" || !token) throw new ApiError("Invalid checkout session.", 502);
   return token;
@@ -53,21 +53,34 @@ async function passport() {
 
 const qrSchema = z.object({ code: z.string().min(1), expires: z.number() });
 
-export async function preparePayment(method: "CYBERSOURCE" | "RAAST", orderCode: string, total: number) {
+export async function preparePayment(method: "CYBERSOURCE" | "RAAST", orderCode: string, total: number,
+  buyer?: { name:string; email:string; phone:string },
+  record?: (stage: "safepay_customer" | "safepay_tracker", ms: number) => void) {
+  let customer: string | undefined;
+  if (buyer) {
+    const [first, ...rest] = buyer.name.split(/\s+/);
+    const started = performance.now();
+    const guest = await request("/user/customers/v1/", {
+      first_name: first, last_name: rest.join(" ") || first, email: buyer.email,
+      phone_number: buyer.phone.replace(/^0/, ""), country: "PK", is_guest: true,
+    }).finally(() => record?.("safepay_customer", performance.now() - started));
+    customer = z.object({ token: z.string().min(1) }).parse(guest).token;
+  }
+  const started = performance.now();
   const setup = z.object({
     tracker: z.object({ token: trackerToken, environment: z.literal("sandbox"), intent: z.string() }),
     capabilities: z.record(z.string(), z.boolean()),
   }).safeParse(await request("/order/payments/v3/", {
-    merchant_api_key: credentials().merchant, intent: method, mode: "payment",
+    merchant_api_key: credentials().merchant, user_id: customer, intent: method, mode: "payment",
     entry_mode: "raw", currency: "PKR", amount: total * 100, metadata: { order_id: orderCode },
-  }));
+  }).finally(() => record?.("safepay_tracker", performance.now() - started)));
   if (!setup.success || setup.data.tracker.intent !== method) throw new ApiError("Invalid Safepay tracker.", 502);
   if (!setup.data.capabilities[method]) {
     throw new ApiError((method === "RAAST" ? "Raast" : "Card checkout") +
       " is disabled for this Safepay sandbox account. Choose another method.", 409);
   }
   const providerRef = setup.data.tracker.token;
-  if (method === "CYBERSOURCE") return { providerRef, methodLabel: "Card or Apple Pay · Safepay sandbox" };
+  if (method === "CYBERSOURCE") return { providerRef, ...(customer ? {rawPayload: {customer}} : {}), methodLabel: "Card or Apple Pay · Safepay sandbox" };
   const qr = z.object({
     tracker: z.object({ token: z.literal(providerRef) }),
     raast_payment: z.object({
@@ -132,18 +145,29 @@ export async function sandboxSession(orderCode: string, openCard: boolean, origi
     return Date.now() >= qr.expires ? { expired: true } : { qr };
   }
   if (!openCard) return { paid: false };
+  const guest = z.object({customer:z.string()}).safeParse(payment.rawPayload);
+  return {url: await hostedCardUrl(orderCode, payment.providerRef!, origin, !!partnerHash,
+    guest.success ? guest.data.customer : undefined)};
+}
+
+export async function hostedCardUrl(orderCode:string, tracker:string, origin:string, partner:boolean, customer?:string, tbt?:string) {
   const base = process.env.SAFEPAY_RETURN_ORIGIN || origin;
   if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base) &&
       !(process.env.SAFEPAY_RETURN_ORIGIN && /^https:\/\/[^/]+$/.test(base))) {
     throw new ApiError("Set SAFEPAY_RETURN_ORIGIN for hosted checkout.", 503);
   }
-  const back = base + (partnerHash ? "/yarrow-return" : "/track/" + encodeURIComponent(orderCode));
+  const gallery = process.env.YARROW_RETURN_ORIGIN ||
+    (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base) ? "http://127.0.0.1:3128" : "");
+  if (partner && !/^(https:\/\/[^/?#@]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(gallery))
+    throw new ApiError("Set YARROW_RETURN_ORIGIN for partner payments.", 503);
+  const back = partner ? gallery + "/framing-status?order=" + encodeURIComponent(orderCode)
+    : base + "/track/" + encodeURIComponent(orderCode);
   const client = new Safepay(credentials().secret, { authType: "secret", host });
   const url = client.checkout.createCheckoutUrl({
-    env: "sandbox", tbt: await passport(), tracker: payment.providerRef!,
-    source: "hosted", order_id: orderCode, redirect_url: back, cancel_url: back + "?cancelled=1",
+    env: "sandbox", tbt: tbt ?? await passport(), tracker, ...(customer ? { user_id: customer } : {}),
+    source: "hosted", order_id: orderCode, redirect_url: back, cancel_url: back + (partner ? "&" : "?") + "cancelled=1",
   });
-  return { url };
+  return url;
 }
 
 export async function receiveWebhook(request: Request) {

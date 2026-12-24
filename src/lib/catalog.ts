@@ -160,6 +160,13 @@ export async function getCatalog({ allowDefaults = true } = {}): Promise<Catalog
   };
 }
 
+export async function getPartnerCatalog() {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife({ stale: 0, revalidate: 30, expire: 120 });
+  return getCatalog({ allowDefaults: false });
+}
+
 async function getCatalogCached(): Promise<CatalogData> {
   "use cache";
   cacheTag("catalog");

@@ -8,7 +8,7 @@ import { mapMouldingToSkin } from "./catalog";
 import { getSkinSizePrice, isSizeInStockForSkin } from "./frames";
 import { shippingRates, shippingTierForCity } from "./payments";
 import { createCrop, resolvePrintCrop } from "./crop";
-import { configured, sandbox, preparePayment, sandboxSession } from "./safepay";
+import { configured, sandbox, passport, hostedCardUrl, preparePayment, sandboxSession } from "./safepay";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const key = z.string().uuid();
@@ -23,12 +23,13 @@ const line = z.object({
 const checkout = z.object({
   action: z.enum(["quote", "pay"]), key, quote: digest.optional(),
   delivery: z.object({ name: text, email: z.string().trim().email().max(254),
-    phone: z.string().trim().regex(/^(?:\+92|0)3\d{9}$/), city: text,
+    phone: z.string().trim().transform(value => value.replace(/[\s()-]/g, "").replace(/^(?:\+92|0092)/, "0")).pipe(z.string().regex(/^03\d{9}$/)), city: text,
     address: z.string().trim().min(8).max(300) }),
   items: z.array(line).min(1).max(20),
 });
+const estimate = checkout.extend({ action: z.literal("quote"), delivery: z.object({ city: text }) });
 const status = z.object({ action: z.enum(["status","card"]), key });
-type Checkout = z.infer<typeof checkout>;
+type Checkout = z.infer<typeof checkout> | z.infer<typeof estimate>;
 const changed = () => new ApiError("Your selection changed or expired. Review the prints again.", 409);
 
 async function price(tx: Prisma.TransactionClient, input: Checkout) {
@@ -72,21 +73,41 @@ async function price(tx: Prisma.TransactionClient, input: Checkout) {
   const shipping = shippingRates()[tier];
   const total = subtotal + shipping;
   const review = lines.some(l => l.cropJson.review);
-  const quote = hash(JSON.stringify([input.key, delivery, lines, shipping]));
+  const quote = hash(JSON.stringify([input.key, delivery.city, lines, shipping]));
   return { lines, tier, summary: { quote, subtotal, shipping, total, review,
     costs: lines.map(l => l.unitPricePkr), flagged: lines.map(l => l.cropJson.review) } };
 }
 
-export async function partnerCheckout(raw: unknown, origin: string) {
-  const input = z.union([status, checkout]).parse(raw);
+// Retry only a failed connection during a read. Never replay a tracker or a write.
+async function checkoutRead<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "P1001") throw error;
+    return read();
+  }
+}
+
+export type CheckoutTiming = "precheck" | "safepay_customer" | "safepay_tracker" | "safepay_passport" | "db_tx";
+
+export async function partnerCheckout(raw: unknown, origin: string,
+  record: (step: CheckoutTiming, ms: number) => void = () => {}) {
+  const start = performance.now();
+  const input = z.union([status, estimate, checkout]).parse(raw);
   const partnerCheckoutHash = hash(input.key);
-  const existing = await prisma.order.findUnique({ where: { partnerCheckoutHash } });
+  // A duplicate payment can reference artwork already reserved by the original.
+  // Defer any pricing failure until we know whether this is a new order.
+  const [existing, initial] = await Promise.all([
+    checkoutRead(() => prisma.order.findUnique({ where: { partnerCheckoutHash } })),
+    input.action === "pay" ? checkoutRead(() => price(prisma, input))
+      .then(value => ({value}), (error: unknown) => ({error})) : null,
+  ]).finally(() => record("precheck", performance.now() - start));
   if (existing) {
     if (input.action === "pay" && input.quote !== existing.partnerQuoteHash) throw changed();
     if (existing.paymentProvider !== sandbox && input.action !== "status") throw changed();
     const payment = existing.paymentProvider !== sandbox
       ? { paid: Boolean(existing.paymentVerifiedAt) }
-      : await sandboxSession(existing.orderCode, input.action === "card", origin, partnerCheckoutHash);
+      : await sandboxSession(existing.orderCode, input.action !== "status", origin, partnerCheckoutHash);
     const dispatched = ["DISPATCHED", "DELIVERED"].includes(existing.status);
     return { ...payment, sandbox: existing.paymentProvider === sandbox, code: existing.orderCode, review: existing.reviewRequired, total: existing.totalPkr,
       status: payment.paid && existing.status === "PENDING_PAYMENT" ? "PAID" : existing.status,
@@ -94,16 +115,22 @@ export async function partnerCheckout(raw: unknown, origin: string) {
   }
   if (!("items" in input)) throw new ApiError("Checkout not found.", 404);
   if (!configured()) throw new ApiError("Sandbox unavailable.", 503);
-  const { summary } = await price(prisma, input);
+  if (initial && "error" in initial) throw initial.error;
+  const priced = initial?.value ?? await checkoutRead(() => price(prisma, input));
+  const { summary } = priced;
   if (input.action === "quote") return summary;
   if (input.quote !== summary.quote) throw changed();
   const orderCode = generateOrderCode();
   // Only the winning transaction can expose a hosted payment session.
-  const payment = await preparePayment("CYBERSOURCE", orderCode, summary.total);
   const d = input.delivery;
+  const passportStart = performance.now();
+  const [payment, tbt] = await Promise.all([
+    preparePayment("CYBERSOURCE", orderCode, summary.total, d, record),
+    passport().finally(() => record("safepay_passport", performance.now() - passportStart)),
+  ]);
+  const url = await hostedCardUrl(orderCode, payment.providerRef, origin, true, payment.rawPayload && "customer" in payment.rawPayload ? payment.rawPayload.customer : undefined, tbt);
+  const txStart = performance.now();
   await prisma.$transaction(async tx => {
-    const priced = await price(tx, input);
-    if (priced.summary.quote !== input.quote) throw changed();
     const ids = [...new Set(input.items.map(i => i.artworkId))];
     const reserved = await tx.yarrowArtwork.updateMany({
       where: { id: { in: ids }, state: "READY", reservedAt: null, expiresAt: { gt: new Date() } },
@@ -119,6 +146,7 @@ export async function partnerCheckout(raw: unknown, origin: string) {
       payments: { create: { ...payment, provider: sandbox, amountPkr: summary.total } },
       items: { create: priced.lines },
     } });
-  }, { isolationLevel: "Serializable" });
-  return { code: orderCode, paid: false, total: summary.total, review: summary.review };
+  }, { isolationLevel: "ReadCommitted", maxWait: 5000, timeout: 15000 })
+    .finally(() => record("db_tx", performance.now() - txStart));
+  return { url, code: orderCode, paid: false, total: summary.total, review: summary.review };
 }

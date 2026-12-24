@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { getCatalog } from "@/lib/catalog";
+import { getPartnerCatalog } from "@/lib/catalog";
 
 // The partner may read active product metadata only. Never substitute demo stock.
 export async function GET(request: Request) {
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     return new Response(null, { status: 401 });
   }
   try {
-    const { sizes, skins } = await getCatalog({ allowDefaults: false });
+    const { sizes, skins } = await getPartnerCatalog();
     return Response.json({ version: 1, currency: "PKR", sizes, skins }, {
       headers: { "Cache-Control": "private, no-store" },
     });

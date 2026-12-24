@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +11,14 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const { default: EmbeddedPostgres } = await import("embedded-postgres");
   await mkdir(".data", { recursive: true });
   const home = await mkdtemp(path.resolve(".data/yarrow-test-"));
-  const port = 52000 + Math.floor(Math.random() * 9000);
+  // Let the OS skip occupied and reserved Windows ports.
+  const listener = createServer().listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const address = listener.address();
+  listener.close();
+  await once(listener, "close");
+  assert.ok(address && typeof address !== "string");
+  const port = address.port;
   const password = randomUUID();
   const url = `postgresql://arttest:${password}@127.0.0.1:${port}/postgres`;
   Object.assign(process.env, {
@@ -20,7 +29,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const pg = new EmbeddedPostgres({
     databaseDir: path.join(home, "db"), user: "arttest", password, port,
     persistent: false, autoRehydrateSymlinks: true, initdbFlags: ["--encoding=UTF8", "--locale=C"],
-    postgresFlags: ["-h", "127.0.0.1"], onLog: () => {}, onError: () => {},
+    postgresFlags: ["-h", "127.0.0.1"], onLog: () => {}, onError: message => t.diagnostic(String(message).replaceAll(password, "[redacted]")),
   });
   await pg.initialise();
   await pg.start();
@@ -35,6 +44,18 @@ test("partner quotes, reservations and payment verification in disposable Postgr
     for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
       "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment"]) {
       await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
+    }
+    // Exercise the slow order commit on disposable Postgres only.
+    if (process.env.TEST_SLOW_CHECKOUT === "1") {
+      await client.query(`
+        CREATE FUNCTION delay_order() RETURNS trigger LANGUAGE plpgsql AS $delay$
+        BEGIN
+          PERFORM pg_sleep(6);
+          RETURN NEW;
+        END; $delay$;
+        CREATE TRIGGER delay_order BEFORE INSERT ON "Order"
+          FOR EACH ROW EXECUTE FUNCTION delay_order();
+      `);
     }
   } finally { await client.end(); }
   const liveSandbox = process.env.TEST_YARROW_SANDBOX === "1";
@@ -72,8 +93,14 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   await assert.rejects(run({ ...base, action: "pay", quote: "0".repeat(64) }));
   let captured = false;
   let trackers = 0;
-  if (!liveSandbox) t.mock.method(globalThis, "fetch", async (url: string) => {
+  if (!liveSandbox) t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
     assert.equal(new URL(url).host, "sandbox.api.getsafepay.com");
+    if (url.endsWith("/user/customers/v1/")) {
+      const customer = JSON.parse(String(options?.body));
+      assert.equal(customer.email, base.delivery.email);
+      assert.equal(customer.phone_number, "3000000000");
+      return Response.json({data:{token:"cus_fixture"}});
+    }
     const tracker = { token: "track_fixture", environment: "sandbox", intent: "CYBERSOURCE" };
     if (url.endsWith("/order/payments/v3/")) {
       trackers++;
@@ -86,7 +113,10 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   });
   const pay = { ...base, action: "pay", quote: summary.quote };
   const result = await run(pay);
-  assert.ok("code" in result);
+  assert.ok("code" in result && "url" in result && result.url);
+  const hosted = new URL(result.url);
+  assert.ok(hosted.searchParams.get("user_id"));
+  assert.ok(hosted.searchParams.get("redirect_url")?.includes("/framing-status?order="));
   assert.equal(await getPublicOrderByCode(result.code), null);
   await assert.rejects(sandboxSession(result.code, true, "http://localhost:3101"));
   assert.equal(await prisma.yarrowArtwork.count({ where: { reservedAt: { not: null } } }), 2);

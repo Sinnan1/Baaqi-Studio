@@ -44,6 +44,10 @@ export function isLocalStorageDriver(): boolean {
   return getStorageDriver() === "local";
 }
 
+function useLocalStorage(key: string) {
+  return isLocalStorageDriver() || key.startsWith("private/yarrow/pilot/");
+}
+
 function localRoot(): string {
   return process.env.LOCAL_STORAGE_DIR
     ? path.resolve(process.env.LOCAL_STORAGE_DIR)
@@ -150,7 +154,7 @@ export async function putObject(
   contentType: string
 ): Promise<void> {
   assertSafeKey(key);
-  if (!isLocalStorageDriver()) {
+  if (!useLocalStorage(key)) {
     await getS3Client().send(
       new PutObjectCommand({
         Bucket: getBucket(),
@@ -175,7 +179,7 @@ export interface StoredObject {
 
 export async function getObject(key: string): Promise<StoredObject | null> {
   assertSafeKey(key);
-  if (!isLocalStorageDriver()) {
+  if (!useLocalStorage(key)) {
     try {
       const res = await getS3Client().send(
         new GetObjectCommand({ Bucket: getBucket(), Key: key })
@@ -222,7 +226,7 @@ export async function readObjectBuffer(key: string): Promise<Buffer | null> {
 
 export async function deleteObject(key: string): Promise<void> {
   assertSafeKey(key);
-  if (!isLocalStorageDriver()) {
+  if (!useLocalStorage(key)) {
     // A normal B2 delete hides the current key. Retention rules govern prior versions.
     await getS3Client().send(
       new DeleteObjectCommand({ Bucket: getBucket(), Key: key })
