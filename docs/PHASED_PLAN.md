@@ -6,6 +6,10 @@
 - **Baseline commit:** `886ef46` (backend, storefront and admin wiring committed)
 - **Companion docs:** `docs/IMPECCABLE_CRITIQUE.md`, `docs/superpowers/plans/2026-12-22-baaqi-admin-redesign.md`
 
+## Yarrow pilot backlog
+
+- [ ] [Phase 7 · Customer notifications and private tracking](YARROW_PROGRESS.md#phase-7-todo--customer-notifications-and-tracking) is deferred. Pilot phases are tracked separately from the storefront work below.
+
 ## Where we are
 
 **Done and committed**

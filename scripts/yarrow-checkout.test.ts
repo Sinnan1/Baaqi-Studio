@@ -53,7 +53,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const items = [];
   for (const digit of ["1","2"]) {
     const art = await prisma.yarrowArtwork.create({ data: {
-      reference: digit.repeat(64), key: "private/yarrow/" + digit, width: digit === "1" ? 500 : 4000,
+      reference: digit.repeat(64), key: "private/yarrow/" + digit, width: digit === "1" ? 1000 : 4000,
       height: 4500, bytes: 10000, state: "READY", expiresAt: new Date(Date.now()+60000),
     } });
     items.push({ artworkId: art.id, reference: art.reference, sizeId: size.id, mouldingId: moulding.id,
@@ -65,6 +65,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const run = (body: object) => partnerCheckout(body, "http://localhost:3101");
   const summary = await run(base);
   assert.ok("quote" in summary);
+  await assert.rejects(run({...base, items:[{...items[0], zoom:3}]}), /100 PPI/);
   assert.deepEqual(summary.flagged, [true, false]);
   assert.equal(summary.total, size.framedPricePkr * 2 + 450);
   await assert.rejects(run({ ...base, items: [{ ...items[0], reference: items[1].reference }] }));
@@ -114,7 +115,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const line = await prisma.orderItem.findFirstOrThrow({where:{sourcePhotoKey:"private/yarrow/1"}});
   const ticket = randomUUID();
   const art = await prisma.yarrowArtwork.create({data:{
-    reference:"3".repeat(64), key:"private/yarrow/3", width:500,height:4500,bytes:10000,
+    reference:"3".repeat(64), key:"private/yarrow/3", width:1000,height:4500,bytes:10000,
     reservedAt:new Date(),state:"READY",expiresAt:new Date(Date.now()+60000)
   }});
   const job = await prisma.order.create({data:{
@@ -128,7 +129,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const step = (action:string, status?:string, extra={}) =>
     updateAdminOrder(job.id,{action,status,itemId:item.id,...extra},admin);
   const move = (status:string, extra={}) => step("set_status",status,extra);
-  await putObject(art.key,await sharp({create:{width:500,height:4500,channels:3,background:"red"}}).jpeg().toBuffer(),"image/jpeg");
+  await putObject(art.key,await sharp({create:{width:1000,height:4500,channels:3,background:"red"}}).jpeg().toBuffer(),"image/jpeg");
   assert.equal((await sharp((await orderPrint(job.id,item.id,true)).bytes).metadata()).format,"jpeg");
   await assert.rejects(orderPrint(job.id,item.id,false), /review/);
   await assert.rejects(step("request_frames"), /review/);

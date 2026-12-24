@@ -57,6 +57,7 @@ async function price(tx: Prisma.TransactionClient, input: Checkout) {
     // Fit uses only the portion occupied by the photo, excluding white borders.
     const ppi = crop ? resolvePrintCrop(art, opening, crop).ppi :
       Math.max(art.width * 254 / (widthMm * 10), art.height * 254 / (heightMm * 10));
+    if (ppi < 100) throw new ApiError("Print below 100 PPI. Zoom out or choose a smaller print.", 422);
     return {
       mouldingId: profile.id, sizeId: size.id, quantity: item.quantity, unitPricePkr,
       mouldingName: profile.name, finishTag: profile.finishTag, sizeCode: size.code, sizeLabel: size.label,

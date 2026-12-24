@@ -14,7 +14,7 @@ The Neon connection test was followed by a live Backblaze B2 catalog transfer. T
 | Connection | Prisma uses pooled `DATABASE_URL` for application traffic and direct `DATABASE_URL_UNPOOLED` for schema operations. The local CLI link is in ignored `.neon`. |
 | Media | The database holds keys. The private `baaqi-studio` B2 bucket in `us-west-004` holds the catalog. The original local copies remain under `.data/storage`. |
 | Checkout | Manual Raast or bank transfer with staff verification. [Safepay sandbox](SAFEPAY.md) adds hosted card and Raast QR flows. Raast needs merchant enablement and webhook delivery needs public HTTPS. No live payments or confirmation email. |
-| Yarrow | Separate hosted project at `D:\PhotoPortal_Desktop`. Its existing gallery remains unchanged. The [wizard](YARROW.md) was a simulation. |
+| Yarrow | [Pilot through Phase 6 and deferred notification work](YARROW_PROGRESS.md). Separate worktree at `D:/Yarrow-BAAQI` on `feature/baaqi-framing`. Sandbox only. |
 
 ## What changed during setup
 
@@ -77,6 +77,6 @@ No complete off-machine backup or restore drill has been verified. [Recovery ins
 3. **Review dependencies.** The Neon installation reported four high-severity npm findings and peer warnings. Run `npm audit` again, review dependency paths and test fixes. Prisma also warned about the legacy package.json seed configuration before a future major upgrade.
 4. **Test the selected hosting approach.** The decision was Cloudflare plus Neon, with no paid activation during initial setup. Verify the Next.js build, cache behavior, Prisma transactions and Sharp memory use in the actual target runtime. The successful Node.js build does not establish Workers compatibility.
 5. **Verify private uploads in staging.** Test photo and payment proof handling separately before taking orders. Keep local image processing until a hosted option is tested and its cost approved.
-6. **Pilot before launch.** Test the standalone storefront first. Only resume [Yarrow](YARROW.md) with explicit approval. Test latency from Pakistan and the Yarrow backend, since the database region alone cannot predict checkout speed.
+6. **Pilot before launch.** Test the standalone storefront first. Use the [pilot release checklist](YARROW_PROGRESS.md) before enabling Yarrow in production. Test latency from Pakistan and the Yarrow backend, since the database region alone cannot predict checkout speed.
 
 Backblaze B2 replaces the proposed R2 storage here. Public application hosting and scheduled jobs remain undecided. A separate image processor may be needed.
