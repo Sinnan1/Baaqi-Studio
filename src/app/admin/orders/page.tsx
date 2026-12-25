@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import type { Branding } from "@/lib/studio-settings";
 import OrderDocuments from "@/components/admin/OrderDocuments";
 import AdminShell from "@/components/admin/AdminShell";
 import BagPhoto from "@/components/BagPhoto";
@@ -121,20 +122,20 @@ function formatDate(iso: string): string {
 }
 
 async function fetchOrders(): Promise<{
-  orders?: AdminOrderDTO[];
+  orders?: AdminOrderDTO[]; branding?: Branding;
   error?: string;
 }> {
   try {
     const res = await fetch("/api/admin/orders", { cache: "no-store" });
     const body = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
-      orders?: AdminOrderDTO[];
+      orders?: AdminOrderDTO[]; branding?: Branding;
       error?: string;
     };
     if (!res.ok || !body.ok || !body.orders) {
       return { error: body.error || "Could not load orders." };
     }
-    return { orders: body.orders };
+    return { orders: body.orders, branding: body.branding };
   } catch {
     return { error: "Network error while loading orders." };
   }
@@ -162,6 +163,7 @@ function Orders() {
   const since = params.get("since") || "";
   const until = params.get("until") || "";
   const payment = params.get("payment") || "";
+  const [branding,setBranding] = useState<Branding>();
   const [orders, setOrders] = useState<AdminOrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -190,6 +192,7 @@ function Orders() {
       setLoading(false);
       return;
     }
+    setBranding(result.branding);
     setOrders(result.orders);
     setPageError(null);
     setLoading(false);
@@ -205,6 +208,7 @@ function Orders() {
         setLoading(false);
         return;
       }
+      setBranding(result.branding);
       setOrders(result.orders);
       setLoading(false);
     };
@@ -450,7 +454,7 @@ function Orders() {
           <input type="checkbox" checked={batch.length===visibleOrders.length} onChange={e=>setChecked(e.target.checked ? visibleOrders.map(o=>o.id) : [])}/>
           Select all {visibleOrders.length} results
         </label>
-        {batch.length>0 && <OrderDocuments orders={batch}/>}
+        {batch.length>0 && <OrderDocuments branding={branding} orders={batch}/>}
         {batch.length>0 && <button className="underline min-h-10" onClick={()=>downloadJobTicket(batch)}>Download job tickets ({batch.length})</button>}
       </div>}
 
@@ -513,6 +517,7 @@ function Orders() {
           </div>
                 <OrderDetail
                   key={`${selected.id}:${selected.status}:${selected.courierName ?? ""}:${selected.trackingCode ?? ""}`}
+                  branding={branding}
                   order={selected}
                   busy={busyId === selected.id}
                   onPatch={patchOrder}
@@ -616,11 +621,13 @@ function Orders() {
 }
 
 function OrderDetail({
+  branding,
   order,
   busy,
   onPatch,
   onDownloadTicket,
 }: {
+  branding?: Branding;
   order: AdminOrderDTO;
   busy: boolean;
   onPatch: (
@@ -719,7 +726,7 @@ function OrderDetail({
         <CopyValue label="order ID" value={order.orderCode} />
       </div>
 
-      <OrderDocuments orders={[order]} shippingDirty={shippingDirty}/>
+      <OrderDocuments branding={branding} orders={[order]} shippingDirty={shippingDirty}/>
       <WorkshopProgress order={order} files={files}/>
       <details className="border border-black/10 p-4 rounded-lg">
         <summary className="cursor-pointer font-semibold">Order history · {order.history.length} events</summary>

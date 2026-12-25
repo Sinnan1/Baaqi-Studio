@@ -1,8 +1,11 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
-import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
+import { connection } from "next/server";
+import { readSettings } from "@/lib/studio-settings";
+import { getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Custom Orders & Contact — BAAQI · باقی",
@@ -11,6 +14,12 @@ export const metadata: Metadata = {
 };
 
 export default function ContactPage() {
+  return <Suspense fallback={<p className="p-8">Loading contact details…</p>}><ContactContent/></Suspense>;
+}
+
+async function ContactContent() {
+  await connection();
+  const {values:{business}} = await readSettings();
   return (
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <SiteHeader variant="solid" sectionLabel="Contact" />
@@ -33,7 +42,7 @@ export default function ContactPage() {
         <section className="grid md:grid-cols-2 gap-10 border-t border-[var(--ink)]/12 pt-14 font-sans-ui">
           <div className="bg-[var(--stone)] p-8 md:p-10 space-y-5">
             <p className="text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-              Lahore Atelier
+              {business.name}
             </p>
             <h2 className="text-3xl [font-family:var(--font-display)] text-[var(--ink)]">
               Direct Inquiries
@@ -48,7 +57,7 @@ export default function ContactPage() {
                 <span className="text-[var(--ink-soft)] block text-xs uppercase tracking-[0.14em]">
                   Location
                 </span>
-                <span className="text-[var(--ink)] font-medium">Lahore, Pakistan</span>
+                <span className="text-[var(--ink)] font-medium">{business.address}</span>
               </div>
               <div>
                 <span className="text-[var(--ink-soft)] block text-xs uppercase tracking-[0.14em]">
@@ -63,19 +72,19 @@ export default function ContactPage() {
                   Hours
                 </span>
                 <span className="text-[var(--ink)] font-medium">
-                  Monday – Saturday, 11:00 AM – 8:00 PM PKT
+                  {business.hours}
                 </span>
               </div>
               <div className="pt-3 flex flex-wrap gap-3">
                 <a
-                  href={getMailtoUrl("BAAQI Custom Order Inquiry")}
+                  href={getMailtoUrl("BAAQI Custom Order Inquiry",undefined,business.email)}
                   className="inline-flex items-center justify-center min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] text-xs uppercase tracking-[0.16em] hover:opacity-90 transition-opacity"
                 >
-                  Email {SUPPORT_EMAIL}
+                  Email {business.email}
                 </a>
-                {getWhatsAppUrl("Hi BAAQI, I'd like to ask about a custom frame.") && (
+                {getWhatsAppUrl("Hi BAAQI, I'd like to ask about a custom frame.",business.whatsapp) && (
                   <a
-                    href={getWhatsAppUrl("Hi BAAQI, I'd like to ask about a custom frame.")!}
+                    href={getWhatsAppUrl("Hi BAAQI, I'd like to ask about a custom frame.",business.whatsapp)!}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center justify-center min-h-11 px-5 bg-[var(--accent)] text-[var(--paper)] text-xs uppercase tracking-[0.16em] hover:bg-[var(--accent-soft)] transition-colors"

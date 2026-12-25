@@ -242,6 +242,7 @@ model Order {
   paymentMethod       String?
   paymentProvider     String?
   paymentRef          String?
+  manualInstructions  Json?
   paymentScreenshotKey String?
   paymentVerifiedAt   DateTime?
   paymentVerifiedBy   String?
@@ -360,4 +361,12 @@ model PartnerAccount {
   display_name String @db.VarChar(120)
 
   @@id([partner, account_ref])
+}
+
+model StudioSettings {
+  id        String   @id
+  revision  Int      @default(1)
+  values    Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
 }

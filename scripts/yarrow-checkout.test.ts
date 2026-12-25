@@ -42,7 +42,8 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   await client.connect();
   try {
     for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
-      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment", "20261227000100_partner_events", "20261228000100_partner_activity", "20261229000100_partner_client_names"]) {
+      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment", "20261227000100_partner_events", "20261228000100_partner_activity", "20261229000100_partner_client_names",
+      "20261230000100_order_events", "20261231000100_studio_settings"]) {
       await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
     }
     // Exercise the slow order commit on disposable Postgres only.
@@ -86,6 +87,15 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   const run = (body: object) => partnerCheckout(body, "http://localhost:3101");
   const summary = await run(base);
   assert.ok("quote" in summary);
+  const { defaults, settingsSchema } = await import("../src/lib/studio-settings");
+  const values = settingsSchema.parse({...defaults(),shipping:{LAHORE:0,NATIONWIDE:900}});
+  await prisma.studioSettings.create({data:{id:"studio",values,updatedBy:"test@shop.invalid"}});
+  const free = await run(base);
+  assert.ok("quote" in free);
+  assert.equal(free.shipping,0);
+  assert.notEqual(free.quote,summary.quote);
+  await assert.rejects(run({...base,action:"pay",quote:summary.quote}));
+  await prisma.studioSettings.delete({where:{id:"studio"}});
   await assert.rejects(run({...base, items:[{...items[0], zoom:3}]}), /100 PPI/);
   assert.deepEqual(summary.flagged, [true, false]);
   assert.equal(summary.total, size.framedPricePkr * 2 + 450);
@@ -201,7 +211,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
     reservedAt:new Date(),state:"READY",expiresAt:new Date(Date.now()+60000)
   }});
   const job = await prisma.order.create({data:{
-    ...order,id:randomUUID(),orderCode:"FIXTURE",paymentProvider:"fixture",paymentVerifiedAt:new Date(),
+    ...order,manualInstructions:undefined,id:randomUUID(),orderCode:"FIXTURE",paymentProvider:"fixture",paymentVerifiedAt:new Date(),
     partnerCheckoutHash:createHash("sha256").update(ticket).digest("hex")
   }});
   const item = await prisma.orderItem.create({data:{

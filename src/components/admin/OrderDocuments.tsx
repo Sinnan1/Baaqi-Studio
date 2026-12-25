@@ -1,5 +1,6 @@
 "use client";
 
+import type { Branding } from "@/lib/studio-settings";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import type { AdminOrderDTO } from "@/lib/order-types";
@@ -7,12 +8,14 @@ import type { AdminOrderDTO } from "@/lib/order-types";
 const money = (amount:number) => "PKR "+amount.toLocaleString("en-PK");
 type Format = "invoice" | "label";
 
-function DocumentPage({order,format}:{order:AdminOrderDTO;format:Format}) {
+function DocumentPage({order,format,branding}:{order:AdminOrderDTO;format:Format;branding?:Branding}) {
+  const brand = branding?.invoice;
+  const business = branding?.business;
   const address = [order.shippingLine1,order.shippingLine2,order.shippingCity].filter(Boolean).join(", ");
   const adjustment = order.totalPkr-order.subtotalPkr-order.shippingPkr;
   const date = new Date(order.createdAt).toLocaleDateString("en-GB",{dateStyle:"medium",timeZone:"Asia/Karachi"});
   if (format==="label") return <article className="label">
-    <header><b>BAAQI</b><strong>{order.orderCode}</strong></header>
+    <header><b>{business?.name || "BAAQI"}</b><strong>{order.orderCode}</strong></header>
     <section>
       <small>SHIP TO</small>
       <h1>{order.customerName}</h1>
@@ -28,7 +31,11 @@ function DocumentPage({order,format}:{order:AdminOrderDTO;format:Format}) {
     </footer>
   </article>;
   return <article>
-    <header><b>BAAQI</b><strong>INVOICE · {order.orderCode}</strong></header>
+    <header style={{color:brand?.accent}}>
+      <b>{brand?.logo && <img src={brand.logo} alt="" style={{display:"block",maxWidth:160,maxHeight:56,marginBottom:6}}/>}{brand?.wordmark || "BAAQI"}</b>
+      <strong>INVOICE · {order.orderCode}</strong>
+    </header>
+    {business && <p>{[business.name,business.address,business.email,business.whatsapp].filter(Boolean).join(" · ")}</p>}
     <section className="columns">
       <div><small>BILL &amp; SHIP TO</small><h2>{order.customerName}</h2>{address}<p>{order.customerPhone}</p></div>
       <div><small>ORDER DATE</small><p>{date}</p>
@@ -47,12 +54,13 @@ function DocumentPage({order,format}:{order:AdminOrderDTO;format:Format}) {
       <p>Subtotal <span>{money(order.subtotalPkr)}</span></p>
       {adjustment!==0 && <p>{adjustment<0?"Discount":"Adjustment"} <span>{money(adjustment)}</span></p>}
       <p>Shipping <span>{money(order.shippingPkr)}</span></p>
-      <hr/><h2>Total <span>{money(order.totalPkr)}</span></h2>
+      <hr/><h2 style={{color:brand?.accent}}>Total <span>{money(order.totalPkr)}</span></h2>
     </footer>
+    {brand?.footer && <p style={{marginTop:32,whiteSpace:"pre-line"}}>{brand.footer}</p>}
   </article>;
 }
 
-function preview(orders:AdminOrderDTO[], format:Format) {
+function preview(orders:AdminOrderDTO[], format:Format, branding?:Branding) {
   const win = window.open("", "_blank");
   if (!win) return false;
   win.opener = null;
@@ -99,15 +107,15 @@ function preview(orders:AdminOrderDTO[], format:Format) {
     <nav>{format==="label"?"4 × 6 in · Address labels":"A4 · Invoices"} · {orders.length}
       <button onClick={()=>win.print()}>Print / Save PDF</button>
     </nav>
-    {orders.map(order=><DocumentPage key={order.id} order={order} format={format}/>)}
+    {orders.map(order=><DocumentPage branding={branding} key={order.id} order={order} format={format}/>)}
   </>);
   return true;
 }
 
-export default function OrderDocuments({orders,shippingDirty=false}:{orders:AdminOrderDTO[];shippingDirty?:boolean}) {
+export default function OrderDocuments({orders,branding,shippingDirty=false}:{branding?:Branding;orders:AdminOrderDTO[];shippingDirty?:boolean}) {
   const [error,setError] = useState(false);
   const eligible = orders.filter(o=>o.paymentVerifiedAt && !o.reviewRequired && ["PACKED","DISPATCHED","DELIVERED"].includes(o.status));
-  const open = (format:Format)=>setError(!preview(format==="label"?eligible:orders,format));
+  const open = (format:Format)=>setError(!preview(format==="label"?eligible:orders,format,branding));
   return <div className="flex flex-wrap items-center gap-2 text-sm">
     <button className="border border-black/20 min-h-11 px-3" onClick={()=>open("invoice")}>Print invoice{orders.length>1?"s ("+orders.length+")":""}</button>
     <button className="border border-black/20 min-h-11 px-3 disabled:opacity-50" disabled={!eligible.length || shippingDirty} onClick={()=>open("label")}>

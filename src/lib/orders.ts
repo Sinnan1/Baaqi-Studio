@@ -12,13 +12,8 @@ import {
 } from "@/lib/print-snapshot";
 import { putObject, deleteObject } from "@/lib/storage";
 import { calculatePromoDiscount } from "@/lib/promos";
-import {
-  getDefaultPaymentProvider,
-  instructionsToConfig,
-  shippingRates,
-  shippingTierForCity,
-  type PaymentInstructions,
-} from "@/lib/payments";
+import { getDefaultPaymentProvider, shippingTierForCity } from "@/lib/payments";
+import { manualConfig, manualSchema, readSettings } from "./studio-settings";
 import { ORDER_STATUS_LABELS } from "./order-types";
 import type {
   AdminOrderDTO,
@@ -47,6 +42,7 @@ export function normalizeOrderCode(code: string): string {
 }
 
 const createOrderSchema = z.object({
+  expectedShippingPkr: z.number().int().nonnegative().optional(),
   sandboxMethod: z.enum(["RAAST", "CYBERSOURCE"]).optional(),
   promoCode: z.string().trim().max(40).optional().default(""),
   orderNote: z.string().trim().max(400).optional().default(""),
@@ -87,21 +83,11 @@ export function previewUrlForUpload(
 
 function serializePublicOrder(
   order: OrderWithRelations,
-  includeConfig: boolean
+  config: PaymentConfig | null
 ): PublicOrder {
   const latestPayment = order.payments[0] ?? null;
-  const provider = getDefaultPaymentProvider();
   const status = order.status as OrderStatusValue;
   const showConfig = status === "PENDING_PAYMENT" || status === "AWAITING_VERIFICATION";
-  const config: PaymentConfig | null = includeConfig
-    ? instructionsToConfig(
-        provider.getInstructions({
-          orderCode: order.orderCode,
-          amountPkr: order.totalPkr,
-        })
-      )
-    : null;
-
   const items: PublicOrderItem[] = order.items.map((it) => ({
     id: it.id,
     mouldingName: it.mouldingName ?? "Frame moulding",
@@ -271,7 +257,11 @@ export async function createOrderFromBag(
     throw new ApiError(promo.error, 400);
   }
   const shippingTier = shippingTierForCity(input.shipping.city);
-  const shippingPkr = shippingRates()[shippingTier];
+  const {values} = await readSettings();
+  const shippingPkr = values.shipping[shippingTier];
+  if (input.expectedShippingPkr !== undefined && input.expectedShippingPkr !== shippingPkr) {
+    throw new ApiError("Shipping rates changed. Refresh checkout to review the new total.",409);
+  }
   const totalPkr = Math.max(0, subtotalPkr - promo.discountPkr + shippingPkr);
 
   const provider = getDefaultPaymentProvider();
@@ -298,6 +288,7 @@ export async function createOrderFromBag(
             subtotalPkr,
             shippingPkr,
             totalPkr,
+            manualInstructions: test ? undefined : values.payment,
             paymentMethod: input.sandboxMethod ?? provider.id,
             paymentProvider: test ? sandbox : provider.id,
             items: { create: lineItems },
@@ -326,14 +317,9 @@ export async function createOrderFromBag(
     throw new ApiError("Could not reserve an order code. Please retry.", 500);
   }
 
-  const instructions: PaymentInstructions = provider.getInstructions({
-    orderCode: created.orderCode,
-    amountPkr: created.totalPkr,
-  });
-
   return {
-    order: serializePublicOrder(created, false),
-    instructions: input.sandboxMethod ? null : instructionsToConfig(instructions),
+    order: serializePublicOrder(created, null),
+    instructions: input.sandboxMethod ? null : manualConfig(values.payment),
   };
 }
 
@@ -350,7 +336,9 @@ export async function getPublicOrderByCode(
     },
   });
   if (!order || order.partnerCheckoutHash) return null;
-  return serializePublicOrder(order, true);
+  const manual = order.paymentProvider!==sandbox && ["PENDING_PAYMENT","AWAITING_VERIFICATION"].includes(order.status);
+  const payment = manual ? manualSchema.parse(order.manualInstructions ?? (await readSettings()).values.payment) : null;
+  return serializePublicOrder(order, payment ? manualConfig(payment) : null);
 }
 
 export async function attachPaymentProof(
@@ -725,7 +713,7 @@ export async function updateAdminOrder(
       data: { ...data, updatedAt: now },
       include: {
         items: true,
-      events: true,
+        events: true,
         payments: { orderBy: { createdAt: "desc" } },
       },
     });

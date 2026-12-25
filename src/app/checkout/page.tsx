@@ -20,7 +20,7 @@ import type {
   PublicOrder,
 } from "@/lib/order-types";
 import { calculatePromoDiscount, normalizePromoCode } from "@/lib/promos";
-import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
+import { SUPPORT_EMAIL, WHATSAPP_NUMBER, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
 import { trackEvent } from "@/lib/analytics";
 
 type FieldName = "name" | "email" | "phone" | "line1" | "city";
@@ -140,6 +140,7 @@ export default function CheckoutPage() {
   const [createdOrder, setCreatedOrder] = useState<PublicOrder | null>(null);
   const [instructions, setInstructions] = useState<PaymentConfig | null>(null);
 
+  const [business,setBusiness] = useState({email:SUPPORT_EMAIL,whatsapp:WHATSAPP_NUMBER});
   const [rates, setRates] = useState<{ LAHORE: number; NATIONWIDE: number }>({
     LAHORE: DEFAULT_RATES.LAHORE,
     NATIONWIDE: DEFAULT_RATES.NATIONWIDE,
@@ -234,9 +235,11 @@ export default function CheckoutPage() {
         (payload: {
           ok?: boolean;
           sandbox?: boolean;
+          business?: {email:string;whatsapp:string};
           shipping?: { LAHORE?: number; NATIONWIDE?: number };
         } | null) => {
           if (cancelled || !payload?.ok || !payload.shipping) return;
+          if (payload.business) setBusiness(payload.business);
           setSandbox(Boolean(payload.sandbox));
           const nextLahore = payload.shipping.LAHORE;
           const nextNationwide = payload.shipping.NATIONWIDE;
@@ -364,6 +367,7 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          expectedShippingPkr: shipping,
           sandboxMethod: method || undefined,
           promoCode: appliedPromo || undefined,
           orderNote: orderNote.trim() || undefined,
@@ -577,14 +581,14 @@ export default function CheckoutPage() {
                   Edit details or add another frame
                 </button>
                 <a
-                  href={getMailtoUrl(`Help with order ${createdOrder.orderCode}`)}
+                  href={getMailtoUrl(`Help with order ${createdOrder.orderCode}`,undefined,business.email)}
                   className="underline underline-offset-2 text-[var(--ink-soft)] hover:text-[var(--accent)]"
                 >
-                  Need help? Email {SUPPORT_EMAIL}
+                  Need help? Email {business.email}
                 </a>
-                {getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`) && (
+                {getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`,business.whatsapp) && (
                   <a
-                    href={getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`)!}
+                    href={getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`,business.whatsapp)!}
                     target="_blank"
                     rel="noreferrer"
                     className="underline underline-offset-2 text-[var(--accent)] hover:opacity-80"

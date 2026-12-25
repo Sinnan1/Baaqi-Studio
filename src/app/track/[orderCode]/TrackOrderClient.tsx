@@ -12,7 +12,7 @@ import {
   type OrderStatusValue,
   type PublicOrder,
 } from "@/lib/order-types";
-import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
+import { getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
 
 const PROGRESS_STEPS: OrderStatusValue[] = [
   "PENDING_PAYMENT",
@@ -74,8 +74,10 @@ function formatDateTime(iso: string): string {
 export default function TrackOrderClient({
   orderCode,
   initialOrder,
+  business,
 }: {
   orderCode: string;
+  business: {email:string;whatsapp:string};
   initialOrder: PublicOrder | null;
 }) {
   const [order, setOrder] = useState<PublicOrder | null>(initialOrder);
@@ -307,14 +309,14 @@ export default function TrackOrderClient({
             {refreshing ? "Refreshing status…" : "Refresh status"}
           </button>
           <a
-            href={getMailtoUrl(`Question about order ${order.orderCode}`)}
+            href={getMailtoUrl(`Question about order ${order.orderCode}`,undefined,business.email)}
             className="inline-flex items-center justify-center min-h-11 px-4 font-sans-ui text-xs text-[var(--ink-soft)] underline underline-offset-4 hover:text-[var(--accent)]"
           >
-            Email {SUPPORT_EMAIL}
+            Email {business.email}
           </a>
-          {getWhatsAppUrl(`Hi BAAQI, I have a question about order ${order.orderCode}.`) && (
+          {getWhatsAppUrl(`Hi BAAQI, I have a question about order ${order.orderCode}.`,business.whatsapp) && (
             <a
-              href={getWhatsAppUrl(`Hi BAAQI, I have a question about order ${order.orderCode}.`)!}
+              href={getWhatsAppUrl(`Hi BAAQI, I have a question about order ${order.orderCode}.`,business.whatsapp)!}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center justify-center min-h-11 px-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-xs uppercase tracking-[0.12em] hover:bg-[var(--accent-soft)] transition-colors"

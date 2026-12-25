@@ -14,6 +14,7 @@ const NAV = [
   ["/admin/frames", "Products", "Catalogue", "M3 3h18v18H3z M7 7h10v10H7z"],
   ["/admin/media", "Media library", "", "M3 3h18v18H3z M3 17l6-6 5 5 3-3 4 4 M15 7h1v1h-1z"],
   ["/admin/analytics", "Analytics", "Insights", "M4 3v17h17 M9 16v-5 M14 16V5 M19 16V8"],
+  ["/admin/settings", "Settings", "Studio", "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h5m4 0h9 M8 4h4v4H8z M14 10h4v4h-4z M8 16h4v4H8z"],
 ];
 
 export default function AdminShell({

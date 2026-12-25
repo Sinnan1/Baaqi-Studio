@@ -6,7 +6,8 @@ import { ApiError } from "./http";
 import { generateOrderCode } from "./orders";
 import { mapMouldingToSkin } from "./catalog";
 import { getSkinSizePrice, isSizeInStockForSkin } from "./frames";
-import { shippingRates, shippingTierForCity } from "./payments";
+import { readSettings } from "./studio-settings";
+import { shippingTierForCity } from "./payments";
 import { createCrop, resolvePrintCrop } from "./crop";
 import { configured, sandbox, passport, hostedCardUrl, preparePayment, sandboxSession } from "./safepay";
 
@@ -70,7 +71,7 @@ async function price(tx: Prisma.TransactionClient, input: Checkout) {
   });
   const subtotal = lines.reduce((sum, l) => sum + l.quantity * l.unitPricePkr, 0);
   const tier = shippingTierForCity(delivery.city);
-  const shipping = shippingRates()[tier];
+  const shipping = (await readSettings(tx)).values.shipping[tier];
   const total = subtotal + shipping;
   const review = lines.some(l => l.cropJson.review);
   const quote = hash(JSON.stringify([input.key, delivery.city, lines, shipping]));
