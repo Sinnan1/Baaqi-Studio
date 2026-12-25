@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import AdminShell from "@/components/admin/AdminShell";
 import BagPhoto from "@/components/BagPhoto";
 import {
@@ -20,6 +21,8 @@ const STATUS_FILTERS: Array<{
     label: "To verify",
     match: (s) => s === "AWAITING_VERIFICATION",
   },
+  { key: "REVIEW", label: "Needs review", match: () => true },
+  { key: "PENDING_PAYMENT", label: "Unpaid", match: s=>s==="PENDING_PAYMENT" },
   { key: "PAID", label: "Paid", match: (s) => s === "PAID" },
   {
     key: "PRODUCTION",
@@ -94,6 +97,26 @@ async function fetchOrders(): Promise<{
 }
 
 export default function AdminOrdersPage() {
+  return <React.Suspense fallback="Loading orders…"><Orders /></React.Suspense>;
+}
+
+function Orders() {
+  const params = useSearchParams();
+  const filter = params.get("status") || "ALL";
+  const selectedOrderId = params.get("order");
+  function updateParams(values: Record<string,string|null>) {
+    const url = new URL(window.location.href);
+    for (const [key,value] of Object.entries(values)) {
+      if(value) url.searchParams.set(key,value);
+      else url.searchParams.delete(key);
+    }
+    window.history.replaceState(null,"",url);
+  }
+
+  const source = params.get("source") || "";
+  const since = params.get("since") || "";
+  const until = params.get("until") || "";
+  const payment = params.get("payment") || "";
   const [orders, setOrders] = useState<AdminOrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -101,10 +124,15 @@ export default function AdminOrdersPage() {
     tone: "ok" | "error";
     text: string;
   } | null>(null);
-  const [filter, setFilter] = useState("ALL");
-  const [search, setSearch] = useState("");
+
+  const [search, setSearch] = useState(params.get("q") || "");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+
+  function setSelectedOrderId(id:string|null) {
+    setNotice(null);
+    updateParams({order:id});
+  }
 
   const flash = useCallback((tone: "ok" | "error", text: string) => {
     setNotice({ tone, text });
@@ -144,7 +172,7 @@ export default function AdminOrdersPage() {
   const counts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const f of STATUS_FILTERS) {
-      map[f.key] = orders.filter((o) => f.match(o.status)).length;
+      map[f.key] = orders.filter((o) => f.key==="REVIEW" ? o.reviewRequired : f.match(o.status)).length;
     }
     return map;
   }, [orders]);
@@ -154,6 +182,13 @@ export default function AdminOrdersPage() {
       STATUS_FILTERS.find((f) => f.key === filter) ?? STATUS_FILTERS[0];
     const q = search.trim().toLowerCase();
     return orders.filter((order) => {
+      if (filter==="REVIEW" && !order.reviewRequired) return false;
+      if (source && (order.partnerSource || "Direct")!==source) return false;
+      if (payment && (order.payment?.methodLabel || order.paymentMethod)!==payment) return false;
+      if (since || until) {
+        const date = new Date(Date.parse(order.createdAt)+5*3600000).toISOString().slice(0,10);
+        if ((since && date<since) || (until && date>until)) return false;
+      }
       if (!activeFilter.match(order.status)) return false;
       if (!q) return true;
       return (
@@ -165,7 +200,19 @@ export default function AdminOrdersPage() {
         order.shippingCity.toLowerCase().includes(q)
       );
     });
-  }, [orders, filter, search]);
+  }, [orders, filter, search, source, payment, since, until]);
+
+  const selected = orders.find(o=>o.id===selectedOrderId);
+  const index = visibleOrders.findIndex(o=>o.id===selectedOrderId);
+  const drawer = React.useRef<HTMLDialogElement>(null);
+  const hasSelection = !!selected;
+  useEffect(()=>{
+    const dialog = drawer.current;
+    if (!dialog || !selectedOrderId || !hasSelection) return;
+    dialog.showModal();
+    dialog.scrollTop=0;
+    return ()=>dialog.close();
+  },[selectedOrderId,hasSelection]);
 
   const patchOrder = async (
     order: AdminOrderDTO,
@@ -202,7 +249,9 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const downloadJobTicket = (order: AdminOrderDTO) => {
+  const [checked,setChecked] = useState<string[]>([]);
+  const batch = visibleOrders.filter(o=>checked.includes(o.id));
+  const ticketText = (order: AdminOrderDTO) => {
     const lines = [
       `BAAQI (باقی) — WORKSHOP JOB TICKET`,
       `Order: ${order.orderCode}`,
@@ -237,21 +286,26 @@ export default function AdminOrdersPage() {
       `Printer: Epson EcoTank L18050 (Borderless Min, sRGB 360 DPI)`,
     ].filter((line): line is string => line !== null);
 
-    const blob = new Blob([lines.join("\n")], {
+    return lines.join("\n");
+  };
+
+  const downloadJobTicket = (selection: AdminOrderDTO | AdminOrderDTO[]) => {
+    const list = Array.isArray(selection) ? selection : [selection];
+    const blob = new Blob([list.map(ticketText).join("\n\n\f\n")], {
       type: "text/plain;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${order.orderCode}-job-ticket.txt`;
+    a.download = list.length===1 ? list[0].orderCode+"-job-ticket.txt" : "workshop-tickets.txt";
     a.click();
     URL.revokeObjectURL(url);
   };
 
   return (
     <AdminShell
-      heading="Orders & Payments"
-      description="Verify Raast / bank-transfer screenshots, move paid orders through print, framing and dispatch, and record courier tracking."
+      heading="Orders"
+      description="Review payments, prepare prints and track deliveries."
       actions={
         <button
           type="button"
@@ -266,7 +320,7 @@ export default function AdminOrdersPage() {
         </button>
       }
     >
-      {notice && (
+      {notice && !selected && (
         <p
           role={notice.tone === "error" ? "alert" : "status"}
           className={`font-sans-ui text-sm px-4 py-3 border ${
@@ -288,7 +342,7 @@ export default function AdminOrdersPage() {
               <button
                 key={f.key}
                 type="button"
-                onClick={() => setFilter(f.key)}
+                onClick={() => updateParams({status:f.key})}
                 aria-pressed={active}
                 className={`inline-flex items-center gap-1.5 min-h-11 px-3 border transition-colors ${
                   active
@@ -308,17 +362,36 @@ export default function AdminOrdersPage() {
             );
           })}
         </div>
-        <label className="block max-w-md">
+        <div className="flex flex-wrap items-end gap-3 text-xs">
+        <label className="flex-1 min-w-48">
           <span className="sr-only">Search orders</span>
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {setSearch(e.target.value); if(params.has("q")) updateParams({q:null})}}
             placeholder="Search order code, customer, phone, email or city…"
             className="w-full min-h-11 border border-[var(--ink)]/20 px-3 py-2 font-sans-ui text-sm bg-white focus:outline-none focus:border-[var(--ink)]"
           />
         </label>
+        {(["source","payment"] as const).map(field=><label key={field}>{field==="source"?"Channel":"Payment method"}
+          <select className="block mt-1 border border-black/15 min-h-11 bg-white px-2 max-w-48" value={field==="source"?source:payment} onChange={e=>updateParams({[field]:e.target.value})}>
+            <option value="">All</option>
+            {Array.from(new Set(orders.map(o=>field==="source" ? o.partnerSource || "Direct" : o.payment?.methodLabel || o.paymentMethod))).map(v=>v && <option key={v}>{v}</option>)}
+          </select>
+        </label>)}
+        <label>From (PKT)<input className="block mt-1 min-h-11 bg-white px-2 border border-black/15" type="date" max={until} value={since} onChange={e=>updateParams({since:e.target.value})}/></label>
+        <label>Through<input className="block mt-1 min-h-11 bg-white px-2 border border-black/15" type="date" min={since} value={until} onChange={e=>updateParams({until:e.target.value})}/></label>
+        <button className="underline min-h-11 px-2" onClick={()=>{setSearch(""); updateParams({q:null,status:null,source:null,payment:null,since:null,until:null})}}>Reset</button>
+        </div>
       </section>
+
+      {visibleOrders.length>0 && <div className="flex flex-wrap gap-4 items-center">
+        <label className="flex items-center gap-2 min-h-10">
+          <input type="checkbox" checked={batch.length===visibleOrders.length} onChange={e=>setChecked(e.target.checked ? visibleOrders.map(o=>o.id) : [])}/>
+          Select all {visibleOrders.length} results
+        </label>
+        {batch.length>0 && <button className="underline min-h-10" onClick={()=>downloadJobTicket(batch)}>Download job tickets ({batch.length})</button>}
+      </div>}
 
       {pageError && (
         <div
@@ -364,25 +437,30 @@ export default function AdminOrdersPage() {
         </p>
       )}
 
-      {visibleOrders.length > 0 && (
-        <>
-          {selectedOrderId &&
-            (() => {
-              const selected = visibleOrders.find(
-                (order) => order.id === selectedOrderId
-              );
-              return selected ? (
+      {selectedOrderId && !selected && !loading && !pageError && <p role="alert">Order unavailable. <button className="underline" onClick={()=>setSelectedOrderId(null)}>Dismiss</button></p>}
+      {selected && (
+        <dialog ref={drawer} aria-label={"Order "+selected.orderCode} className="order-drawer"
+          onCancel={e=>{e.preventDefault(); if(!busyId) setSelectedOrderId(null)}}>
+          <div className="sticky top-0 z-10 bg-white border-b border-black/10 p-3">
+            <div className="flex items-center gap-2">
+              <button className="min-h-11 px-2 disabled:opacity-40" disabled={!!busyId || index<=0} onClick={()=>setSelectedOrderId(visibleOrders[index-1].id)}>← Previous</button>
+              <span className="text-xs">{index>=0 ? (index+1)+" / "+visibleOrders.length : "Outside queue"}</span>
+              <button className="min-h-11 px-2 disabled:opacity-40" disabled={!!busyId || index<0 || index===visibleOrders.length-1} onClick={()=>setSelectedOrderId(visibleOrders[index+1].id)}>Next →</button>
+              <button className="ml-auto p-2 min-h-11" disabled={!!busyId} onClick={()=>setSelectedOrderId(null)}>Close</button>
+            </div>
+            {notice && <p role={notice.tone==="error"?"alert":"status"} className={notice.tone==="error"?"text-red-800":"text-green-800"}>{notice.text}</p>}
+          </div>
                 <OrderDetail
                   key={`${selected.id}:${selected.status}:${selected.courierName ?? ""}:${selected.trackingCode ?? ""}`}
                   order={selected}
                   busy={busyId === selected.id}
-                  onClose={() => setSelectedOrderId(null)}
                   onPatch={patchOrder}
                   onDownloadTicket={downloadJobTicket}
                 />
-              ) : null;
-            })()}
-
+        </dialog>
+      )}
+      {visibleOrders.length > 0 && (
+        <>
           <div className="hidden md:block overflow-x-auto border border-[var(--ink)]/10 bg-white">
             <table className="w-full text-left font-sans-ui text-xs">
               <thead className="bg-[var(--paper)] text-[10px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
@@ -404,7 +482,7 @@ export default function AdminOrdersPage() {
                       selectedOrderId === order.id ? "bg-[var(--stone)]/50" : ""
                     }`}
                   >
-                    <td className="px-4 py-4 font-semibold">{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</td>
+                    <td className="px-4 py-4 font-semibold"><input type="checkbox" className="mr-2" aria-label={"Select "+order.orderCode} checked={checked.includes(order.id)} onChange={e=>setChecked(e.target.checked ? [...checked,order.id] : checked.filter(id=>id!==order.id))}/>{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</td>
                     <td className="px-4 py-4">
                       <span className={`inline-block px-2 py-1 border ${STATUS_STYLES[order.status]}`}>
                         {ORDER_STATUS_LABELS[order.status] ?? order.status}
@@ -415,6 +493,9 @@ export default function AdminOrdersPage() {
                       <p className="text-[11px] text-[var(--ink-soft)]">{order.customerPhone}</p>
                     </td>
                     <td className="px-4 py-4">
+                      {order.items[0]?.artworkUrl && order.items[0].printSnapshot && <div className="float-left mr-2 w-9 h-11">
+                        <BagPhoto src={order.items[0].artworkUrl} composition={order.items[0].printSnapshot.composition} alt="Artwork preview"/>
+                      </div>}
                       <p>{order.items.reduce((sum, item) => sum + item.quantity, 0)} items</p>
                       <p className="max-w-48 truncate text-[11px] text-[var(--ink-soft)]">
                         {order.items.map((item) => item.mouldingName).join(", ") || "—"}
@@ -426,9 +507,7 @@ export default function AdminOrdersPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setSelectedOrderId((current) =>
-                            current === order.id ? null : order.id
-                          )
+                          setSelectedOrderId(order.id)
                         }
                         className="min-h-10 px-3 border border-[var(--ink)]/20 bg-white font-medium hover:border-[var(--ink)]/50"
                       >
@@ -446,7 +525,7 @@ export default function AdminOrdersPage() {
               <article key={order.id} className="bg-white border border-[var(--ink)]/10 p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="font-sans-ui text-sm font-semibold">{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</p>
+                    <p className="font-sans-ui text-sm font-semibold"><input type="checkbox" className="mr-2" aria-label={"Select "+order.orderCode} checked={checked.includes(order.id)} onChange={e=>setChecked(e.target.checked ? [...checked,order.id] : checked.filter(id=>id!==order.id))}/>{order.orderCode}{order.partnerSource && " · Yarrow"}{order.reviewRequired && " · Review"}</p>
                     <p className="font-sans-ui text-xs text-[var(--ink-soft)]">{order.customerName}</p>
                   </div>
                   <span className={`px-2 py-1 border font-sans-ui text-[10px] ${STATUS_STYLES[order.status]}`}>
@@ -460,9 +539,7 @@ export default function AdminOrdersPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    setSelectedOrderId((current) =>
-                      current === order.id ? null : order.id
-                    )
+                    setSelectedOrderId(order.id)
                   }
                   className="w-full min-h-11 border border-[var(--ink)]/20 font-sans-ui text-xs font-medium"
                 >
@@ -480,13 +557,11 @@ export default function AdminOrdersPage() {
 function OrderDetail({
   order,
   busy,
-  onClose,
   onPatch,
   onDownloadTicket,
 }: {
   order: AdminOrderDTO;
   busy: boolean;
-  onClose: () => void;
   onPatch: (
     order: AdminOrderDTO,
     payload: Record<string, unknown>,
@@ -580,13 +655,7 @@ function OrderDetail({
             {formatDate(order.createdAt)} · PKR {order.totalPkr.toLocaleString()}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-10 px-3 border border-[var(--ink)]/20 font-sans-ui text-xs"
-        >
-          Close
-        </button>
+        <CopyValue label="order ID" value={order.orderCode} />
       </div>
 
       {detailError && (
@@ -601,10 +670,11 @@ function OrderDetail({
             Customer &amp; delivery
           </h3>
           <p className="font-semibold text-sm">{order.customerName}</p>
-          <p>{order.customerPhone}</p>
+          <p>{order.customerPhone} <CopyValue label="phone" value={order.customerPhone}/></p>
           <p className="break-all">{order.customerEmail}</p>
           <p className="pt-2">{order.shippingLine1}{order.shippingLine2 ? `, ${order.shippingLine2}` : ""}</p>
           <p>{order.shippingCity} · {order.shippingTier}</p>
+          <CopyValue label="address" value={[order.shippingLine1,order.shippingLine2,order.shippingCity].filter(Boolean).join(", ")}/>
         </div>
 
         <div className="lg:col-span-8 space-y-2">
@@ -792,4 +862,13 @@ function OrderDetail({
       </button>
     </article>
   );
+}
+
+function CopyValue({label,value}:{label:string;value:string}) {
+  const [message,setMessage] = useState("");
+  return <button type="button" className="min-h-10 underline text-xs px-1" aria-live="polite" onClick={async()=>{
+    try { await navigator.clipboard.writeText(value); setMessage("Copied"); }
+    catch { setMessage("Copy failed"); }
+    setTimeout(()=>setMessage(""),1800);
+  }}>{message || "Copy "+label}</button>;
 }

@@ -50,7 +50,7 @@ type MouldingDraft = {
   sizeRules: SizeRuleDraft[];
 };
 
-type SidebarFilter = "all" | "live" | "hidden" | "out";
+type SidebarFilter = "all" | "live" | "hidden" | "out" | "missing";
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const PREVIEW_SIZE_CODES = ["5x7", "A4", "A3"];
@@ -152,6 +152,7 @@ export default function FrameAdminClient() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MouldingDraft | null>(null);
   const [search, setSearch] = useState("");
+  const [grid,setGrid] = useState(false);
   const [filter, setFilter] = useState<SidebarFilter>("all");
 
   const [busyAsset, setBusyAsset] = useState<FrameAssetKind | null>(null);
@@ -304,6 +305,7 @@ export default function FrameAdminClient() {
             return false;
           }
           const isLive = Boolean(m.railUrl) && m.isActive;
+          if (filter === "missing" && m.railUrl) return false;
           if (filter === "live" && !isLive) return false;
           if (filter === "hidden" && isLive) return false;
           if (filter === "out" && m.isInStock) return false;
@@ -359,13 +361,14 @@ export default function FrameAdminClient() {
   }, [draft]);
 
   const handleSelect = (m: AdminMoulding) => {
-    if (m.id === selectedId) return;
+    if (m.id === selectedId) { setGrid(false); return; }
     if (isDirty) {
       const ok = window.confirm(
         `You have unsaved changes to "${selected?.name}". Discard them and switch?`
       );
       if (!ok) return;
     }
+    setGrid(false);
     applyMoulding(m);
     setNotice(null);
   };
@@ -779,8 +782,9 @@ export default function FrameAdminClient() {
           }`}
         >
           {/* Library sidebar */}
-          <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-[var(--ink)]/10 lg:sticky lg:top-20">
+          <aside className={grid ? "lg:col-span-12 bg-white border border-black/10" : "lg:col-span-4 xl:col-span-3 bg-white border border-black/10 lg:sticky lg:top-20"}>
             <div className="p-3.5 border-b border-[var(--ink)]/10 space-y-2.5">
+              <button onClick={()=>setGrid(!grid)} className="min-h-10 px-3 border border-black/15">{grid ? "Back to editor" : "Browse catalogue grid"}</button>
               <label htmlFor="frame-search" className="sr-only">
                 Search mouldings
               </label>
@@ -799,13 +803,15 @@ export default function FrameAdminClient() {
                     ["live", "Live"],
                     ["hidden", "Hidden"],
                     ["out", "Out of stock"],
+                    ["missing", "Needs rail"],
                   ] as Array<[SidebarFilter, string]>
                 ).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={filter===key}
                     onClick={() => setFilter(key)}
-                    className={`px-2 py-0.5 border transition-colors ${
+                    className={`min-h-9 px-2 border transition-colors ${
                       filter === key
                         ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                         : "border-[var(--ink)]/15 bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
@@ -880,6 +886,7 @@ export default function FrameAdminClient() {
                     </div>
                   </div>
 
+                  <div className={grid ? "catalogue-grid" : "contents"}>
                   {mouldings.map((m) => {
                     const active = m.id === selectedId;
                     const published = Boolean(m.railUrl) && m.isActive;
@@ -938,13 +945,15 @@ export default function FrameAdminClient() {
                       </button>
                     );
                   })}
+                  </div>
                 </div>
               ))}
             </div>
           </aside>
 
           {/* Editor */}
-          <div className="lg:col-span-8 xl:col-span-9 space-y-6">
+          <div hidden={grid} className="lg:col-span-8 xl:col-span-9 space-y-6">
+            {selected && <nav aria-label="Product editor" className="flex flex-wrap gap-4 underline"><a href="#appearance">Preview &amp; assets</a><a href="#details">Details</a><a href="#pricing">Sizes &amp; pricing</a></nav>}
             {!selected || !draft ? (
               <div className="bg-white border border-[var(--ink)]/10 p-10 text-center font-sans-ui text-sm text-[var(--ink-soft)] space-y-3">
                 <p>Select a moulding from the library, or create a new one.</p>
@@ -989,7 +998,7 @@ export default function FrameAdminClient() {
                 </div>
 
                 {/* Preview + assets */}
-                <section className="bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
+                <section id="appearance" className="scroll-mt-20 bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="text-2xl font-bold leading-tight">
@@ -1216,7 +1225,7 @@ export default function FrameAdminClient() {
                 </section>
 
                 {/* Details & pricing */}
-                <section className="bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
+                <section id="details" className="scroll-mt-20 bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
                   <div>
                     <h2 className="text-xl font-bold">
                       Details, stock &amp; pricing
@@ -1412,7 +1421,7 @@ export default function FrameAdminClient() {
                     </div>
 
                     {/* Size availability & pricing */}
-                    <div className="space-y-2">
+                    <div id="pricing" className="scroll-mt-20 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h3 className="font-sans-ui text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)]">

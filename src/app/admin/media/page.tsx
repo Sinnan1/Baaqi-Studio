@@ -58,6 +58,13 @@ async function fetchMediaBundle(): Promise<{
 export default function AdminMediaPage() {
   const [samples, setSamples] = useState<AdminSampleDTO[]>([]);
   const [media, setMedia] = useState<AdminMediaDTO[]>([]);
+  const [query,setQuery] = useState("");
+  const [kind,setKind] = useState("");
+  const [grid,setGrid] = useState(true);
+  const [preview,setPreview] = useState<AdminMediaDTO | null>(null);
+  const [zoom,setZoom] = useState(false);
+  const viewer = React.useRef<HTMLDialogElement>(null);
+  const visible = media.filter(asset=>(!kind || asset.kind===kind) && asset.key.toLowerCase().includes(query.trim().toLowerCase()));
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{
@@ -416,7 +423,26 @@ export default function AdminMediaPage() {
           </p>
         </div>
 
-        <div className="bg-white border border-[var(--ink)]/10 overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-3">
+          <input className="min-h-11 w-full sm:w-64 bg-white border border-black/15 px-3" type="search" aria-label="Search stored media" placeholder="Search by filename" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <select className="border border-black/15 bg-white max-w-full" aria-label="Media type" value={kind} onChange={e=>setKind(e.target.value)}>
+            <option value="">All types</option>
+            {Array.from(new Set(media.map(a=>a.kind))).map(k=><option key={k} value={k}>{MEDIA_KIND_LABELS[k] || k}</option>)}
+          </select>
+          <span>{visible.length} files</span>
+          <button className="ml-auto px-4 min-h-11 border border-black/15 bg-white" onClick={()=>setGrid(!grid)}>{grid ? "List view" : "Grid view"}</button>
+        </div>
+        <dialog aria-label="Media preview" ref={viewer} onClose={()=>setPreview(null)} className="m-auto w-[94vw] rounded-xl p-4">
+          <div className="flex items-center gap-3 mb-3">
+            <span className="truncate">{preview?.key}</span>
+            <button className="ml-auto min-h-11 shrink-0 px-2" onClick={()=>setZoom(!zoom)}>{zoom ? "Fit" : "Zoom in"}</button>
+            <button className="min-h-11 px-2" onClick={()=>viewer.current?.close()}>Close</button>
+          </div>
+          <div className="overflow-auto max-h-[72dvh] bg-stone-100">
+            {preview && <img src={preview.url} alt={preview.key} className={zoom ? "w-[200%] max-w-none" : "w-full h-[70dvh] object-contain"}/>}
+          </div>
+        </dialog>
+        <div className={"bg-white border border-[var(--ink)]/10 overflow-x-auto "+(grid?"media-grid":"")}>
           <table className="w-full text-left font-sans-ui text-xs">
             <thead className="bg-[var(--stone)]/60 text-[var(--ink-soft)]">
               <tr>
@@ -429,7 +455,7 @@ export default function AdminMediaPage() {
               </tr>
             </thead>
             <tbody>
-              {media.map((asset) => {
+              {visible.map((asset) => {
                 const busy = busyMediaId === asset.id;
                 return (
                   <tr
@@ -437,14 +463,14 @@ export default function AdminMediaPage() {
                     className="border-t border-[var(--ink)]/10 align-middle"
                   >
                     <td className="py-2.5 px-3">
-                      <div className="w-12 h-12 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center">
+                      <button aria-label={"Preview "+asset.key} onClick={()=>{setZoom(false);setPreview(asset);viewer.current?.showModal()}} className="w-12 h-12 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center">
                         <img
                           src={asset.url}
                           alt=""
                           loading="lazy"
                           className="w-full h-full object-cover"
                         />
-                      </div>
+                      </button>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-[11px] break-all max-w-[240px]">
                       {asset.key}
@@ -483,9 +509,9 @@ export default function AdminMediaPage() {
               })}
             </tbody>
           </table>
-          {media.length === 0 && (
+          {visible.length === 0 && (
             <p className="p-5 font-sans-ui text-xs text-[var(--ink-soft)]">
-              No stored media yet.
+              {media.length ? "No files match these filters." : "No stored media yet."}
             </p>
           )}
         </div>

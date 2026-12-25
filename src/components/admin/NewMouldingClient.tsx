@@ -55,6 +55,9 @@ export default function NewMouldingClient() {
   const [showSheenDepth, setShowSheenDepth] = useState(true);
   const [cornerZoom, setCornerZoom] = useState(false);
 
+  const [step,setStep] = useState(0);
+  const steps = ["Family","Assets","Details","Review"];
+  const detailsForm = useRef<HTMLFormElement>(null);
   const [creating, setCreating] = useState(false);
   const [createStage, setCreateStage] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -201,10 +204,7 @@ export default function NewMouldingClient() {
     }
   };
 
-  const selectedFamily = useMemo(
-    () => (familyId ? data?.families.find((f) => f.id === familyId) ?? null : null),
-    [data, familyId]
-  );
+  const selectedFamily = familyId ? data?.families.find(f=>f.id===familyId) ?? null : null;
 
   const previewFamilyLabel = selectedFamily
     ? `${selectedFamily.name}${selectedFamily.urduName ? ` · ${selectedFamily.urduName}` : ""}`
@@ -266,8 +266,21 @@ export default function NewMouldingClient() {
     finishTag,
   ]);
 
+  const goTo = (next:number)=>{
+    if (next===3 && !detailsForm.current?.checkValidity()) {
+      setStep(2);
+      requestAnimationFrame(()=>detailsForm.current?.reportValidity());
+      document.getElementById("creation-steps")?.scrollIntoView({block:"start"});
+      return;
+    }
+    setStep(next);
+    setCreateError(null);
+    document.getElementById("creation-steps")?.scrollIntoView({block:"start"});
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step!==3) { goTo(3); return; }
     setCreateError(null);
     const parsedFace = Number.parseInt(faceWidthMm, 10);
     const parsedRabbet = Number.parseInt(rabbetDepthMm, 10);
@@ -386,6 +399,7 @@ export default function NewMouldingClient() {
       }
       // Force a full navigation so the newly created moulding & revalidated
       // catalog always load cleanly (avoids stuck soft-navigation / bfcache).
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload the catalogue after asset uploads.
       window.location.assign(`/admin/frames?${params.toString()}`);
     } catch (err) {
       console.error("Create moulding failed:", err);
@@ -466,6 +480,11 @@ export default function NewMouldingClient() {
               </span>
             </div>
 
+            <nav id="creation-steps" aria-label="Creation steps" className="scroll-mt-20 grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {steps.map((label,i)=><button key={label} disabled={creating} aria-current={step===i?"step":undefined} onClick={()=>goTo(i)}
+                className="min-h-11 border border-black/15 bg-white aria-[current=step]:bg-[#25372f] aria-[current=step]:text-white">{i+1} · {label}</button>)}
+            </nav>
+            <div hidden={step!==0}>
             {/* Step 1: Pick or create family FIRST so Nano Banana knows whether to lock it */}
             <div className="border border-[var(--ink)]/15 bg-white p-5 space-y-3">
               <div>
@@ -490,6 +509,8 @@ export default function NewMouldingClient() {
               />
             </div>
 
+            </div>
+            <div hidden={step!==1}>
             <NanoBananaPipeline
               mode="create"
               families={data.families}
@@ -504,7 +525,8 @@ export default function NewMouldingClient() {
               onKeepOriginalBgChange={setKeepOriginalBg}
             />
 
-            <form
+            </div>
+            <form hidden={step<2} ref={detailsForm}
               onSubmit={handleSubmit}
               className="border border-[var(--ink)]/15 bg-white p-5 space-y-5"
             >
@@ -517,7 +539,7 @@ export default function NewMouldingClient() {
                 </p>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div hidden={step!==2} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 <label className={labelClass}>
                   <span className={labelTextClass}>Moulding name</span>
                   <input
@@ -624,6 +646,20 @@ export default function NewMouldingClient() {
                 </label>
               </div>
 
+              {step===3 && <div className="space-y-3">
+                <h2 className="font-bold text-xl">Review moulding</h2>
+                {[
+                  ["Family",selectedFamily?.name || newFamilyName || "Choose a family",0],
+                  ["Rail",railAsset ? "Ready" : "Missing · required for Studio",1],
+                  ["Depth map",depthAsset ? "Ready" : "Not supplied",1],
+                  ["Name",name || "Required",2],
+                  ["Finish",finishTag || "Required",2],
+                  ["Face / rabbet",faceWidthMm+" / "+rabbetDepthMm+" mm",2]
+                ].map(([label,value,index])=><div key={label} className="flex flex-wrap items-center gap-3 border-b border-black/10 pb-2">
+                  <strong>{label}</strong><span>{value}</span><button type="button" disabled={creating} className="ml-auto underline min-h-10" onClick={()=>goTo(Number(index))}>Edit</button>
+                </div>)}
+                <p>Review size availability and pricing in the editor after creation.</p>
+              </div>}
               {inheritedSizeRules.length > 0 && (
                 <p className="font-sans-ui text-[11px] text-[var(--ink-soft)]">
                   Face width, rabbet depth, and default size availability were pre-filled from an existing sibling in{" "}
@@ -631,9 +667,10 @@ export default function NewMouldingClient() {
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div hidden={step!==3} className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="submit"
+                  hidden={step!==3}
                   disabled={creating}
                   className="min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:opacity-90 disabled:opacity-50"
                 >
@@ -659,6 +696,10 @@ export default function NewMouldingClient() {
                 )}
               </div>
             </form>
+            <div className="flex justify-between gap-3">
+              <button disabled={step===0 || creating} className="min-h-11 px-4 border border-black/15 disabled:opacity-40" onClick={()=>goTo(step-1)}>Back</button>
+              {step<3 && <button className="min-h-11 px-4 bg-[#25372f] text-white" onClick={()=>goTo(step+1)}>Continue to {steps[step+1]} →</button>}
+            </div>
           </div>
 
           {/* Right column: Sticky Live Studio Preview */}

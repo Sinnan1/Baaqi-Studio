@@ -1,16 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
+
+import "./admin.css";
+
 const NAV = [
-  { href: "/admin", label: "Home" },
-  { href: "/admin/analytics", label: "Analytics" },
-  { href: "/admin/orders", label: "Orders" },
-  { href: "/admin/frames", label: "Products" },
-  { href: "/admin/inventory", label: "Inventory" },
-  { href: "/admin/media", label: "Media" },
+  ["/admin", "Dashboard", "Overview", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+  ["/admin/orders", "Orders", "Operations", "M4 7h16l1 14H3L4 7z M8 9V6a4 4 0 018 0v3"],
+  ["/admin/inventory", "Inventory", "", "M3 6l9-4 9 4v12l-9 4-9-4z M3 6l9 5 9-5 M12 11v11 M8 4l9 4"],
+  ["/admin/frames", "Products", "Catalogue", "M3 3h18v18H3z M7 7h10v10H7z"],
+  ["/admin/media", "Media library", "", "M3 3h18v18H3z M3 17l6-6 5 5 3-3 4 4 M15 7h1v1h-1z"],
+  ["/admin/analytics", "Analytics", "Insights", "M4 3v17h17 M9 16v-5 M14 16V5 M19 16V8"],
 ];
 
 export default function AdminShell({
@@ -44,100 +47,66 @@ export default function AdminShell({
       ? pathname === "/admin"
       : pathname === href || pathname.startsWith(`${href}/`);
 
-  return (
-    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)]">
-      <a
-        href="#admin-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:bg-[var(--ink)] focus:text-[var(--paper)] focus:px-4 focus:py-2 focus:text-sm"
-      >
-        Skip to content
-      </a>
 
-      <aside className="hidden md:flex md:fixed md:inset-y-0 md:left-0 md:z-40 md:w-64 md:flex-col md:border-r md:border-[var(--ink)]/10 md:bg-white">
-        <div className="h-16 flex items-center px-6 border-b border-[var(--ink)]/10">
-          <Link
-            href="/admin"
-            className="font-bold tracking-[0.2em] uppercase text-sm"
-          >
-            BAAQI
+  const menu = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const current = NAV.find(([href]) => isActive(href));
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
+        search.current?.showModal();
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
+  const navigation = (
+    <nav aria-label="Admin sections" className="flex flex-col h-full p-4 overflow-y-auto">
+      <div className="flex items-center justify-between px-3 py-2">
+        <Link href="/admin" className="font-bold tracking-[.22em]">BAAQI</Link>
+        <span className="text-xs text-[var(--ink-soft)]">Admin</span>
+        <button className="md:hidden p-2" aria-label="Close navigation" onClick={() => menu.current?.close()}>✕</button>
+      </div>
+      {NAV.map(([href,label,group,path]) => (
+        <React.Fragment key={href}>
+          {group && <p className="mt-7 mb-2 px-3 uppercase text-[11px] tracking-[.14em] text-[var(--ink-soft)]">{group}</p>}
+          <Link href={href} onClick={() => menu.current?.close()} aria-current={isActive(href) ? "page" : undefined}
+            className="flex gap-3 items-center px-3 min-h-11 rounded-lg hover:bg-stone-100 aria-[current=page]:bg-[#25372f] aria-[current=page]:text-white">
+            <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d={path}/></svg>
+            {label}
           </Link>
-          <span className="font-sans-ui text-[10px] uppercase tracking-[0.12em] text-[var(--ink-soft)] ml-3">
-            Admin
-          </span>
-        </div>
-        <nav aria-label="Admin sections" className="flex-1 p-3 space-y-1">
-          {NAV.map((item) => {
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-center px-3 font-sans-ui text-sm transition-colors ${
-                  active
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "text-[var(--ink-soft)] hover:bg-[var(--stone)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-      </aside>
+        </React.Fragment>
+      ))}
+      <div className="mt-auto pt-8">
+        <a className="block border-t border-black/10 p-3" href="/studio" target="_blank" rel="noreferrer">View Studio ↗</a>
+        <button className="p-3" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out"}</button>
+      </div>
+    </nav>
+  );
 
+  return (
+    <div className="admin-ui font-sans-ui text-sm min-h-screen bg-[#f7f7f5] text-[var(--ink)]">
+      <a href="#admin-main" className="sr-only focus:not-sr-only">Skip to content</a>
+      <aside className="hidden md:block fixed inset-y-0 left-0 w-64 bg-white border-r border-black/10">{navigation}</aside>
+      <dialog className="m-0 w-72 h-dvh max-h-none" ref={menu}>{navigation}</dialog>
+      <dialog ref={search} aria-label="Quick search" className="mx-auto mt-[12vh] w-[min(92vw,480px)] rounded-xl p-5">
+        <div className="flex justify-between items-center mb-3"><strong>Quick search</strong><button className="p-2" onClick={() => search.current?.close()}>Close</button></div>
+        <input autoFocus type="search" aria-label="Find a page or order" placeholder="Find a page or order code" className="border border-black/20 p-3 w-full mb-2" value={query} onChange={e=>setQuery(e.target.value)}/>
+        {[...NAV, ["/admin/frames/new","Add product"]].filter(([,label])=>label.toLowerCase().includes(query.trim().toLowerCase())).map(([href,label]) =>
+          <Link className="block p-3 hover:bg-stone-100" key={href} onClick={()=>search.current?.close()} href={href}>{label} →</Link>)}
+        {query.trim() && <Link className="block p-3 bg-stone-100 break-words" onClick={()=>search.current?.close()} href={"/admin/orders?q="+encodeURIComponent(query.trim())}>Search orders for “{query.trim()}” →</Link>}
+      </dialog>
       <div className="md:ml-64">
-        <header className="sticky top-0 z-30 border-b border-[var(--ink)]/10 bg-white/95 backdrop-blur">
-          <div className="flex min-h-16 items-center justify-between gap-3 px-4 md:px-8">
-            <Link
-              href="/admin"
-              className="shrink-0 font-bold tracking-[0.2em] uppercase text-sm md:hidden"
-            >
-              BAAQI
-            </Link>
-            <div className="ml-auto flex items-center gap-2 font-sans-ui text-xs">
-              <a
-                href="/studio"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 items-center px-3 text-[var(--ink-soft)] hover:text-[var(--ink)]"
-              >
-                Storefront ↗
-              </a>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                disabled={signingOut}
-                className="inline-flex min-h-11 items-center border border-[var(--ink)]/15 px-3 hover:bg-[var(--stone)] disabled:opacity-50"
-              >
-                {signingOut ? "Signing out…" : "Sign out"}
-              </button>
-            </div>
-          </div>
-          <nav
-            aria-label="Admin sections"
-            className="flex items-center gap-1 overflow-x-auto px-2 pb-1 font-sans-ui text-xs md:hidden"
-          >
-            {NAV.map((item) => {
-              const active = isActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`inline-flex min-h-11 shrink-0 items-center px-3 whitespace-nowrap border-b-2 transition-colors ${
-                    active
-                      ? "border-[var(--accent)] text-[var(--ink)] font-medium"
-                      : "border-transparent text-[var(--ink-soft)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+        <header className="sticky top-0 z-30 border-b border-black/10 bg-white flex min-h-16 items-center gap-3 px-4 md:px-8">
+          <button className="md:hidden text-xl min-h-11 w-11" aria-label="Open navigation" onClick={()=>menu.current?.showModal()}>☰</button>
+          <Link href="/admin" className="hidden sm:block text-stone-500">Admin</Link>
+          <span className="hidden sm:block">/　{current?.[1]}</span>
+          <button className="ml-auto border border-black/15 px-3 min-h-10" onClick={()=>search.current?.showModal()}>Search <kbd className="hidden lg:inline ml-5 text-xs text-stone-500">Ctrl K</kbd></button>
+          <Link className="bg-[#25372f] text-white rounded-lg px-3 py-3" href="/admin/frames/new">+ Product</Link>
         </header>
-
         <main
           id="admin-main"
           className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10 space-y-8"
