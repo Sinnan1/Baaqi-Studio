@@ -219,6 +219,7 @@ export interface AdminSampleDTO {
 }
 
 export interface AdminMediaDTO {
+  usedBy: string[];
   id: string;
   key: string;
   kind: string;

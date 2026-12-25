@@ -643,11 +643,23 @@ export async function deleteSampleArtwork(id: string): Promise<AdminSampleDTO[]>
 }
 
 export async function listAdminMedia(): Promise<AdminMediaDTO[]> {
-  const assets = await prisma.mediaAsset.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 300,
-  });
+  const [assets,frames,samples] = await prisma.$transaction([
+    prisma.mediaAsset.findMany({orderBy:{createdAt:"desc"}}),
+    prisma.frameMoulding.findMany({select:{name:true,railKey:true,depthKey:true,cornerKey:true}}),
+    prisma.sampleArtwork.findMany({select:{label:true,key:true}}),
+  ]);
+  const references = new Map<string,string[]>();
+  function add(key:string|null,label:string) {
+    if (key) references.set(key,[...(references.get(key) ?? []),label]);
+  }
+  for (const frame of frames) {
+    add(frame.railKey,frame.name+" · Rail");
+    add(frame.depthKey,frame.name+" · Depth");
+    add(frame.cornerKey,frame.name+" · Corner");
+  }
+  for (const sample of samples) add(sample.key,"Sample · "+sample.label);
   return assets.map((a) => ({
+    usedBy: references.get(a.key) ?? [],
     id: a.id,
     key: a.key,
     kind: a.kind,
