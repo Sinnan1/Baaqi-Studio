@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { SalesReport } from "@/lib/admin-sales";
 import AdminShell from "@/components/admin/AdminShell";
 import type { Report } from "@/lib/partner-report";
 
@@ -79,6 +80,63 @@ function JourneyRow({j,partner}:{j:Journey;partner:string}) {
   </details>;
 }
 
+function StoreSales({revision}:{revision:number}) {
+  const [period,setPeriod] = useState("30");
+  const [category,setCategory] = useState<"frames"|"finishes"|"sizes">("frames");
+  const [result,setResult] = useState<{key:string; sales?:SalesReport}>();
+  const key = period+"-"+revision;
+  useEffect(()=>{
+    const controller = new AbortController();
+    fetch("/api/admin/sales?days="+period,{signal:controller.signal,cache:"no-store"})
+      .then(async res=>{
+        if(!res.ok) throw Error();
+        const sales:SalesReport = await res.json();
+        if(!controller.signal.aborted) setResult({key,sales});
+      }).catch(()=>{if(!controller.signal.aborted) setResult({key})});
+    return ()=>controller.abort();
+  },[key,period]);
+  const sales = result?.key===key ? result.sales : undefined;
+  const total = sales?.revenue.reduce((a,b)=>a+b,0) ?? 0;
+  const peak = Math.max(1,...sales?.revenue ?? []);
+  return <section className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className={heading}>Store sales</h2>
+      <select aria-label="Store sales period" className={control} value={period} onChange={e=>setPeriod(e.target.value)}>
+        {[7,30,90].map(n=><option key={n} value={n}>Last {n} days</option>)}
+      </select>
+    </div>
+    {!sales ? <p role="status" className={panel}>{result?.key===key?"Sales unavailable. Try Refresh.":"Loading verified sales…"}</p> :
+    <div className="grid xl:grid-cols-5 gap-4">
+      <div className={panel+" xl:col-span-3 min-w-0"}>
+        <p className={muted}>Gross revenue · All channels · Verified payments only</p>
+        <strong className="block mt-2 text-3xl">{money(total)}</strong>
+        <p className="mt-2">{sales.count} orders · Average {sales.count ? money(Math.round(total/sales.count)) : "—"}</p>
+        <p className={muted+" mt-1"}>Previous {period} days {money(sales.previous)} {sales.previous>0 && " ("+((total/sales.previous-1)*100).toFixed(1)+"%)"}</p>
+        <div className="flex items-end h-36 mt-5 gap-px border-b border-black/15">
+          {sales.revenue.map((amount,i)=>{
+            const label = time(new Date(sales.start+i*86400000).toISOString())+" · "+money(amount);
+            return <div key={i} title={label} className="flex-1 bg-[#456854] hover:bg-[#25372f]" style={{height:100*amount/peak+"%"}}><span className="sr-only">{label}</span></div>
+          })}
+        </div>
+        <div className={muted+" flex justify-between mt-2"}><span>{time(new Date(sales.start).toISOString())}</span><span>24-hour intervals</span><span>Now</span></div>
+      </div>
+      <div className={panel+" xl:col-span-2 min-w-0"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-lg font-bold">Best sellers</h3>
+          <select aria-label="Rank by" className={control} value={category} onChange={e=>setCategory(e.target.value as typeof category)}>
+            <option value="frames">Frames</option><option value="finishes">Finishes</option><option value="sizes">Sizes</option>
+          </select>
+        </div>
+        {!sales[category].length && <p className="mt-4">No verified sales in this period.</p>}
+        {sales[category].map(([label,n])=><div key={label} className="mt-4">
+          <div className="flex justify-between gap-3"><span className="break-words min-w-0">{label}</span><strong className="shrink-0">{n} sold</strong></div>
+          <div className="h-1 mt-1 bg-stone-100"><div className="h-full bg-[#456854]" style={{width:100*n/sales[category][0][1]+"%"}}/></div>
+        </div>)}
+      </div>
+    </div>}
+  </section>
+}
+
 export default function Analytics() {
   const [mode,setMode] = useState("live");
   const [days,setDays] = useState("30");
@@ -103,9 +161,11 @@ export default function Analytics() {
   const partners = report?.partners ?? result?.data?.partners ?? [];
   const stats = partner ? report?.partners.find(row=>row.partner===partner) : report?.summary;
   const selectPartner = (value:string)=>{setPartner(value);setPage(1)};
-  return <AdminShell heading="Partner analytics" description="Framing sessions active in the selected period · Pakistan time"
+  return <AdminShell heading="Analytics" description="Store sales and partner journeys · Pakistan time"
     actions={<button className={control} onClick={()=>refresh(n=>n+1)}>Refresh</button>}>
     <div className="space-y-5 font-sans-ui text-sm tabular-nums">
+      <StoreSales revision={revision}/>
+      <h2 className={heading+" pt-4"}>Partner sessions</h2>
       <div className="flex flex-wrap gap-2">
         <select className={control} aria-label="Activity environment" value={mode} onChange={e=>{setMode(e.target.value);setPartner("");setStage("all");setPage(1)}}>
           {Object.entries({live:"Live",sandbox:"Sandbox",unknown:"Unclassified"}).map(([id,label])=>
@@ -136,13 +196,20 @@ export default function Analytics() {
         </div>
         <div className="grid gap-5 xl:grid-cols-2">
           <section className={panel}>
-            <h2 className={heading}>Session activity</h2>
+            <h2 className={heading}>Conversion funnel</h2>
             <p className={muted}>Each step counts once per session. Buy now can skip the cart.</p>
             {([["Preview ready",stats.previews],["Added to cart",stats.carts],["Checkout started",stats.checkouts],["Payment verified",stats.paid]] as const)
               .map(([name,n])=><div className="mt-4" key={name}>
                 <div className="mb-1 flex justify-between gap-2"><span>{name}</span><span>{n} · {conversion(n,stats.sessions)}</span></div>
                 <div className="h-2 bg-[var(--stone)]"><div className="h-full bg-[var(--accent)]" style={{width:100*n/stats.sessions+"%"}}/></div>
               </div>)}
+            <button className="mt-5 text-left w-full bg-stone-100 p-4" onClick={()=>{
+              setStage("inactive");setPage(1);
+              document.getElementById("journeys")?.scrollIntoView({block:"start"});
+            }}>
+              <strong>{stats.inactive} inactive checkouts · {conversion(stats.inactive,stats.checkouts)} of checkout starts →</strong>
+              <span className="block text-xs mt-1">No order and no activity for at least 30 minutes. View journeys.</span>
+            </button>
             <p className="mt-5 text-xs">Excluded from sales and conversion · {stats.tests} verified sandbox orders</p>
           </section>
           <section className={panel+" min-w-0"}>
@@ -159,7 +226,7 @@ export default function Analytics() {
             </div>
           </section>
         </div>
-        <section className={panel}>
+        <section id="journeys" className={panel+" scroll-mt-20"}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className={heading}>Customer journeys · {report.matches}</h2>
             <select aria-label="Journey status" className={control} value={stage} onChange={e=>{setStage(e.target.value);setPage(1)}}>

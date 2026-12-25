@@ -22,6 +22,9 @@ const PREVIEW_SIZE_CODES = ["5x7", "A4", "A3"];
 
 export default function NewMouldingClient() {
   const [data, setData] = useState<AdminFramesData | null>(null);
+  const [copySource,setCopySource] = useState("");
+  const [draftStatus,setDraftStatus] = useState("");
+  const draftKey = useRef("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -38,7 +41,7 @@ export default function NewMouldingClient() {
   const [profileDepthMm, setProfileDepthMm] = useState("");
   const [accentHex, setAccentHex] = useState("#7b5a34");
   const [inheritedSizeRules, setInheritedSizeRules] = useState<
-    Array<{ sizeId: string; isAvailable: boolean; isInStock: boolean }>
+    Array<{ sizeId: string; isAvailable: boolean; isInStock: boolean; emptyPricePkr?:number|null; framedPricePkr?:number|null }>
   >([]);
   const [matchedBadge, setMatchedBadge] = useState<{
     tone: "existing" | "new";
@@ -137,6 +140,53 @@ export default function NewMouldingClient() {
           setFamilyId(body.data.families[0].id);
           applyFamilyInheritance(body.data.families[0].id, body.data);
         }
+        const copyId = new URLSearchParams(window.location.search).get("duplicate");
+        const source = body.data.mouldings.find(m=>m.id===copyId);
+        if (copyId && !source) {
+          setData(null);
+          setLoadError("The source moulding is no longer available.");
+          setLoading(false);
+          return;
+        }
+        if (source) {
+          setCopySource(source.name);
+          setFamilyId(source.familyId);
+          setName(source.name+" (copy)");
+          setNameUrdu(source.nameUrdu || "");
+          setFinishTag(source.finishTag);
+          setSubtitle(source.subtitle);
+          setAccentHex(source.accentHex);
+          setFaceWidthMm(String(source.faceWidthMm));
+          setRabbetDepthMm(String(source.rabbetDepthMm));
+          setProfileDepthMm(String(source.profileDepthMm ?? ""));
+          setInheritedSizeRules(source.sizeRules.map(({sizeId,isAvailable,isInStock,emptyPricePkr,framedPricePkr})=>
+            ({sizeId,isAvailable,isInStock,emptyPricePkr,framedPricePkr})));
+        }
+        draftKey.current = "baaqi:new-frame:v1:"+window.location.search;
+        try {
+          const raw = sessionStorage.getItem(draftKey.current);
+          if (raw) {
+            const saved = JSON.parse(raw);
+            const family = body.data.families.find(f=>f.id===saved.familyId);
+            if (family || saved.familyId==="") {
+              setFamilyId(saved.familyId);
+              if (!family) setInheritedSizeRules([]);
+              else if (family.id!==source?.familyId) applyFamilyInheritance(family.id,body.data);
+            }
+            if (typeof saved.name === "string") setName(saved.name);
+            if (typeof saved.nameUrdu === "string") setNameUrdu(saved.nameUrdu);
+            if (typeof saved.finishTag === "string") setFinishTag(saved.finishTag);
+            if (typeof saved.sku === "string") setSku(saved.sku);
+            if (typeof saved.subtitle === "string") setSubtitle(saved.subtitle);
+            if (typeof saved.newFamilyName === "string") setNewFamilyName(saved.newFamilyName);
+            if (typeof saved.newFamilyUrdu === "string") setNewFamilyUrdu(saved.newFamilyUrdu);
+            if (typeof saved.faceWidthMm === "string") setFaceWidthMm(saved.faceWidthMm);
+            if (typeof saved.rabbetDepthMm === "string") setRabbetDepthMm(saved.rabbetDepthMm);
+            if (typeof saved.profileDepthMm === "string") setProfileDepthMm(saved.profileDepthMm);
+            if (typeof saved.accentHex === "string") setAccentHex(saved.accentHex);
+            setDraftStatus("Restored draft details. Reattach any images before creating.");
+          }
+        } catch { setDraftStatus("Draft recovery unavailable in this browser."); }
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -150,6 +200,17 @@ export default function NewMouldingClient() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(()=>{
+    if (!data || loading || !draftKey.current) return;
+    try {
+      sessionStorage.setItem(draftKey.current,JSON.stringify({familyId,name,nameUrdu,finishTag,sku,subtitle,newFamilyName,newFamilyUrdu,faceWidthMm,rabbetDepthMm,profileDepthMm,accentHex}));
+    } catch {
+      // Storage can be disabled in private browsing.
+      const timer = window.setTimeout(()=>setDraftStatus("Draft saving unavailable in this browser."),0);
+      return ()=>window.clearTimeout(timer);
+    }
+  },[data,loading,familyId,name,nameUrdu,finishTag,sku,subtitle,newFamilyName,newFamilyUrdu,faceWidthMm,rabbetDepthMm,profileDepthMm,accentHex]);
 
   const handleSelectFamily = (nextId: string) => {
     setFamilyId(nextId);
@@ -341,6 +402,7 @@ export default function NewMouldingClient() {
           subtitle: subtitle.trim() || undefined,
           sku: sku.trim() || undefined,
           renderMode: "MITER_RAIL",
+          ...(copySource ? {isActive:false} : {}),
           faceWidthMm: parsedFace,
           rabbetDepthMm: parsedRabbet,
           profileDepthMm: parsedDepth,
@@ -363,6 +425,8 @@ export default function NewMouldingClient() {
         return;
       }
 
+      try { sessionStorage.removeItem(draftKey.current); } catch { /* Storage unavailable */ }
+      draftKey.current = "";
       const created =
         body.data.mouldings.find((m) => !previousIds.has(m.id)) ?? null;
       const failedSprites: string[] = [];
@@ -417,7 +481,7 @@ export default function NewMouldingClient() {
 
   return (
     <AdminShell
-      heading="New moulding"
+      heading={copySource ? "Duplicate moulding" : "New moulding"}
       description="Prepare sprites with Nano Banana, pick a carving family, and inspect the live Studio preview before saving."
       actions={
         <Link
@@ -480,6 +544,15 @@ export default function NewMouldingClient() {
               </span>
             </div>
 
+            <div className="bg-white border border-black/10 p-4 space-y-2">
+              {copySource && <p>Copy of <strong>{copySource}</strong> · Created hidden. Size rules and price overrides follow the original family. Add a new SKU and upload separate images.</p>}
+              <p role="status">{draftStatus || "Details save in this tab until it closes. Images are not saved."}</p>
+              <button className="underline" disabled={creating} onClick={()=>{
+                if(!window.confirm("Discard this draft and restart?")) return;
+                try { sessionStorage.removeItem(draftKey.current); } catch { /* Storage unavailable */ }
+                window.location.reload();
+              }}>Start over</button>
+            </div>
             <nav id="creation-steps" aria-label="Creation steps" className="scroll-mt-20 grid grid-cols-2 sm:grid-cols-4 gap-2">
               {steps.map((label,i)=><button key={label} disabled={creating} aria-current={step===i?"step":undefined} onClick={()=>goTo(i)}
                 className="min-h-11 border border-black/15 bg-white aria-[current=step]:bg-[#25372f] aria-[current=step]:text-white">{i+1} · {label}</button>)}

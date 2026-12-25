@@ -55,6 +55,44 @@ type SidebarFilter = "all" | "live" | "hidden" | "out" | "missing";
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const PREVIEW_SIZE_CODES = ["5x7", "A4", "A3"];
 
+function BulkPricing({draft,apply}:{draft:MouldingDraft;apply:(next:MouldingDraft)=>void}) {
+  const [percent,setPercent] = useState("");
+  const [target,setTarget] = useState("both");
+  const rate = Number(percent);
+  const valid = percent.trim()!=="" && Number.isFinite(rate) && rate!==0 && rate>-100 && rate<=1000;
+  const changes = draft.sizeRules.map(rule=>{
+    const empty = Number(rule.emptyPrice || rule.baseEmptyPricePkr);
+    const framed = Number(rule.framedPrice || rule.baseFramedPricePkr);
+    const adjust = (n:number)=>Math.round(n*(1+rate/100));
+    const nextEmpty = target==="framed" ? empty : adjust(empty);
+    const nextFramed = target==="empty" ? framed : adjust(framed);
+    return {rule,empty,framed,nextEmpty,nextFramed};
+  });
+  const invalid = changes.some(c=>[c.nextEmpty,c.nextFramed].some(n=>!Number.isFinite(n)||n<0||n>10000000));
+  const changed = changes.filter(c=>c.nextEmpty!==c.empty || c.nextFramed!==c.framed);
+  return <details className="bg-stone-50 border border-black/10 rounded-lg p-3">
+    <summary className="cursor-pointer font-medium">Adjust prices across sizes</summary>
+    <p className="my-3 text-xs">Applies to this moulding only, including unavailable sizes. Adjusted defaults become fixed overrides. Save details to publish.</p>
+    <div className="flex flex-wrap items-end gap-3">
+      <select aria-label="Prices to adjust" className="bg-white border border-black/15" value={target} onChange={e=>setTarget(e.target.value)}>
+        <option value="both">Both prices</option><option value="empty">Empty frames</option><option value="framed">Framed prints</option>
+      </select>
+      <label className="text-xs">Change (%)<input type="number" step="any" placeholder="10 or -5" className="block bg-white border border-black/15 px-3 min-h-11 w-32" value={percent} onChange={e=>setPercent(e.target.value)}/></label>
+      <button type="button" className="bg-[#25372f] text-white px-3 min-h-11 disabled:opacity-50" disabled={!valid || invalid || !changed.length} onClick={()=>{
+        apply({...draft,sizeRules:changes.map(({rule,empty,framed,nextEmpty,nextFramed})=>({
+          ...rule,emptyPrice:nextEmpty===empty ? rule.emptyPrice : String(nextEmpty),
+          framedPrice:nextFramed===framed ? rule.framedPrice : String(nextFramed),
+        }))});
+        setPercent("");
+      }}>Apply to draft</button>
+    </div>
+    {percent && (!valid || invalid ? <p role="alert">Use a nonzero change above −100% and up to 1,000%. Prices must stay within PKR 0–10,000,000.</p> :
+      <div className="mt-3 text-xs space-y-2 tabular-nums">
+        {changed.map(c=><p key={c.rule.sizeId}><strong>{c.rule.sizeCode}</strong> · Empty {c.empty} → {c.nextEmpty} · Framed {c.framed} → {c.nextFramed}</p>)}
+      </div>)}
+  </details>;
+}
+
 function toDraft(m: AdminMoulding): MouldingDraft {
   return {
     name: m.name,
@@ -953,7 +991,8 @@ export default function FrameAdminClient() {
 
           {/* Editor */}
           <div hidden={grid} className="lg:col-span-8 xl:col-span-9 space-y-6">
-            {selected && <nav aria-label="Product editor" className="flex flex-wrap gap-4 underline"><a href="#appearance">Preview &amp; assets</a><a href="#details">Details</a><a href="#pricing">Sizes &amp; pricing</a></nav>}
+            {selected && <nav aria-label="Product editor" className="flex flex-wrap gap-4 underline"><a href="#appearance">Preview &amp; assets</a><a href="#details">Details</a><a href="#pricing">Sizes &amp; pricing</a>
+              {isDirty ? <span>Save before duplicating</span> : <Link href={"/admin/frames/new?duplicate="+encodeURIComponent(selected.id)}>Duplicate moulding</Link>}</nav>}
             {!selected || !draft ? (
               <div className="bg-white border border-[var(--ink)]/10 p-10 text-center font-sans-ui text-sm text-[var(--ink-soft)] space-y-3">
                 <p>Select a moulding from the library, or create a new one.</p>
@@ -1439,6 +1478,7 @@ export default function FrameAdminClient() {
                           Edit default prices ↗
                         </button>
                       </div>
+                      <BulkPricing key={selected.id} draft={draft} apply={setDraft}/>
                       <div className="overflow-x-auto border border-[var(--ink)]/10">
                         <table className="w-full text-left font-sans-ui text-xs">
                           <thead className="bg-[var(--stone)]/60 text-[var(--ink-soft)]">
