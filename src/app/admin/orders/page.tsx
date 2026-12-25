@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import OrderDocuments from "@/components/admin/OrderDocuments";
 import AdminShell from "@/components/admin/AdminShell";
 import BagPhoto from "@/components/BagPhoto";
 import {
@@ -9,6 +10,48 @@ import {
   type AdminOrderDTO,
   type OrderStatusValue,
 } from "@/lib/order-types";
+
+const tasks = [
+  ["review","Review prints"],["request","Request frames"],["receive","Awaiting frames"],
+  ["print","Print photos"],["prepare","Start production"],["frame","Start framing"],
+  ["pack","Pack"],["dispatch","Dispatch"],
+] as const;
+
+function workshopTasks(order:AdminOrderDTO, files:string[] = []) {
+  if (!order.paymentVerifiedAt || !["PAID","PRINT_READY","IN_FRAMING","PACKED"].includes(order.status)) return [];
+  if (order.reviewRequired) return ["review"];
+  if (order.status==="IN_FRAMING") return ["pack"];
+  if (order.status==="PACKED") return ["dispatch"];
+  const pending:string[] = [];
+  if (order.items.some(i=>!i.framesRequested && !i.framesReceived)) pending.push("request");
+  if (order.items.some(i=>i.framesRequested && !i.framesReceived)) pending.push("receive");
+  if (order.items.some(i=>i.mode==="framed" && !i.printed)) pending.push("print");
+  if (order.status==="PAID" && order.items.every(i=>i.mode==="empty" || i.fileReady || files.includes(i.id))) pending.push("prepare");
+  if (!pending.length && order.status==="PRINT_READY") pending.push("frame");
+  return pending;
+}
+
+function WorkshopProgress({order,files}:{order:AdminOrderDTO;files:string[]}) {
+  const pending = workshopTasks(order,files);
+  if (!pending.length) return null;
+  const photos = order.items.filter(i=>i.mode==="framed");
+  const steps = [
+    ["Frames requested",order.items.filter(i=>i.framesRequested).length,order.items.length],
+    ["Frames received",order.items.filter(i=>i.framesReceived).length,order.items.length],
+    ["Print files ready",photos.filter(i=>i.fileReady || files.includes(i.id)).length,photos.length],
+    ["Printed",photos.filter(i=>i.printed).length,photos.length],
+  ] as const;
+  return <section className="bg-stone-50 p-4 rounded-xl">
+    <h3 className="font-semibold">Workshop · {tasks.filter(([id])=>pending.includes(id)).map(([,name])=>name).join(" · ")}</h3>
+    <p className="my-2 text-xs text-stone-600">Progress by order line · {order.items.reduce((sum,i)=>sum+i.quantity,0)} units</p>
+    <div className="grid grid-cols-2 gap-3">
+      {steps.map(([name,n,total])=>total>0 && <div key={name}>
+        <div className="flex justify-between gap-1 text-xs">{name}<span>{n}/{total}</span></div>
+        <progress className="w-full h-2 accent-[#25372f]" aria-label={name} value={n} max={total}/>
+      </div>)}
+    </div>
+  </section>;
+}
 
 const STATUS_FILTERS: Array<{
   key: string;
@@ -68,6 +111,7 @@ const fieldClass =
 function formatDate(iso: string): string {
   try {
     return new Date(iso).toLocaleString("en-PK", {
+      timeZone: "Asia/Karachi",
       dateStyle: "medium",
       timeStyle: "short",
     });
@@ -113,6 +157,7 @@ function Orders() {
     window.history.replaceState(null,"",url);
   }
 
+  const task = params.get("task") || "";
   const source = params.get("source") || "";
   const since = params.get("since") || "";
   const until = params.get("until") || "";
@@ -169,6 +214,8 @@ function Orders() {
     };
   }, []);
 
+  const queues = useMemo(()=>orders.map(o=>workshopTasks(o)),[orders]);
+
   const counts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const f of STATUS_FILTERS) {
@@ -181,7 +228,8 @@ function Orders() {
     const activeFilter =
       STATUS_FILTERS.find((f) => f.key === filter) ?? STATUS_FILTERS[0];
     const q = search.trim().toLowerCase();
-    return orders.filter((order) => {
+    return orders.filter((order,index) => {
+      if (task && !queues[index].includes(task)) return false;
       if (filter==="REVIEW" && !order.reviewRequired) return false;
       if (source && (order.partnerSource || "Direct")!==source) return false;
       if (payment && (order.payment?.methodLabel || order.paymentMethod)!==payment) return false;
@@ -200,7 +248,7 @@ function Orders() {
         order.shippingCity.toLowerCase().includes(q)
       );
     });
-  }, [orders, filter, search, source, payment, since, until]);
+  }, [orders, filter, search, source, payment, since, until,task,queues]);
 
   const selected = orders.find(o=>o.id===selectedOrderId);
   const index = visibleOrders.findIndex(o=>o.id===selectedOrderId);
@@ -333,6 +381,18 @@ function Orders() {
         </p>
       )}
 
+      <details className="bg-white border border-black/10 p-4" open={!!task || undefined}>
+        <summary className="cursor-pointer font-semibold">Workshop queues · {queues.filter(q=>q.length).length} active orders</summary>
+        <p className="my-3 text-xs">An order can need several tasks. Select a queue to see all matching orders.</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {tasks.map(([id,name])=><button key={id} aria-pressed={task===id}
+            className="flex justify-between items-center text-left gap-2 min-h-11 p-3 bg-stone-100 aria-pressed:bg-[#25372f] aria-pressed:text-white"
+            onClick={()=>{setSearch("");updateParams({task:task===id?null:id,status:null,q:null,source:null,payment:null,since:null,until:null})}}>
+            {name}<strong>{queues.filter(q=>q.includes(id)).length}</strong>
+          </button>)}
+        </div>
+      </details>
+
       {/* Filters */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 font-sans-ui text-xs">
@@ -342,7 +402,7 @@ function Orders() {
               <button
                 key={f.key}
                 type="button"
-                onClick={() => updateParams({status:f.key})}
+                onClick={() => updateParams({status:f.key,task:null})}
                 aria-pressed={active}
                 className={`inline-flex items-center gap-1.5 min-h-11 px-3 border transition-colors ${
                   active
@@ -381,7 +441,7 @@ function Orders() {
         </label>)}
         <label>From (PKT)<input className="block mt-1 min-h-11 bg-white px-2 border border-black/15" type="date" max={until} value={since} onChange={e=>updateParams({since:e.target.value})}/></label>
         <label>Through<input className="block mt-1 min-h-11 bg-white px-2 border border-black/15" type="date" min={since} value={until} onChange={e=>updateParams({until:e.target.value})}/></label>
-        <button className="underline min-h-11 px-2" onClick={()=>{setSearch(""); updateParams({q:null,status:null,source:null,payment:null,since:null,until:null})}}>Reset</button>
+        <button className="underline min-h-11 px-2" onClick={()=>{setSearch(""); updateParams({task:null,q:null,status:null,source:null,payment:null,since:null,until:null})}}>Reset</button>
         </div>
       </section>
 
@@ -390,6 +450,7 @@ function Orders() {
           <input type="checkbox" checked={batch.length===visibleOrders.length} onChange={e=>setChecked(e.target.checked ? visibleOrders.map(o=>o.id) : [])}/>
           Select all {visibleOrders.length} results
         </label>
+        {batch.length>0 && <OrderDocuments orders={batch}/>}
         {batch.length>0 && <button className="underline min-h-10" onClick={()=>downloadJobTicket(batch)}>Download job tickets ({batch.length})</button>}
       </div>}
 
@@ -658,6 +719,17 @@ function OrderDetail({
         <CopyValue label="order ID" value={order.orderCode} />
       </div>
 
+      <OrderDocuments orders={[order]} shippingDirty={shippingDirty}/>
+      <WorkshopProgress order={order} files={files}/>
+      <details className="border border-black/10 p-4 rounded-lg">
+        <summary className="cursor-pointer font-semibold">Order history · {order.history.length} events</summary>
+        <ol className="mt-3 space-y-3 text-sm">
+          {order.history.map((event,i)=><li key={i} className="border-l-2 border-stone-300 pl-3">
+            <p>{event.label}</p>
+            <time className="text-xs text-stone-600" dateTime={event.at}>{formatDate(event.at)}{event.actor && " · "+event.actor}</time>
+          </li>)}
+        </ol>
+      </details>
       {detailError && (
         <p role="alert" className="font-sans-ui text-sm px-4 py-3 border border-[var(--accent)]/25 bg-[var(--accent)]/5 text-[var(--accent)]">
           {detailError}
@@ -811,7 +883,7 @@ function OrderDetail({
             Tracking number
             <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Tracking / CN number" className={`${fieldClass} mt-1`} />
           </label>
-          {(order.status === "DISPATCHED" || order.status === "DELIVERED") && (
+          {showShipping && (
             <button
               type="button"
               disabled={busy || !shippingDirty || !tracking.trim() || !courier.trim()}

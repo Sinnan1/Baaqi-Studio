@@ -252,6 +252,18 @@ model Order {
   updatedAt           DateTime          @updatedAt
   items               OrderItem[]
   payments            Payment[]
+  events              OrderEvent[]
+}
+
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  label     String
+  actor     String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 model Payment {

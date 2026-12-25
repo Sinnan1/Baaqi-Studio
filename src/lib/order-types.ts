@@ -166,6 +166,7 @@ export interface AdminOrderItemDTO {
 }
 
 export interface AdminOrderDTO {
+  history: { at: string; label: string; actor?: string | null }[];
   reviewRequired: boolean;
   partnerSource: string | null;
   id: string;

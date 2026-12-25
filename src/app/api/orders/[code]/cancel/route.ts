@@ -32,7 +32,7 @@ export async function POST(
 
     await prisma.order.update({
       where: { id: existing.id },
-      data: { status: "CANCELLED" },
+      data: { status: "CANCELLED", events: { create: { label: "Cancelled by customer" } } },
     });
 
     return NextResponse.json({

@@ -19,6 +19,7 @@ import {
   shippingTierForCity,
   type PaymentInstructions,
 } from "@/lib/payments";
+import { ORDER_STATUS_LABELS } from "./order-types";
 import type {
   AdminOrderDTO,
   AdminOrderItemDTO,
@@ -391,6 +392,7 @@ export async function attachPaymentProof(
     await tx.order.update({
       where: { id: order.id },
       data: {
+        events: { create: { label: "Payment proof submitted" } },
         paymentScreenshotKey: key,
         paymentRef: paymentRef ?? order.paymentRef,
         status: "AWAITING_VERIFICATION",
@@ -441,11 +443,31 @@ function serializeAdminOrder(
   order: Prisma.OrderGetPayload<{
     include: {
       items: true;
+      events: true;
       payments: { orderBy: { createdAt: "desc" } };
     };
   }>
 ): AdminOrderDTO {
   const latest = order.payments[0] ?? null;
+  const history: AdminOrderDTO["history"] = [
+    { at: order.createdAt.toISOString(), label: "Order placed" },
+    ...order.events.map(e=>({at:e.createdAt.toISOString(),label:e.label,actor:e.actor})),
+  ];
+  if (order.paymentVerifiedAt) history.push({
+    at: order.paymentVerifiedAt.toISOString(), label: "Payment verified", actor: order.paymentVerifiedBy,
+  });
+  for (const item of order.items) {
+    const title = [item.mouldingName,item.sizeCode,item.finishTag].filter(Boolean).join(" · ");
+    for (const [date,label,actor] of [
+      [item.reviewedAt,"Print approved",item.reviewedBy],
+      [item.framesRequestedAt,"Frames requested",null],
+      [item.framesReceivedAt,"Frames received",null],
+      [item.printedAt,"Printing confirmed",null],
+    ] as const) {
+      if (date) history.push({at:date.toISOString(),label:label+" · "+title,actor});
+    }
+  }
+  history.sort((a,b)=>a.at.localeCompare(b.at));
   const items: AdminOrderItemDTO[] = order.items.map((it) => {
     const plan = printPlan(it);
     return {
@@ -475,6 +497,7 @@ function serializeAdminOrder(
     };
   });
   return {
+    history,
     reviewRequired: order.reviewRequired || items.some(i => i.needsReview),
     partnerSource: order.partnerSource,
     id: order.id,
@@ -525,6 +548,7 @@ export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
+      events: true,
       payments: { orderBy: { createdAt: "desc" } },
     },
   });
@@ -680,6 +704,15 @@ export async function updateAdminOrder(
     throw new ApiError("Nothing to update.", 400);
   }
 
+  const labels:string[] = [];
+  if (action==="reject_payment") labels.push("Payment proof rejected");
+  if (action==="set_status" && input.status) labels.push(ORDER_STATUS_LABELS[input.status]);
+  if (input.courierName && input.trackingCode &&
+      (input.courierName!==order.courierName || input.trackingCode!==order.trackingCode)) {
+    labels.push("Shipping saved · "+input.courierName+" · "+input.trackingCode);
+  }
+  if (labels.length) data.events = {create:labels.map(label=>({label,actor:adminEmail,createdAt:now}))};
+
   const updated = await prisma.$transaction(async (tx) => {
     if (latestPayment && paymentUpdates.length > 0) {
       await tx.payment.update({
@@ -692,6 +725,7 @@ export async function updateAdminOrder(
       data: { ...data, updatedAt: now },
       include: {
         items: true,
+      events: true,
         payments: { orderBy: { createdAt: "desc" } },
       },
     });
