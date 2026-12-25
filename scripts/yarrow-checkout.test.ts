@@ -42,7 +42,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   await client.connect();
   try {
     for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
-      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment", "20261227000100_partner_events"]) {
+      "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment", "20261227000100_partner_events", "20261228000100_partner_activity", "20261229000100_partner_client_names"]) {
       await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
     }
     // Exercise the slow order commit on disposable Postgres only.
@@ -145,18 +145,22 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   assert.equal(await recordEvents(order.partnerSource!,signals),2);
   assert.equal(await recordEvents(order.partnerSource!,signals),0);
   assert.equal(await recordEvents("other",signals),2);
+  await prisma.$executeRawUnsafe(`UPDATE "PartnerEvent" SET environment='unknown' WHERE partner='other'`);
   const sessions = await prisma.$queryRawUnsafe<Array<{partner:string;paid_orders:bigint}>>('SELECT * FROM "PartnerSession"');
   assert.equal(sessions.find(r=>r.partner==="other")?.paid_orders,BigInt(0));
   assert.equal(sessions.find(r=>r.partner===order.partnerSource)?.paid_orders,BigInt(1));
   const { partnerReport, filters } = await import("../src/lib/partner-report");
-  const report = () => partnerReport(filters.parse({}));
-  const first = await report();
-  assert.equal(first.summary.sessions,2);
+  const report = (mode="live") => partnerReport(filters.parse({mode}));
+  const first = await report("sandbox");
+  assert.equal(first.summary.sessions,1);
+  assert.equal(first.labels.yarrowweddings,"Yarrow Weddings");
+  assert.equal((await report()).summary.sessions,0);
+  assert.equal((await report("unknown")).summary.sessions,1);
   assert.equal(first.summary.tests,1);
   assert.equal(first.summary.revenue,0);
   assert.equal(first.journeys.find(j=>j.partner===order.partnerSource)?.orders[0].code,order.orderCode);
   await prisma.$executeRaw`UPDATE "PartnerEvent" SET received_at=now()-interval '31 minutes' WHERE partner='other'`;
-  const dropped = await partnerReport(filters.parse({partner:"other",stage:"inactive"}));
+  const dropped = await partnerReport(filters.parse({partner:"other",stage:"inactive",mode:"unknown"}));
   assert.equal(dropped.matches,1);
   assert.equal(dropped.journeys[0].events.length,2);
   assert.equal(dropped.journeys[0].orders.length,0);
@@ -171,6 +175,16 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   } finally {
     await prisma.order.update({where:{id:order.id},data:{paymentProvider:order.paymentProvider}});
   }
+  const identity = { ...signals, account_ref:"b".repeat(64), events:[signals.events[0]] };
+  assert.equal(batch.safeParse({...signals,client_name:"Guest name"}).success,false);
+  await recordEvents("example", identity);
+  await recordEvents("another", identity);
+  await recordEvents("example", {...identity, client_name:"Test Client", events:[{...identity.events[0],id:randomUUID(),event:"preview_ready"}]});
+  const accounts = await Promise.all(["sandbox","live","unknown"].map(report));
+  const journeys = accounts.flatMap(r=>r.journeys);
+  assert.equal(journeys.find(j=>j.partner==="example")?.clientName,"Test Client");
+  assert.equal(journeys.find(j=>j.partner==="another")?.clientName,null);
+  assert.equal(journeys.find(j=>j.partner==="other")?.clientName,null);
   const { updateAdminOrder, listAdminOrders } = await import("../src/lib/orders");
   const { orderPrint } = await import("../src/lib/fulfilment");
   const { putObject } = await import("../src/lib/storage");
