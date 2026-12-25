@@ -1,11 +1,12 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/admin/AdminShell";
 import FrameCanvas from "@/components/FrameCanvas";
 import FrameSwatch from "@/components/FrameSwatch";
-import FamilySelector from "@/components/admin/FamilySelector";
+
 import NanoBananaPipeline, {
   type SpriteAssetState,
 } from "@/components/admin/NanoBananaPipeline";
@@ -44,6 +45,7 @@ type MouldingDraft = {
   rabbetDepthMm: string;
   profileDepthMm: string;
   accentHex: string;
+  secondaryAccentHex: string;
   sortOrder: string;
   isActive: boolean;
   isInStock: boolean;
@@ -107,6 +109,7 @@ function toDraft(m: AdminMoulding): MouldingDraft {
     rabbetDepthMm: String(m.rabbetDepthMm),
     profileDepthMm: m.profileDepthMm != null ? String(m.profileDepthMm) : "",
     accentHex: m.accentHex,
+    secondaryAccentHex: m.secondaryAccentHex ?? "",
     sortOrder: String(m.sortOrder),
     isActive: m.isActive,
     isInStock: m.isInStock,
@@ -190,7 +193,12 @@ export default function FrameAdminClient() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MouldingDraft | null>(null);
   const [search, setSearch] = useState("");
-  const [grid,setGrid] = useState(false);
+  const [grid, setGrid] = useState(true);
+  const tabs = ["Overview", "Appearance", "Pricing", "Settings"] as const;
+  const [tab, setTab] = useState<typeof tabs[number]>("Overview");
+  const [familySearch, setFamilySearch] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const [fieldError, setFieldError] = useState<{ field: string; text: string } | null>(null);
   const [filter, setFilter] = useState<SidebarFilter>("all");
 
   const [busyAsset, setBusyAsset] = useState<FrameAssetKind | null>(null);
@@ -205,10 +213,18 @@ export default function FrameAdminClient() {
   const [showDefaultPricesModal, setShowDefaultPricesModal] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [previewState, setPreviewState] = useState<"loading" | "ready" | "error" | "slow">("loading");
+  useEffect(() => {
+    if (grid || previewState !== "loading") return;
+    const timeout = window.setTimeout(() => setPreviewState("slow"), 10000);
+    return () => window.clearTimeout(timeout);
+  }, [grid, previewState, previewAttempt, selectedId]);
+
   // Preview micro-toggles
   const [previewMode, setPreviewMode] = useState<"empty" | "framed">("framed");
   const [previewSizeCode, setPreviewSizeCode] = useState("A4");
-  const [showSheenDepth, setShowSheenDepth] = useState(true);
+  const [showSheenDepth, setShowSheenDepth] = useState(false);
   const [cornerZoom, setCornerZoom] = useState(false);
 
   // Nano Banana slide-over drawer (edit mode)
@@ -262,6 +278,8 @@ export default function FrameAdminClient() {
         frames.mouldings[0] ??
         null;
       applyMoulding(first);
+      setGrid(!wanted || first?.id !== wanted);
+      if (params?.get("warning")) setTab("Appearance");
 
       const warning = params?.get("warning");
       if (warning && warning.startsWith("sprite_failed:")) {
@@ -317,6 +335,16 @@ export default function FrameAdminClient() {
     if (!selected || !draft) return false;
     return JSON.stringify(draft) !== JSON.stringify(toDraft(selected));
   }, [selected, draft]);
+
+  useEffect(() => {
+    if (!isDirty && !drawerRail && !drawerDepth) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty, drawerRail, drawerDepth]);
 
   const selectedFamily = useMemo(
     () =>
@@ -386,6 +414,7 @@ export default function FrameAdminClient() {
         parsedDepth && Number.isFinite(parsedDepth)
           ? parsedDepth
           : selected.previewSkin.profileDepthMm,
+      secondaryAccentHex: draft.secondaryAccentHex,
       accentHex: HEX_RE.test(draft.accentHex)
         ? draft.accentHex
         : selected.previewSkin.accentHex,
@@ -398,23 +427,62 @@ export default function FrameAdminClient() {
     return offered.length === 0 || offered.every((r) => !r.isInStock);
   }, [draft]);
 
-  const handleSelect = (m: AdminMoulding) => {
-    if (m.id === selectedId) { setGrid(false); return; }
-    if (isDirty) {
-      const ok = window.confirm(
-        `You have unsaved changes to "${selected?.name}". Discard them and switch?`
-      );
-      if (!ok) return;
-    }
-    setGrid(false);
-    applyMoulding(m);
+  const openProduct = (product: AdminMoulding | null) => {
+    if (saving || busyAsset) return;
+    if ((isDirty || drawerRail || drawerDepth) && !window.confirm("Discard unsaved changes to " + selected?.name + "?")) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("warning");
+    url.searchParams.delete("created");
+    if (product) url.searchParams.set("moulding", product.id);
+    else url.searchParams.delete("moulding");
+    window.history.replaceState(null, "", url);
+    setGrid(!product);
+    setTab("Overview");
+    setFamilySearch("");
+    setShowAdvanced(false);
+    setFieldError(null);
     setNotice(null);
+    setCornerZoom(false);
+    setShowSheenDepth(false);
+    for (const asset of [drawerRail, drawerDepth]) if (asset) URL.revokeObjectURL(asset.url);
+    setDrawerRail(null);
+    setDrawerDepth(null);
+    applyMoulding(product);
+    window.scrollTo(0, 0);
+  };
+
+  const showFieldError = (field: string, text: string) => {
+    if (field === "sortOrder") setShowAdvanced(true);
+    const input = formRef.current?.elements.namedItem(field);
+    if (field === "sortOrder" && !input) {
+      setTab("Settings");
+      setFieldError({ field, text });
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('[name="sortOrder"]')?.focus());
+      return;
+    }
+    if (!(input instanceof HTMLInputElement)) {
+      flash("error", text);
+      return;
+    }
+    const section = input.closest<HTMLElement>("[data-panel]")?.dataset.panel;
+    setTab(tabs.find(t => t === section) ?? "Overview");
+    setFieldError({ field, text });
+    requestAnimationFrame(() => {
+      input.focus();
+      input.scrollIntoView({ block: "center" });
+    });
   };
 
   const handleSaveDetails = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!selected || !draft) return;
+    if (!selected || !draft || saving || busyAsset || !isDirty) return;
     setNotice(null);
+    setFieldError(null);
+    const invalid = formRef.current?.querySelector<HTMLInputElement>("input:invalid");
+    if (invalid) {
+      showFieldError(invalid.name, invalid.title || invalid.validationMessage);
+      return;
+    }
     let faceWidthMm: number;
     let rabbetDepthMm: number;
     let profileDepthMm: number | null;
@@ -426,39 +494,49 @@ export default function FrameAdminClient() {
       emptyPricePkr: number | null;
       framedPricePkr: number | null;
     }> = [];
+    let currentField = "faceWidthMm";
     try {
       faceWidthMm = parseWholeNumber(draft.faceWidthMm, "Face width");
+      currentField = "rabbetDepthMm";
       rabbetDepthMm = parseWholeNumber(draft.rabbetDepthMm, "Rabbet depth");
+      currentField = "profileDepthMm";
       profileDepthMm = parseOptionalWholeNumber(
         draft.profileDepthMm,
         "Profile depth"
       );
+      currentField = "sortOrder";
       sortOrder = parseWholeNumber(draft.sortOrder, "Sort order");
-      for (const rule of draft.sizeRules) {
+      for (const [index, rule] of draft.sizeRules.entries()) {
+        const priceFor = (key: "emptyPrice" | "framedPrice") => {
+          currentField = key + index;
+          const label = rule.sizeCode + (key === "emptyPrice" ? " empty frame price" : " framed print price");
+          const price = parseOptionalPrice(rule[key], label);
+          if (price !== null && price > 10000000) throw new Error("Maximum price is PKR 10,000,000.");
+          return price;
+        };
         sizeRules.push({
           sizeId: rule.sizeId,
           isAvailable: rule.isAvailable,
           isInStock: rule.isInStock,
-          emptyPricePkr: parseOptionalPrice(
-            rule.emptyPrice,
-            `${rule.sizeCode} empty frame price`
-          ),
-          framedPricePkr: parseOptionalPrice(
-            rule.framedPrice,
-            `${rule.sizeCode} framed print price`
-          ),
+          emptyPricePkr: priceFor("emptyPrice"),
+          framedPricePkr: priceFor("framedPrice"),
         });
       }
     } catch (err) {
-      flash("error", err instanceof Error ? err.message : "Check the form values.");
+      showFieldError(currentField, err instanceof Error ? err.message : "Check the form values.");
       return;
     }
-    if (!draft.name.trim() || !draft.finishTag.trim()) {
-      flash("error", "Name and finish are required.");
+    if (draft.name.trim().length < 2 || !draft.finishTag.trim()) {
+      if (draft.name.trim().length < 2) showFieldError("name", "Enter at least two characters for the moulding name.");
+      else showFieldError("finishTag", "Enter a finish name, such as Onyx Gold.");
+      return;
+    }
+    if (draft.secondaryAccentHex.trim() && !HEX_RE.test(draft.secondaryAccentHex.trim())) {
+      showFieldError("secondaryAccentHex", "Enter a second colour like #B88C42 or leave it blank.");
       return;
     }
     if (!HEX_RE.test(draft.accentHex.trim())) {
-      flash("error", "Accent colour must be a hex value like #7b5a34.");
+      showFieldError("accentHex", "Accent colour must be a hex value like #7b5a34.");
       return;
     }
     setSaving(true);
@@ -479,10 +557,11 @@ export default function FrameAdminClient() {
           rabbetDepthMm,
           profileDepthMm,
           accentHex: draft.accentHex.trim(),
+          secondaryAccentHex: draft.secondaryAccentHex.trim() || null,
           sortOrder,
           isActive: draft.isActive,
           isInStock: draft.isInStock,
-          sizeRules,
+          sizeRules: JSON.stringify(draft.sizeRules) === JSON.stringify(toDraft(selected).sizeRules) ? undefined : sizeRules,
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
@@ -491,7 +570,15 @@ export default function FrameAdminClient() {
         error?: string;
       };
       if (!res.ok || !body.ok || !body.data) {
-        flash("error", body.error || "Could not save the moulding.");
+        const issue = (body as { issues?: { path: string; message: string }[] }).issues?.[0];
+        if (issue) {
+          const field = issue.path.replace(/^sizeRules\.(\d+)\.(emptyPrice|framedPrice)Pkr$/, "$2$1");
+          showFieldError(field, issue.message);
+        } else if (res.status === 401) {
+          flash("error", "Session expired. Sign in again in another tab, then retry here to keep your edits.");
+        }
+        else flash("error", (body.error || "Save failed (HTTP " + res.status + ").") + " Your edits are still here.");
+
         return;
       }
       setData(body.data);
@@ -502,7 +589,7 @@ export default function FrameAdminClient() {
       }
       flash("ok", "Moulding details and stock saved. Storefront updated.");
     } catch {
-      flash("error", "Network error while saving the moulding.");
+      flash("error", "Could not confirm the save. Check your connection and retry. Your edits are still here.");
     } finally {
       setSaving(false);
     }
@@ -536,7 +623,9 @@ export default function FrameAdminClient() {
         return;
       }
       setData(body.data);
-      applyMoulding(body.data.mouldings[0] ?? null);
+      setGrid(true);
+      applyMoulding(null);
+      window.history.replaceState(null, "", "/admin/frames");
       flash("ok", `Deleted ${selected.name}.`);
     } catch {
       flash("error", "Network error while deleting the moulding.");
@@ -629,12 +718,13 @@ export default function FrameAdminClient() {
         const body = (await res.json().catch(() => ({}))) as {
           ok?: boolean;
           data?: AdminFramesData;
+          error?: string;
         };
         if (res.ok && body.ok && body.data) {
           latestData = body.data;
           uploaded.push(kind);
         } else {
-          failed.push(kind);
+          failed.push(kind + " — " + (body.error || "Upload failed (HTTP " + res.status + "). Check the file and retry."));
         }
       };
 
@@ -642,17 +732,22 @@ export default function FrameAdminClient() {
       if (drawerDepth) await send("depth", drawerDepth.file);
 
       if (latestData) setData(latestData);
-      if (drawerRail?.url) URL.revokeObjectURL(drawerRail.url);
-      if (drawerDepth?.url) URL.revokeObjectURL(drawerDepth.url);
-      setDrawerRail(null);
-      setDrawerDepth(null);
-      setDrawerOpen(false);
-
-      if (failed.length > 0) {
-        flash("error", `Could not upload ${failed.join(" + ")} sprite.`);
-      } else {
-        flash("ok", `Updated ${uploaded.join(" + ")} sprite on ${selected.name}.`);
+      if (uploaded.includes("rail") && drawerRail) {
+        URL.revokeObjectURL(drawerRail.url);
+        setDrawerRail(null);
       }
+      if (uploaded.includes("depth") && drawerDepth) {
+        URL.revokeObjectURL(drawerDepth.url);
+        setDrawerDepth(null);
+      }
+      if (failed.length) {
+        flash("error", failed.join(" "));
+      } else {
+        setDrawerOpen(false);
+        flash("ok", "Updated " + uploaded.join(" and ") + " for " + selected.name + ".");
+      }
+    } catch {
+      flash("error", "Upload interrupted. Check your connection and retry the selected files.");
     } finally {
       setDrawerBusy(false);
     }
@@ -666,6 +761,8 @@ export default function FrameAdminClient() {
       prev
         ? {
             ...prev,
+            accentHex: md.accentHex || prev.accentHex,
+            secondaryAccentHex: md.secondaryAccentHex === undefined ? prev.secondaryAccentHex : md.secondaryAccentHex ?? "",
             name: md.name || prev.name,
             nameUrdu: md.nameUrdu || prev.nameUrdu,
             finishTag: md.finishTag || prev.finishTag,
@@ -763,18 +860,18 @@ export default function FrameAdminClient() {
 
   return (
     <AdminShell
-      heading="Frames & Mouldings"
-      description="Browse families, inspect live Studio previews, and manage sprites, stock, and pricing."
-      actions={
+      heading={grid ? "Frames & mouldings" : draft?.name || selected?.name || "Edit moulding"}
+      description={grid ? "Choose a finish to edit or add one to a family." : [selectedFamily?.name, draft?.sku, selected?.orderItemCount + " order items"].filter(Boolean).join(" · ")}
+      actions={grid ? (
         <Link
           href="/admin/frames/new"
           className="inline-flex min-h-11 items-center px-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:bg-[var(--accent-soft)] transition-colors"
         >
           + New moulding
         </Link>
-      }
+        ) : <button disabled={saving || !!busyAsset} onClick={() => openProduct(null)} className="border px-4 min-h-11">← All products</button>}
     >
-      {notice && (
+      {grid && notice && (
         <p
           role={notice.tone === "error" ? "alert" : "status"}
           className={`font-sans-ui text-sm px-4 py-3 border ${
@@ -820,9 +917,9 @@ export default function FrameAdminClient() {
           }`}
         >
           {/* Library sidebar */}
-          <aside className={grid ? "lg:col-span-12 bg-white border border-black/10" : "lg:col-span-4 xl:col-span-3 bg-white border border-black/10 lg:sticky lg:top-20"}>
+          {grid ? <aside className="lg:col-span-12 bg-white border border-black/10">
             <div className="p-3.5 border-b border-[var(--ink)]/10 space-y-2.5">
-              <button onClick={()=>setGrid(!grid)} className="min-h-10 px-3 border border-black/15">{grid ? "Back to editor" : "Browse catalogue grid"}</button>
+
               <label htmlFor="frame-search" className="sr-only">
                 Search mouldings
               </label>
@@ -865,7 +962,7 @@ export default function FrameAdminClient() {
               </p>
             </div>
 
-            <div className="max-h-[70vh] overflow-y-auto divide-y divide-[var(--ink)]/10">
+            <div className="divide-y divide-[var(--ink)]/10">
               {familiesWithMouldings.length === 0 && (
                 <p className="p-4 font-sans-ui text-xs text-[var(--ink-soft)]">
                   No mouldings match your filter.
@@ -893,7 +990,7 @@ export default function FrameAdminClient() {
                         href={`/admin/frames/new?familyId=${encodeURIComponent(
                           family.id
                         )}`}
-                        className="px-1.5 py-0.5 font-sans-ui text-[10px] text-[var(--ink-soft)] border border-[var(--ink)]/15 hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                        className="px-3 py-2 font-sans-ui text-xs font-semibold text-[#25372f] border border-[var(--ink)]/15 hover:border-[var(--ink)] hover:text-[var(--ink)]"
                         title={`Add a finish variant to ${family.name}`}
                       >
                         + Add finish
@@ -924,21 +1021,16 @@ export default function FrameAdminClient() {
                     </div>
                   </div>
 
-                  <div className={grid ? "catalogue-grid" : "contents"}>
+                  <div className="catalogue-grid">
                   {mouldings.map((m) => {
-                    const active = m.id === selectedId;
+
                     const published = Boolean(m.railUrl) && m.isActive;
                     return (
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => handleSelect(m)}
-                        aria-pressed={active}
-                        className={`w-full text-left flex items-center gap-2.5 p-2 border transition-colors ${
-                          active
-                            ? "border-[var(--ink)] bg-[var(--paper)]"
-                            : "border-transparent hover:bg-[var(--stone)]/50"
-                        }`}
+                        onClick={() => openProduct(m)}
+                        className="w-full text-left flex items-center gap-2.5 p-2 border transition-colors hover:bg-[var(--stone)]/50"
                       >
                         <span className="relative h-9 w-9 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 flex items-center justify-center overflow-hidden">
                           {m.previewSkin && m.railUrl ? (
@@ -947,7 +1039,7 @@ export default function FrameAdminClient() {
                             <span
                               aria-hidden="true"
                               className="h-4 w-4 rounded-full border border-black/15"
-                              style={{ backgroundColor: m.accentHex }}
+                              style={{ background: finishBackground(m) }}
                             />
                           )}
                         </span>
@@ -956,7 +1048,7 @@ export default function FrameAdminClient() {
                             {m.name}
                           </span>
                           <span className="block truncate font-sans-ui text-[10px] text-[var(--ink-soft)]">
-                            {m.finishTag}
+                            <span className="inline-block w-3 h-3 rounded-full border border-black/15 align-middle mr-1" style={{background:finishBackground(m)}} />{m.finishTag}
                             {m.sku ? ` · ${m.sku}` : ""}
                           </span>
                           <span className="mt-0.5 flex flex-wrap gap-1 font-sans-ui text-[9px]">
@@ -987,68 +1079,39 @@ export default function FrameAdminClient() {
                 </div>
               ))}
             </div>
-          </aside>
-
-          {/* Editor */}
-          <div hidden={grid} className="lg:col-span-8 xl:col-span-9 space-y-6">
-            {selected && <nav aria-label="Product editor" className="flex flex-wrap gap-4 underline"><a href="#appearance">Preview &amp; assets</a><a href="#details">Details</a><a href="#pricing">Sizes &amp; pricing</a>
-              {isDirty ? <span>Save before duplicating</span> : <Link href={"/admin/frames/new?duplicate="+encodeURIComponent(selected.id)}>Duplicate moulding</Link>}</nav>}
-            {!selected || !draft ? (
-              <div className="bg-white border border-[var(--ink)]/10 p-10 text-center font-sans-ui text-sm text-[var(--ink-soft)] space-y-3">
-                <p>Select a moulding from the library, or create a new one.</p>
-                <Link
-                  href="/admin/frames/new"
-                  className="inline-flex min-h-11 items-center px-4 bg-[var(--accent)] text-[var(--paper)]"
-                >
-                  + New moulding
-                </Link>
-              </div>
-            ) : (
-              <>
-                {/* Live storefront header check chip */}
-                <div className="border border-[var(--ink)]/15 bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-baseline gap-2 min-w-0">
-                    <span className="font-sans-ui text-[10px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-                      Storefront header
-                    </span>
-                    <span className="font-sans-ui text-sm font-semibold text-[var(--ink)]">
-                      {draft.name || selected.name}
-                      {draft.nameUrdu.trim() && (
-                        <span
-                          dir="rtl"
-                          lang="ur"
-                          className="font-urdu font-normal text-[var(--accent)]"
-                        >
-                          {" "}
-                          · {draft.nameUrdu.trim()}
-                        </span>
-                      )}
-                    </span>
+          </aside> : selected && draft ? (
+            <div className="lg:col-span-12 min-w-0 space-y-4">
+              <div className="sticky top-16 z-20 bg-white border border-black/10 px-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <nav aria-label="Product editor" className="flex overflow-x-auto gap-3">
+                    {tabs.map(t => <button key={t} type="button" aria-pressed={tab === t}
+                      className={"min-h-12 text-sm border-b-2 px-1 " + (tab === t ? "border-[#25372f] font-semibold" : "border-transparent text-black/60")}
+                      onClick={() => { setTab(t); window.scrollTo(0, 0); }}>{t}</button>)}
+                  </nav>
+                  <div className="flex gap-3 items-center py-2 text-sm">
+                    {isDirty && <button disabled={saving} onClick={() => { applyMoulding(selected); setFieldError(null); setNotice(null); }}>Discard</button>}
+                    <button form="product-fields" disabled={!isDirty || saving || !!busyAsset}
+                      className="bg-[#25372f] text-white min-h-10 px-4 disabled:opacity-50">
+                      {saving ? "Saving…" : "Save changes"}
+                    </button>
                   </div>
-                  <span className="font-sans-ui text-xs text-[var(--ink-soft)]">
-                    Family:{" "}
-                    <strong className="font-medium text-[var(--ink)]">
-                      {selectedFamily?.name ?? selected.familyName}
-                      {selectedFamily?.urduName
-                        ? ` · ${selectedFamily.urduName}`
-                        : ""}
-                    </strong>
-                  </span>
                 </div>
-
-                {/* Preview + assets */}
-                <section id="appearance" className="scroll-mt-20 bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-2xl font-bold leading-tight">
-                        {selected.name}
-                      </h2>
-                      <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-                        {selected.sku ? `SKU ${selected.sku} · ` : ""}
-                        {selected.orderItemCount} order item
-                        {selected.orderItemCount === 1 ? "" : "s"}
-                      </p>
-                    </div>
+      {!drawerOpen && notice && (
+        <p
+          role={notice.tone === "error" ? "alert" : "status"}
+          className={`font-sans-ui text-sm px-4 py-3 border ${
+            notice.tone === "error"
+              ? "bg-[var(--accent)]/5 border-[var(--accent)]/25 text-[var(--accent)]"
+              : "bg-white border-[var(--ink)]/15 text-[var(--ink)]"
+          }`}
+        >
+          {notice.text}
+        </p>
+      )}
+              </div>
+              <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <section className="bg-white border border-black/10 p-4 space-y-4 min-w-0 xl:sticky xl:top-36">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Studio preview</h2>
                     <div className="flex flex-wrap gap-2 font-sans-ui text-[11px]">
                       <span
                         className={`px-2.5 py-1 border ${
@@ -1073,13 +1136,16 @@ export default function FrameAdminClient() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
                     {/* Live Preview with micro-toggles */}
-                    <div className="xl:col-span-7 space-y-2.5">
+                    <div className="space-y-2.5">
                       <div className="bg-[var(--stone)]/70 border border-[var(--ink)]/10 p-3 overflow-hidden">
                         <div className="relative w-full h-[280px] md:h-[320px] overflow-hidden">
                           {livePreviewSkin && activePreviewSize ? (
+                            <>
                             <FrameCanvas
+                              key={previewAttempt}
+                              onPreviewState={setPreviewState}
                               skin={livePreviewSkin}
                               size={activePreviewSize}
                               orientation="portrait"
@@ -1093,12 +1159,23 @@ export default function FrameAdminClient() {
                               showGlassSheen={showSheenDepth}
                               cornerZoom={cornerZoom}
                             />
+                            {previewState !== "ready" && (
+                              <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center text-sm p-5 bg-[#eeeae2]">
+                                {previewState === "loading" ? "Loading frame preview…" :
+                                  previewState === "slow" ? "The preview is taking longer than usual. You can keep editing." :
+                                  "The rail image could not load. Retry or check the file in Appearance."}
+                                {previewState !== "loading" && (
+                                  <button type="button" className="min-h-10 border px-3 bg-white" onClick={() => setPreviewAttempt(n => n + 1)}>Retry preview</button>
+                                )}
+                              </div>
+                            )}
+                            </>
                           ) : (
                             <div className="absolute inset-0 flex flex-col items-center justify-center text-center gap-2 font-sans-ui text-sm text-[var(--ink-soft)] px-6">
                               <span
                                 aria-hidden="true"
                                 className="w-12 h-12 rounded-full border border-black/15"
-                                style={{ backgroundColor: draft.accentHex }}
+                                style={{ background: finishBackground(draft) }}
                               />
                               <p className="font-medium text-[var(--ink)]">
                                 Rail sprite required
@@ -1175,10 +1252,14 @@ export default function FrameAdminClient() {
                           Corner zoom
                         </button>
                       </div>
-                    </div>
-
+                  </div>
+                </section>
+                <section className="min-w-0 bg-white border border-black/10 p-5 space-y-5">
+                  <h2 className="font-semibold text-xl">{tab}</h2>
+                  {tab === "Appearance" && <>
+                    <p className="text-sm">File changes take effect immediately. Save dimensions separately.</p>
                     {/* Primary Sprites + Nano Banana drawer trigger */}
-                    <div className="xl:col-span-5 space-y-3">
+                    <div className=" space-y-3">
                       {primaryAssets.map(({ kind, title, target, url }) => {
                         const busy = busyAsset === kind;
                         return (
@@ -1254,60 +1335,54 @@ export default function FrameAdminClient() {
 
                       <button
                         type="button"
-                        onClick={() => setDrawerOpen(true)}
+                        onClick={() => { setNotice(null); setDrawerOpen(true); }}
                         className="w-full min-h-10 border border-[var(--ink)]/25 bg-white px-3 font-sans-ui text-xs font-medium text-[var(--ink)] hover:bg-[var(--stone)] transition-colors"
                       >
                         Clean / regenerate with Nano Banana
                       </button>
                     </div>
-                  </div>
-                </section>
-
-                {/* Details & pricing */}
-                <section id="details" className="scroll-mt-20 bg-white border border-[var(--ink)]/10 p-5 md:p-6 space-y-5">
-                  <div>
-                    <h2 className="text-xl font-bold">
-                      Details, stock &amp; pricing
-                    </h2>
-                    <p className="font-sans-ui text-xs text-[var(--ink-soft)] mt-1">
-                      Prices are in PKR. Leave a size price blank to use the default size price.
-                    </p>
-                  </div>
-                  <form onSubmit={handleSaveDetails} className="space-y-6">
-                    <FamilySelector
-                      families={data.families}
-                      mouldings={data.mouldings}
-                      selectedFamilyId={draft.familyId}
-                      onSelectFamily={(nextId) =>
-                        setDraft({ ...draft, familyId: nextId })
-                      }
-                      allowCreate={false}
-                    />
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 pt-2 border-t border-[var(--ink)]/10">
+                  </>}
+                  <form ref={formRef} id="product-fields" noValidate onSubmit={handleSaveDetails}
+                    onChange={() => { setFieldError(null); setNotice(null); }}>
+                    <fieldset disabled={saving} className="min-w-0">
+                    <div hidden={tab !== "Overview"} data-panel="Overview">
+                    <details className="mb-5 border-b border-black/10 pb-4">
+                      <summary className="cursor-pointer text-sm">Family · <strong>{selectedFamily?.name}</strong> — Change</summary>
+                      <input className={fieldClass} type="search" aria-label="Search families" placeholder="Search families" value={familySearch} onChange={e => setFamilySearch(e.target.value)} />
+                      <div className="max-h-48 overflow-y-auto">
+                        {data.families.filter(f => [f.name, f.urduName].join(" ").toLowerCase().includes(familySearch.trim().toLowerCase())).map(f =>
+                          <button key={f.id} type="button" className="block w-full text-left p-2 hover:bg-black/5" aria-pressed={draft.familyId === f.id}
+                            onClick={e => { setDraft({...draft, familyId: f.id}); setFamilySearch(""); e.currentTarget.closest("details")?.removeAttribute("open"); }}>
+                            {draft.familyId === f.id && "✓ "}{f.name} {f.urduName}
+                          </button>)}
+                      </div>
+                    </details>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <label className={labelClass}>
                         <span className={labelTextClass}>Moulding name</span>
                         <input
                           required
-                          value={draft.name}
+                          name="name" maxLength={120} aria-invalid={fieldError?.field === "name"} value={draft.name}
                           onChange={(e) =>
                             setDraft({ ...draft, name: e.target.value })
                           }
                           className={fieldClass}
                         />
+                          {fieldError?.field === "name" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                       </label>
                       <label className={labelClass}>
                         <span className={labelTextClass}>Urdu name</span>
                         <input
                           dir="rtl"
                           lang="ur"
-                          value={draft.nameUrdu}
+                          name="nameUrdu" maxLength={120} aria-invalid={fieldError?.field === "nameUrdu"} value={draft.nameUrdu}
                           onChange={(e) =>
                             setDraft({ ...draft, nameUrdu: e.target.value })
                           }
                           placeholder="نقشِ کہن"
                           className={`${fieldClass} font-urdu`}
                         />
+                          {fieldError?.field === "nameUrdu" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                       </label>
                       <label className={labelClass}>
                         <span className={labelTextClass}>
@@ -1315,73 +1390,26 @@ export default function FrameAdminClient() {
                         </span>
                         <input
                           required
-                          value={draft.finishTag}
+                          name="finishTag" maxLength={60} aria-invalid={fieldError?.field === "finishTag"} value={draft.finishTag}
                           onChange={(e) =>
                             setDraft({ ...draft, finishTag: e.target.value })
                           }
                           className={fieldClass}
                         />
+                          {fieldError?.field === "finishTag" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                       </label>
                       <label className={labelClass}>
                         <span className={labelTextClass}>SKU (internal)</span>
                         <input
-                          value={draft.sku}
+                          name="sku" maxLength={60} aria-invalid={fieldError?.field === "sku"} value={draft.sku}
                           onChange={(e) =>
                             setDraft({ ...draft, sku: e.target.value })
                           }
                           className={fieldClass}
                         />
+                          {fieldError?.field === "sku" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                       </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>Face width (mm)</span>
-                        <input
-                          type="number"
-                          min={5}
-                          max={300}
-                          value={draft.faceWidthMm}
-                          onChange={(e) =>
-                            setDraft({ ...draft, faceWidthMm: e.target.value })
-                          }
-                          className={fieldClass}
-                        />
-                      </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>
-                          Rabbet depth (mm)
-                        </span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={200}
-                          value={draft.rabbetDepthMm}
-                          onChange={(e) =>
-                            setDraft({
-                              ...draft,
-                              rabbetDepthMm: e.target.value,
-                            })
-                          }
-                          className={fieldClass}
-                        />
-                      </label>
-                      <label className={labelClass}>
-                        <span className={labelTextClass}>
-                          Profile depth / thickness (mm)
-                        </span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={200}
-                          value={draft.profileDepthMm}
-                          onChange={(e) =>
-                            setDraft({
-                              ...draft,
-                              profileDepthMm: e.target.value,
-                            })
-                          }
-                          placeholder="Optional (e.g. 28)"
-                          className={fieldClass}
-                        />
-                      </label>
+
                       <label className={labelClass}>
                         <span className={labelTextClass}>
                           Accent colour (hex)
@@ -1401,65 +1429,118 @@ export default function FrameAdminClient() {
                             className="h-11 w-12 border border-[var(--ink)]/20 bg-white p-1"
                           />
                           <input
-                            value={draft.accentHex}
+                            name="accentHex" aria-invalid={fieldError?.field === "accentHex"} value={draft.accentHex}
                             onChange={(e) =>
                               setDraft({ ...draft, accentHex: e.target.value })
                             }
                             className={fieldClass}
                           />
+                          {fieldError?.field === "accentHex" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                         </div>
                       </label>
-                      <label className={`${labelClass} sm:col-span-2 xl:col-span-3`}>
+                      <label className={labelClass}>
+                        <span className={labelTextClass}>
+                          Second colour (optional)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            aria-label="Second colour picker"
+                            value={
+                              HEX_RE.test(draft.secondaryAccentHex)
+                                ? draft.secondaryAccentHex
+                                : "#7b5a34"
+                            }
+                            onChange={(e) =>
+                              setDraft({ ...draft, secondaryAccentHex: e.target.value })
+                            }
+                            className="h-11 w-12 border border-[var(--ink)]/20 bg-white p-1"
+                          />
+                          <input
+                            name="secondaryAccentHex" aria-invalid={fieldError?.field === "secondaryAccentHex"} value={draft.secondaryAccentHex}
+                            placeholder="Blank for one colour"
+                            onChange={(e) =>
+                              setDraft({ ...draft, secondaryAccentHex: e.target.value })
+                            }
+                            className={fieldClass}
+                          />
+                          {fieldError?.field === "secondaryAccentHex" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
+                        </div>
+                      </label>
+                      <label className={`${labelClass} sm:col-span-2`}>
                         <span className={labelTextClass}>
                           Subtitle / description
                         </span>
                         <input
-                          value={draft.subtitle}
+                          name="subtitle" maxLength={280} aria-invalid={fieldError?.field === "subtitle"} value={draft.subtitle}
                           onChange={(e) =>
                             setDraft({ ...draft, subtitle: e.target.value })
                           }
                           className={fieldClass}
                         />
+                          {fieldError?.field === "subtitle" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                       </label>
                     </div>
-
-                    {/* Master visibility & stock override */}
-                    <div className="flex flex-wrap items-center gap-5 border border-[var(--ink)]/10 bg-[var(--paper)]/70 px-4 py-3 font-sans-ui text-sm">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={draft.isActive}
-                          onChange={(e) =>
-                            setDraft({ ...draft, isActive: e.target.checked })
-                          }
-                          className="w-4 h-4 accent-[var(--ink)]"
-                        />
-                        <span>Active in Studio</span>
-                      </label>
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={draft.isInStock}
-                          onChange={(e) =>
-                            setDraft({ ...draft, isInStock: e.target.checked })
-                          }
-                          className="w-4 h-4 accent-[var(--ink)]"
-                        />
-                        <span>
-                          In stock{" "}
-                          <span className="text-xs text-[var(--ink-soft)]">
-                            (master override)
-                          </span>
-                        </span>
-                      </label>
-                      {draft.isInStock && allOfferedUnavailable && (
-                        <span className="text-xs font-medium text-[var(--accent)]">
-                          ⚠ All offered sizes below are unavailable — customers will see “Sold out”.
-                        </span>
-                      )}
                     </div>
-
-                    {/* Size availability & pricing */}
+                    <div hidden={tab !== "Appearance"} data-panel="Appearance">
+                      <div className="grid sm:grid-cols-2 gap-4">
+                      <label className={labelClass}>
+                        <span className={labelTextClass}>Face width (mm)</span>
+                        <input
+                          type="number"
+                          min={5}
+                          max={300}
+                          name="faceWidthMm" aria-invalid={fieldError?.field === "faceWidthMm"} value={draft.faceWidthMm}
+                          onChange={(e) =>
+                            setDraft({ ...draft, faceWidthMm: e.target.value })
+                          }
+                          className={fieldClass}
+                        />
+                          {fieldError?.field === "faceWidthMm" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
+                      </label>
+                      <label className={labelClass}>
+                        <span className={labelTextClass}>
+                          Rabbet depth (mm)
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={200}
+                          name="rabbetDepthMm" aria-invalid={fieldError?.field === "rabbetDepthMm"} value={draft.rabbetDepthMm}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              rabbetDepthMm: e.target.value,
+                            })
+                          }
+                          className={fieldClass}
+                        />
+                          {fieldError?.field === "rabbetDepthMm" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
+                      </label>
+                      <label className={labelClass}>
+                        <span className={labelTextClass}>
+                          Profile depth / thickness (mm)
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={200}
+                          name="profileDepthMm" aria-invalid={fieldError?.field === "profileDepthMm"} value={draft.profileDepthMm}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              profileDepthMm: e.target.value,
+                            })
+                          }
+                          placeholder="Optional (e.g. 28)"
+                          className={fieldClass}
+                        />
+                          {fieldError?.field === "profileDepthMm" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
+                      </label>
+                      </div>
+                    </div>
+                    <div hidden={tab !== "Pricing"} data-panel="Pricing">
+                    <p className="text-sm mb-4">Prices in PKR. Leave a price blank to use its default.</p>
                     <div id="pricing" className="scroll-mt-20 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -1521,7 +1602,7 @@ export default function FrameAdminClient() {
                             </tr>
                           </thead>
                           <tbody>
-                            {draft.sizeRules.map((rule) => (
+                            {draft.sizeRules.map((rule, index) => (
                               <tr
                                 key={rule.sizeId}
                                 className="border-t border-[var(--ink)]/10"
@@ -1562,7 +1643,7 @@ export default function FrameAdminClient() {
                                   <input
                                     inputMode="numeric"
                                     aria-label={`${rule.sizeLabel} empty frame price override`}
-                                    value={rule.emptyPrice}
+                                    name={"emptyPrice" + index} aria-invalid={fieldError?.field === "emptyPrice" + index} value={rule.emptyPrice}
                                     onChange={(e) =>
                                       updateRule(rule.sizeId, {
                                         emptyPrice: e.target.value,
@@ -1571,12 +1652,13 @@ export default function FrameAdminClient() {
                                     placeholder={`Default ${rule.baseEmptyPricePkr.toLocaleString()}`}
                                     className="w-full min-h-10 border border-[var(--ink)]/20 px-2.5 py-1.5 bg-white text-xs"
                                   />
+                          {fieldError?.field === "emptyPrice" + index && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                                 </td>
                                 <td className="py-2 px-3">
                                   <input
                                     inputMode="numeric"
                                     aria-label={`${rule.sizeLabel} framed print price override`}
-                                    value={rule.framedPrice}
+                                    name={"framedPrice" + index} aria-invalid={fieldError?.field === "framedPrice" + index} value={rule.framedPrice}
                                     onChange={(e) =>
                                       updateRule(rule.sizeId, {
                                         framedPrice: e.target.value,
@@ -1585,6 +1667,7 @@ export default function FrameAdminClient() {
                                     placeholder={`Default ${rule.baseFramedPricePkr.toLocaleString()}`}
                                     className="w-full min-h-10 border border-[var(--ink)]/20 px-2.5 py-1.5 bg-white text-xs"
                                   />
+                          {fieldError?.field === "framedPrice" + index && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                                 </td>
                               </tr>
                             ))}
@@ -1593,7 +1676,45 @@ export default function FrameAdminClient() {
                       </div>
                     </div>
 
-                    {/* Collapsed Advanced & Display accordion */}
+                    </div>
+                    <div hidden={tab !== "Settings"} data-panel="Settings" className="space-y-5">
+                    {/* Master visibility & stock override */}
+                    <div className="flex flex-wrap items-center gap-5 border border-[var(--ink)]/10 bg-[var(--paper)]/70 px-4 py-3 font-sans-ui text-sm">
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={draft.isActive}
+                          onChange={(e) =>
+                            setDraft({ ...draft, isActive: e.target.checked })
+                          }
+                          className="w-4 h-4 accent-[var(--ink)]"
+                        />
+                        <span>Active in Studio</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={draft.isInStock}
+                          onChange={(e) =>
+                            setDraft({ ...draft, isInStock: e.target.checked })
+                          }
+                          className="w-4 h-4 accent-[var(--ink)]"
+                        />
+                        <span>
+                          In stock{" "}
+                          <span className="text-xs text-[var(--ink-soft)]">
+                            (master override)
+                          </span>
+                        </span>
+                      </label>
+                      {draft.isInStock && allOfferedUnavailable && (
+                        <span className="text-xs font-medium text-[var(--accent)]">
+                          ⚠ All offered sizes below are unavailable — customers will see “Sold out”.
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Size availability & pricing */}
                     <div className="border border-[var(--ink)]/15 bg-[var(--paper)]/50">
                       <button
                         type="button"
@@ -1612,7 +1733,7 @@ export default function FrameAdminClient() {
                                 CSS filter tweak
                               </span>
                               <input
-                                value={draft.filterCss}
+                                name="filterCss" maxLength={200} aria-invalid={fieldError?.field === "filterCss"} value={draft.filterCss}
                                 onChange={(e) =>
                                   setDraft({
                                     ...draft,
@@ -1622,13 +1743,14 @@ export default function FrameAdminClient() {
                                 placeholder="none"
                                 className={fieldClass}
                               />
+                          {fieldError?.field === "filterCss" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                             </label>
                             <label className={labelClass}>
                               <span className={labelTextClass}>Sort order</span>
                               <input
                                 type="number"
                                 min={0}
-                                value={draft.sortOrder}
+                                name="sortOrder" max={10000} aria-invalid={fieldError?.field === "sortOrder"} value={draft.sortOrder}
                                 onChange={(e) =>
                                   setDraft({
                                     ...draft,
@@ -1637,6 +1759,7 @@ export default function FrameAdminClient() {
                                 }
                                 className={fieldClass}
                               />
+                          {fieldError?.field === "sortOrder" && <span role="alert" className="block text-xs text-red-800">{fieldError.text}</span>}
                             </label>
                             <div className={labelClass}>
                               <span className={labelTextClass}>Slug</span>
@@ -1706,24 +1829,8 @@ export default function FrameAdminClient() {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="min-h-11 px-5 bg-[var(--ink)] text-[var(--paper)] font-sans-ui text-sm font-medium hover:opacity-90 disabled:opacity-50"
-                      >
-                        {saving ? "Saving…" : "Save details & pricing"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          applyMoulding(selected);
-                          flash("ok", "Changes discarded.");
-                        }}
-                        className="min-h-11 px-4 border border-[var(--ink)]/20 font-sans-ui text-sm hover:bg-[var(--stone)]"
-                      >
-                        Discard changes
-                      </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {isDirty ? <span>Save before duplicating</span> : <Link className="underline" href={"/admin/frames/new?duplicate="+encodeURIComponent(selected.id)}>Duplicate moulding</Link>}
                       <button
                         type="button"
                         disabled={deleting || selected.orderItemCount > 0}
@@ -1743,42 +1850,13 @@ export default function FrameAdminClient() {
                         </span>
                       )}
                     </div>
+                    </div>
+                    </fieldset>
                   </form>
                 </section>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Sticky bottom Save bar when dirty */}
-      {isDirty && selected && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ink)]/15 bg-white/95 backdrop-blur px-4 py-3 md:pl-72">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 font-sans-ui text-xs">
-            <span className="font-medium text-[var(--ink)]">
-              Unsaved changes to <strong>{selected.name}</strong>
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  applyMoulding(selected);
-                  flash("ok", "Changes discarded.");
-                }}
-                className="min-h-10 px-4 border border-[var(--ink)]/20 bg-white hover:bg-[var(--stone)]"
-              >
-                Discard
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveDetails()}
-                className="min-h-10 px-5 bg-[var(--ink)] text-[var(--paper)] font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Save details & pricing"}
-              </button>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       )}
 
@@ -1905,16 +1983,19 @@ export default function FrameAdminClient() {
               </div>
               <button
                 type="button"
-                onClick={() => setDrawerOpen(false)}
+                disabled={drawerBusy} onClick={() => setDrawerOpen(false)}
                 className="px-2 py-1 text-[var(--ink-soft)] hover:text-[var(--ink)]"
               >
                 ✕
               </button>
             </div>
+            {notice?.tone === "error" && <p role="alert" className="p-3 text-red-800">{notice.text}</p>}
             <div className="flex-1 overflow-y-auto p-5">
               <NanoBananaPipeline
                 mode="edit"
                 families={data.families}
+                mouldings={data.mouldings}
+                editingId={selected?.id}
                 lockedFamily={selectedFamily}
                 railAsset={drawerRail}
                 depthAsset={drawerDepth}

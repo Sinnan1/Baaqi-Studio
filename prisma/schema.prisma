@@ -123,6 +123,7 @@ model FrameMoulding {
   rabbetDepthMm  Int             @default(18)
   /// Optional outer moulding profile thickness / height off wall (mm) for realistic shadow projection
   profileDepthMm Int?
+  secondaryAccentHex String?
   accentHex      String          @default("#7b5a34")
   isActive      Boolean         @default(true)
   isInStock     Boolean         @default(true)

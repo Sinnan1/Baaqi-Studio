@@ -1,5 +1,6 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
 import BagPhoto from "./BagPhoto";
@@ -176,7 +177,7 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
                       aria-hidden="true"
                       className="w-8 h-8 rounded-full border border-white/70 shadow-sm"
                       style={{
-                        backgroundColor: item.accentHex || "#7b5a34",
+                        background: finishBackground(item),
                       }}
                     />
                   )}

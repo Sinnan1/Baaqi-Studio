@@ -126,6 +126,7 @@ export interface AdminMoulding {
   rabbetDepthMm: number;
   profileDepthMm: number | null;
   accentHex: string;
+  secondaryAccentHex?: string | null;
   isActive: boolean;
   isInStock: boolean;
   sortOrder: number;

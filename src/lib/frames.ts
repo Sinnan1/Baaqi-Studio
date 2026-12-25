@@ -27,6 +27,7 @@ export interface FrameSkin {
   rabbetDepthMm: number;
   profileDepthMm?: number;
   accentHex: string;
+  secondaryAccentHex?: string | null;
   /** Optional list of supported size codes (omit = all sizes supported) */
   availableSizes?: string[];
   /** Optional list of currently in-stock size codes (omit = all available sizes in stock) */

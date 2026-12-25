@@ -1,5 +1,6 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/admin/AdminShell";
@@ -39,6 +40,7 @@ export default function NewMouldingClient() {
   const [faceWidthMm, setFaceWidthMm] = useState("44");
   const [rabbetDepthMm, setRabbetDepthMm] = useState("18");
   const [profileDepthMm, setProfileDepthMm] = useState("");
+  const [secondaryAccentHex, setSecondaryAccentHex] = useState("");
   const [accentHex, setAccentHex] = useState("#7b5a34");
   const [inheritedSizeRules, setInheritedSizeRules] = useState<
     Array<{ sizeId: string; isAvailable: boolean; isInStock: boolean; emptyPricePkr?:number|null; framedPricePkr?:number|null }>
@@ -156,6 +158,7 @@ export default function NewMouldingClient() {
           setFinishTag(source.finishTag);
           setSubtitle(source.subtitle);
           setAccentHex(source.accentHex);
+          setSecondaryAccentHex(source.secondaryAccentHex ?? "");
           setFaceWidthMm(String(source.faceWidthMm));
           setRabbetDepthMm(String(source.rabbetDepthMm));
           setProfileDepthMm(String(source.profileDepthMm ?? ""));
@@ -183,6 +186,7 @@ export default function NewMouldingClient() {
             if (typeof saved.faceWidthMm === "string") setFaceWidthMm(saved.faceWidthMm);
             if (typeof saved.rabbetDepthMm === "string") setRabbetDepthMm(saved.rabbetDepthMm);
             if (typeof saved.profileDepthMm === "string") setProfileDepthMm(saved.profileDepthMm);
+            if (typeof saved.secondaryAccentHex === "string") setSecondaryAccentHex(saved.secondaryAccentHex);
             if (typeof saved.accentHex === "string") setAccentHex(saved.accentHex);
             setDraftStatus("Restored draft details. Reattach any images before creating.");
           }
@@ -204,13 +208,13 @@ export default function NewMouldingClient() {
   useEffect(()=>{
     if (!data || loading || !draftKey.current) return;
     try {
-      sessionStorage.setItem(draftKey.current,JSON.stringify({familyId,name,nameUrdu,finishTag,sku,subtitle,newFamilyName,newFamilyUrdu,faceWidthMm,rabbetDepthMm,profileDepthMm,accentHex}));
+      sessionStorage.setItem(draftKey.current,JSON.stringify({familyId,name,nameUrdu,finishTag,sku,subtitle,newFamilyName,newFamilyUrdu,faceWidthMm,rabbetDepthMm,profileDepthMm,secondaryAccentHex,accentHex}));
     } catch {
       // Storage can be disabled in private browsing.
       const timer = window.setTimeout(()=>setDraftStatus("Draft saving unavailable in this browser."),0);
       return ()=>window.clearTimeout(timer);
     }
-  },[data,loading,familyId,name,nameUrdu,finishTag,sku,subtitle,newFamilyName,newFamilyUrdu,faceWidthMm,rabbetDepthMm,profileDepthMm,accentHex]);
+  },[data,loading,familyId,name,nameUrdu,finishTag,sku,subtitle,newFamilyName,newFamilyUrdu,faceWidthMm,rabbetDepthMm,profileDepthMm,secondaryAccentHex,accentHex]);
 
   const handleSelectFamily = (nextId: string) => {
     setFamilyId(nextId);
@@ -228,6 +232,8 @@ export default function NewMouldingClient() {
     md: MouldingMetadata,
     meta: { ignored: string[]; matchedFamily: AdminFamily | null }
   ) => {
+    if (md.secondaryAccentHex !== undefined) setSecondaryAccentHex(md.secondaryAccentHex ?? "");
+    if (md.accentHex) setAccentHex(md.accentHex);
     if (md.name) setName(md.name);
     if (md.nameUrdu) setNameUrdu(md.nameUrdu);
     if (md.finishTag) setFinishTag(md.finishTag);
@@ -311,6 +317,7 @@ export default function NewMouldingClient() {
       rabbetDepthMm: Number.isFinite(parsedRabbet) ? parsedRabbet : 18,
       profileDepthMm:
         parsedDepth && Number.isFinite(parsedDepth) ? parsedDepth : undefined,
+      secondaryAccentHex,
       accentHex: HEX_RE.test(accentHex) ? accentHex : "#7b5a34",
     };
   }, [
@@ -319,6 +326,7 @@ export default function NewMouldingClient() {
     faceWidthMm,
     rabbetDepthMm,
     profileDepthMm,
+    secondaryAccentHex,
     accentHex,
     selectedFamily,
     newFamilyName,
@@ -365,6 +373,10 @@ export default function NewMouldingClient() {
       setCreateError("Profile depth must be a positive whole number or left blank.");
       return;
     }
+    if (secondaryAccentHex.trim() && !HEX_RE.test(secondaryAccentHex.trim())) {
+      setCreateError("Enter a second colour like #B88C42 or leave it blank.");
+      return;
+    }
     if (!HEX_RE.test(accentHex.trim())) {
       setCreateError("Accent colour must be a valid hex like #7b5a34.");
       return;
@@ -407,6 +419,7 @@ export default function NewMouldingClient() {
           rabbetDepthMm: parsedRabbet,
           profileDepthMm: parsedDepth,
           accentHex: accentHex.trim(),
+          secondaryAccentHex: secondaryAccentHex.trim() || null,
           sizeRules:
             inheritedSizeRules.length > 0 ? inheritedSizeRules : undefined,
         }),
@@ -587,6 +600,7 @@ export default function NewMouldingClient() {
             <NanoBananaPipeline
               mode="create"
               families={data.families}
+              mouldings={data.mouldings}
               lockedFamily={selectedFamily}
               railAsset={railAsset}
               depthAsset={depthAsset}
@@ -708,6 +722,24 @@ export default function NewMouldingClient() {
                     />
                   </div>
                 </label>
+                <label className={labelClass}>
+                  <span className={labelTextClass}>Second colour (optional)</span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Second colour picker"
+                      value={HEX_RE.test(secondaryAccentHex) ? secondaryAccentHex : "#7b5a34"}
+                      onChange={(e) => setSecondaryAccentHex(e.target.value)}
+                      className="h-11 w-12 border border-[var(--ink)]/20 bg-white p-1"
+                    />
+                    <input
+                      value={secondaryAccentHex}
+                      placeholder="Blank for one colour"
+                      onChange={(e) => setSecondaryAccentHex(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                </label>
                 <label className={`${labelClass} sm:col-span-2 xl:col-span-3`}>
                   <span className={labelTextClass}>Subtitle / description</span>
                   <input
@@ -807,9 +839,7 @@ export default function NewMouldingClient() {
                       aria-hidden="true"
                       className="h-10 w-10 rounded-full border border-black/15"
                       style={{
-                        backgroundColor: HEX_RE.test(accentHex)
-                          ? accentHex
-                          : "#7b5a34",
+                        background: finishBackground({ accentHex, secondaryAccentHex }),
                       }}
                     />
                     <p className="font-medium text-[var(--ink)]">

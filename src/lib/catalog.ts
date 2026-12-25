@@ -94,6 +94,7 @@ export function mapMouldingToSkin(
     rabbetDepthMm: moulding.rabbetDepthMm,
     profileDepthMm: moulding.profileDepthMm ?? undefined,
     accentHex: moulding.accentHex,
+    secondaryAccentHex: moulding.secondaryAccentHex,
     inStock: moulding.isInStock,
     availableSizes,
     inStockSizes,

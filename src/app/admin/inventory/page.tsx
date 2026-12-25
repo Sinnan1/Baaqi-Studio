@@ -1,5 +1,6 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -419,7 +420,7 @@ function Inventory() {
                                 <span
                                   aria-hidden="true"
                                   className="w-5 h-5 rounded-full border border-black/15 shrink-0"
-                                  style={{ backgroundColor: m.accentHex }}
+                                  style={{ background: finishBackground(m) }}
                                 />
                                 <div className="min-w-0">
                                   <p className="font-semibold text-sm text-[var(--ink)]">

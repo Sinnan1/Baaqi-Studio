@@ -1,3 +1,4 @@
+import { finishBackground } from "@/lib/finish-background";
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
@@ -81,7 +82,7 @@ export default async function FramesPage() {
                           </h3>
                           <span
                             className="size-3 rotate-45 border border-black/15 shrink-0"
-                            style={{ backgroundColor: skin.accentHex }}
+                            style={{ background: finishBackground(skin) }}
                             aria-hidden="true"
                           />
                         </div>

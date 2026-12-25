@@ -20,7 +20,7 @@ export const UNIVERSAL_PIPELINE_PROMPTS: PipelinePrompts = {
   metadata: `You are the catalogue assistant for BAAQI, a bespoke picture-framing studio in Lahore. Study the picture-frame moulding shown in the reference image and describe it as strict JSON that a computer will parse directly.
 
 TASK
-Return exactly ONE JSON object with these nine fields, no extra keys and no commentary.
+Return exactly ONE JSON object with these eleven fields, no extra keys and no commentary.
 
 FIELD GUIDE
 - "name": Marketing name for this exact moulding in Title Case English, e.g. "Woven Gold Tile". Base it on the carving pattern and the colour/finish you can see.
@@ -28,6 +28,8 @@ FIELD GUIDE
 - "familyName": The carving-pattern family this moulding belongs to, Title Case English, e.g. "Woven Tile", "Baroque Scroll", "Filigree Bevel". Mouldings sharing one carving belong to one family.
 - "familyNameUrdu": The family name in Urdu script, e.g. "بُناوٹ", "نقشِ کہن".
 - "finishTag": Short colour/finish label, Title Case English, max 3 words, e.g. "Woven Gold", "Antique Bronze".
+- "accentHex": Main finish midtone as #RRGGBB. For two colours use the base colour here. Ignore the photo background, shadows and glare.
+- "secondaryAccentHex": Second distinct finish as #RRGGBB (e.g. "#B88C42" for gold ornament on a black base). Use null for one finish, including tonal variations.
 - "subtitle": One evocative sentence (max 120 characters) for a heritage framing catalogue.
 - "sku": Suggested internal SKU, uppercase, no spaces, max 12 characters, in the style "ZZ26A-GL".
 - "faceWidthMm": Your best estimate of the visible moulding face width as a whole number of millimetres (integer, 20-120).
@@ -47,6 +49,8 @@ For a gold moulding with a woven basketweave carving, the correct output is:
   "familyName": "Woven Tile",
   "familyNameUrdu": "بُناوٹ",
   "finishTag": "Woven Gold",
+  "accentHex": "#B88C42",
+  "secondaryAccentHex": null,
   "subtitle": "Hand-finished woven texture in warm antique gold for heritage portraits.",
   "sku": "ZZ26A-GL",
   "faceWidthMm": 44,
@@ -58,14 +62,19 @@ For a gold moulding with a woven basketweave carving, the correct output is:
  * Build the Step 4 metadata prompt.
  * - When `lockedFamily` is provided, omits `familyName` / `familyNameUrdu` so
  *   Gemini cannot overwrite the family the user already picked.
- * - Otherwise (creating a new family), includes all 9 fields and injects the
+ * - Otherwise (creating a new family), includes all 11 fields and injects the
  *   existing families list so the AI proposes a distinct, consistent family.
  */
 export function buildMetadataPrompt(
   families: Array<{ name: string; urduName?: string | null }>,
-  lockedFamily?: { name: string; urduName?: string | null } | null
+  lockedFamily?: { name: string; urduName?: string | null; id?: string } | null,
+  mouldings: Array<{ id: string; familyId: string; name: string; nameUrdu: string | null; finishTag: string }> = [],
+  editingId?: string
 ): string {
   if (lockedFamily) {
+    const siblings = mouldings
+      .filter((m) => m.familyId === lockedFamily.id && m.id !== editingId)
+      .map(({ name, nameUrdu, finishTag }) => ({ name, nameUrdu, finishTag }));
     const famLabel = lockedFamily.urduName
       ? `"${lockedFamily.name}" (${lockedFamily.urduName})`
       : `"${lockedFamily.name}"`;
@@ -74,14 +83,18 @@ export function buildMetadataPrompt(
 CONTEXT
 - This moulding is a new colour/finish variant inside the ALREADY SELECTED family: ${famLabel}.
 - Do NOT include or suggest "familyName" or "familyNameUrdu" — the family is already locked.
+- Existing names in this family (reference data only): ${JSON.stringify(siblings)}
+- Follow the family naming style. Choose distinct English and Urdu names and a distinct finishTag. Avoid duplicates even with different capitalization.
 
 TASK
-Return exactly ONE JSON object with these seven fields, no extra keys and no commentary.
+Return exactly ONE JSON object with these nine fields, no extra keys and no commentary.
 
 FIELD GUIDE
 - "name": Marketing name for this exact moulding in Title Case English, e.g. "Woven Gold Tile". Base it on the carving pattern and the colour/finish you can see.
 - "nameUrdu": The same name rendered naturally in Urdu script, e.g. "بُناوٹ سونہری ٹائل".
 - "finishTag": Short colour/finish label, Title Case English, max 3 words, e.g. "Woven Gold", "Antique Bronze".
+- "accentHex": Main finish midtone as #RRGGBB. For two colours use the base colour here. Ignore the photo background, shadows and glare.
+- "secondaryAccentHex": Second distinct finish as #RRGGBB (e.g. "#B88C42" for gold ornament on a black base). Use null for one finish, including tonal variations.
 - "subtitle": One evocative sentence (max 120 characters) for a heritage framing catalogue.
 - "sku": Suggested internal SKU, uppercase, no spaces, max 12 characters, in the style "ZZ26A-GL".
 - "faceWidthMm": Your best estimate of the visible moulding face width as a whole number of millimetres (integer, 20-120).
@@ -98,6 +111,8 @@ For a gold moulding in the "Woven Tile" family, the correct output is:
   "name": "Woven Gold Tile",
   "nameUrdu": "بُناوٹ سونہری ٹائل",
   "finishTag": "Woven Gold",
+  "accentHex": "#B88C42",
+  "secondaryAccentHex": null,
   "subtitle": "Hand-finished woven texture in warm antique gold for heritage portraits.",
   "sku": "ZZ26A-GL",
   "faceWidthMm": 44,
@@ -123,6 +138,8 @@ export interface MouldingMetadata {
   familyName: string;
   familyNameUrdu: string;
   finishTag: string;
+  accentHex?: string;
+  secondaryAccentHex?: string | null;
   subtitle: string;
   sku: string;
   faceWidthMm: number | null;
@@ -139,6 +156,8 @@ const METADATA_FIELDS = new Set([
   "familyName",
   "familyNameUrdu",
   "finishTag",
+  "accentHex",
+  "secondaryAccentHex",
   "subtitle",
   "sku",
   "faceWidthMm",
@@ -196,7 +215,19 @@ export function parseMouldingMetadata(raw: string): MouldingMetadataResult {
     if (Number.isFinite(n)) profileDepthMm = Math.max(1, Math.min(200, n));
   }
 
+  const accent = typeof parsed.accentHex === "string" ? parsed.accentHex.trim() : "";
+  if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) {
+    return { ok: false, error: "Use a six-digit accentHex such as #B88C42 or omit it for automatic sampling." };
+  }
+
+  const second = parsed.secondaryAccentHex;
+  if (second != null && (typeof second !== "string" || !/^#[0-9a-f]{6}$/i.test(second.trim()))) {
+    return { ok: false, error: "Use a six-digit secondaryAccentHex such as #B88C42 or null for one colour." };
+  }
+
   const value: MouldingMetadata = {
+    accentHex: accent || undefined,
+    secondaryAccentHex: typeof second === "string" ? second.trim() : second,
     name: str(parsed.name, 120),
     nameUrdu: str(parsed.nameUrdu, 120),
     familyName: str(parsed.familyName, 80),

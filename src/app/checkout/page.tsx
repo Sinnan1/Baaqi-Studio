@@ -1,5 +1,6 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1053,7 +1054,7 @@ export default function CheckoutPage() {
                           aria-hidden="true"
                           className="w-6 h-6 rounded-full border border-white/70"
                           style={{
-                            backgroundColor: item.accentHex || "#7b5a34",
+                            background: finishBackground(item),
                           }}
                         />
                       )}

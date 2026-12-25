@@ -1,5 +1,6 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import NextImage from "next/image";
 import Link from "next/link";
@@ -288,6 +289,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
       artworkPreviewUrl: mode === "framed" ? upload?.previewUrl ?? null : null,
       composition: print?.composition,
       accentHex: skin.accentHex,
+      secondaryAccentHex: skin.secondaryAccentHex,
     });
     setBagError(!savedBag);
     if (!savedBag) return;
@@ -452,7 +454,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                   title={variant.finishTag + (isSkinInStock(variant) ? "" : " (Sold out)")}
                   aria-pressed={variant.id === skin.id}
                   onClick={() => selectSkinByIdx(skins.findIndex((item) => item.id === variant.id))}>
-                  <span style={{ backgroundColor: variant.accentHex }} />
+                  <span style={{ background: finishBackground(variant) }} />
                 </button>
               ))}
             </div>
@@ -914,7 +916,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
                   <span
                     aria-hidden="true"
                     className="w-7 h-7 rounded-full border border-white/70"
-                    style={{ backgroundColor: skin.accentHex || "#7b5a34" }}
+                    style={{ background: finishBackground(skin) }}
                   />
                 )}
               </div>

@@ -11,6 +11,7 @@ export interface FrameCanvasProps {
   mode: ProductMode;
   artworkSrc?: string | null;
   artworkCrop?: ReturnType<typeof resolvePrintCrop>["pixels"];
+  onPreviewState?: (state: "loading" | "ready" | "error") => void;
   showDepthLight?: boolean;
   showGlassSheen?: boolean;
   lightStrength?: number;
@@ -159,7 +160,7 @@ function drawLinenBacking(
   ctx.restore();
 }
 
-function useFrameImages({ skin, mode, artworkSrc, showDepthLight = true }: FrameCanvasProps) {
+function useFrameImages({ skin, mode, artworkSrc, onPreviewState, showDepthLight = true }: FrameCanvasProps) {
   const [loaded, setLoaded] = useState<{
     profile: FrameSkin;
     rail: HTMLImageElement | null;
@@ -170,6 +171,7 @@ function useFrameImages({ skin, mode, artworkSrc, showDepthLight = true }: Frame
   useEffect(() => {
     let cancelled = false;
     const tasks: Promise<void>[] = [];
+    onPreviewState?.("loading");
     let railImg: HTMLImageElement | null = null;
     let depthImg: HTMLImageElement | null = null;
     let artImg: HTMLImageElement | null = null;
@@ -205,13 +207,14 @@ function useFrameImages({ skin, mode, artworkSrc, showDepthLight = true }: Frame
     Promise.all(tasks).then(() => {
       if (!cancelled) {
         setLoaded({ profile: skin, rail: railImg, depth: depthImg, art: artImg });
+        onPreviewState?.(railImg ? "ready" : "error");
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [skin, mode, artworkSrc, showDepthLight]);
+  }, [skin, mode, artworkSrc, showDepthLight, onPreviewState]);
 
   return loaded;
 }

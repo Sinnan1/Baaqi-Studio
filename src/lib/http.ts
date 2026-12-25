@@ -49,6 +49,16 @@ export function handleApiError(error: unknown) {
   if (prismaCode === "P2025") {
     return jsonError("Record not found.", 404);
   }
+  if (prismaCode === "P2028" && error instanceof Error && /expired|timeout/i.test(error.message)) {
+    return jsonError("The database took too long and cancelled the transaction. Wait a moment and try again.", 503);
+  }
+  if (["P1001", "P1002", "P1017", "P2024"].includes(prismaCode ?? "")) {
+    return jsonError("Database connection interrupted. Check the service connection and retry.", 503);
+  }
+  if (prismaCode === "P2022" || (error instanceof Error && error.name === "PrismaClientValidationError" && error.message.includes("Unknown argument"))) {
+    console.error("[api] Database schema mismatch", error);
+    return jsonError("The server does not recognise a database field. Ask the site administrator to check migrations, regenerate Prisma and restart the app.", 500);
+  }
   console.error("[api] Unhandled error:", error);
   return jsonError("Something went wrong. Please try again.", 500);
 }

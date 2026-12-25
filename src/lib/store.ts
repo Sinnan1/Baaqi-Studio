@@ -51,6 +51,7 @@ export interface BagItem {
   composition?: BagComposition;
   /** Swatch colour for compact empty-frame previews. */
   accentHex?: string;
+  secondaryAccentHex?: string | null;
 }
 
 const BAG_KEY = "frame_atelier_bag_v2";

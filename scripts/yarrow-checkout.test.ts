@@ -43,7 +43,7 @@ test("partner quotes, reservations and payment verification in disposable Postgr
   try {
     for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
       "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment", "20261227000100_partner_events", "20261228000100_partner_activity", "20261229000100_partner_client_names",
-      "20261230000100_order_events", "20261231000100_studio_settings"]) {
+      "20261230000100_order_events", "20261231000100_studio_settings", "20270101000100_secondary_accent"]) {
       await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
     }
     // Exercise the slow order commit on disposable Postgres only.

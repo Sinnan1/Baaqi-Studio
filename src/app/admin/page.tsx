@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/admin/AdminShell";
+import LaunchChecklist from "@/components/admin/LaunchChecklist";
 
 import { ORDER_STATUS_LABELS, type AdminOrderDTO } from "@/lib/order-types";
 import type { Report } from "@/lib/partner-report";
@@ -65,6 +66,7 @@ export default function AdminDashboardPage() {
   ] as const;
 
   return <AdminShell heading="Dashboard" actions={<Link href="/admin/orders?status=REVIEW" className="rounded-lg border border-black/15 px-4 py-3 bg-white">Review flagged prints →</Link>}>
+    <LaunchChecklist />
     {(error || (sales?.days===days && !stats)) && <p role="alert">Some dashboard data is unavailable. <button className="underline" onClick={()=>retry(n=>n+1)}>Retry</button></p>}
     <section>
       <h2 className="text-lg font-bold mb-3">Work queue</h2>
