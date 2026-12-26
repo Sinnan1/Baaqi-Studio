@@ -1,6 +1,5 @@
 import SiteHeader from "@/components/SiteHeader";
 import { getCatalogSafe } from "@/lib/catalog";
-import { SAMPLE_ARTWORKS } from "@/lib/frames";
 import WallSets from "./WallSets";
 import { supportsWallSet } from "@/lib/sets/layout";
 
@@ -10,14 +9,15 @@ export const metadata = {
 };
 
 export default async function SetsPage() {
-  const { skins, sizes, samples } = await getCatalogSafe();
-  // Seeded media can also appear under versioned /api/media URLs.
-  const bySlug = new Map(SAMPLE_ARTWORKS.map(sample => [sample.slug, sample.src]));
-  bySlug.set("portrait", "/samples/portrait.jpg");
-  for (const sample of samples) {
-    if (!bySlug.has(sample.slug)) bySlug.set(sample.slug, sample.src);
-  }
-  const photos = [...new Set(bySlug.values())];
+  const { skins, sizes } = await getCatalogSafe();
+  const photos = [
+    "/samples/sets/maxim-kovalev-77351469-8647264.webp",
+    "/samples/sets/filirovska-8128846.webp",
+    "/samples/sets/lukas-rodriguez-1845331-5241395.webp",
+    "/samples/sets/le-john-75311609-10016635.webp",
+    "/samples/sets/chris-clark-1933184-5604853.webp",
+    "/samples/sets/eva-bronzini-6569195.webp",
+  ];
   return <>
     <SiteHeader hideCta />
     <WallSets skins={skins.filter(supportsWallSet)} sizes={sizes} photos={photos} />
