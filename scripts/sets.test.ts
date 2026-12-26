@@ -14,7 +14,7 @@ test("every bundled wall fits the hanging band at actual scale", () => {
           const { x, y, w, h, size } = frame;
           assert.equal(Math.min(w, h), size.innerWidthMm + 2 * skin.faceWidthMm);
           assert.equal(Math.max(w, h), size.innerHeightMm + 2 * skin.faceWidthMm);
-          assert.ok(x >= room.margin && x + w <= room.width - room.margin);
+          assert.ok(x >= room.plantClearance && x + w <= room.width - room.margin);
           assert.ok(y >= room.top && y + h <= room.bottom);
           for (const other of wall.frames.slice(index + 1)) {
             assert.ok(x + w + 50 <= other.x || y + h + 50 <= other.y ||
@@ -34,7 +34,7 @@ test("unavailable and oversized frames are excluded", () => {
 });
 
 import { analyze, type Photo } from "../src/lib/sets/analyze";
-import { curate, nextDesign, retained, minRetention } from "../src/lib/sets/curator";
+import { curate, nextDesign } from "../src/lib/sets/curator";
 
 function photo(width: number, height: number): Photo {
   return { src: "", width, height, light: .5, contrast: .2, saturation: .2, warmth: .1 };
@@ -49,14 +49,14 @@ test("pixel analysis distinguishes warm, cool, neutral and contrast", () => {
   assert.ok(bw.contrast > .49 && warm.contrast < .01);
 });
 
-test("choose matching openings and preserve extreme aspect ratios", () => {
+test("choose matching openings without automatic letterboxing", () => {
   const walls = arrangements(DEFAULT_FRAME_SKINS[0], FRAME_SIZES, 2);
   const pair = [photo(4200,2970), photo(2970,4200)];
   const [first] = curate(walls, pair);
   assert.ok(first.wall.pattern === "PL" || first.wall.pattern === "LP");
   assert.ok(!first.fit.includes(true));
   const wide = curate(walls, [photo(5000,300), pair[1]])[0];
-  assert.equal(wide.fit[wide.order.indexOf(0)], true);
+  assert.equal(wide.fit[wide.order.indexOf(0)], false);
 });
 
 test("each shuffle respects the quality band, recent history and unique photo assignments", () => {
@@ -70,8 +70,8 @@ test("each shuffle respects the quality band, recent history and unique photo as
       assert.ok(Number.isFinite(d.score));
       d.order.forEach((id, i) => {
         const p = photos[id], f = d.wall.frames[i];
-        const inset = 2 * (d.wall.skin.faceWidthMm + d.border);
-        assert.equal(d.fit[i], retained(p.width / p.height, (f.w - inset) / (f.h - inset)) < minRetention);
+        assert.equal(d.fit[i], false);
+        assert.equal(p.width > p.height, f.w > f.h);
       });
     }
     const recent = [ranked[0]];
@@ -96,4 +96,23 @@ test("warmth and contrast guide the automatic finish and border", () => {
   assert.equal(a.wall.skin, warm);
   assert.equal(b.wall.skin, cool);
   assert.ok(a.border < b.border);
+});
+
+test("every portrait and landscape mix has safe uniform shuffle options", () => {
+  for (let count = 2; count <= 6; count++) {
+    const walls = DEFAULT_FRAME_SKINS.flatMap(s => arrangements(s, FRAME_SIZES, count));
+    for (let wide = 0; wide <= count; wide++) {
+      const images = Array.from({length:count}, (_, i) => i < wide ? photo(3000, 1800) : photo(1700, 2600));
+      const ranked = curate(walls, images);
+      assert.ok(ranked.length, count + " photos, " + wide + " landscapes");
+      for (const d of ranked) {
+        d.wall.frames.forEach((f, i) => {
+          assert.equal(f.w > f.h, d.order[i] < wide);
+          assert.equal(d.fit[i], false);
+          assert.equal(f.border ?? d.border, d.border);
+          assert.ok(f.x >= room.plantClearance);
+        });
+      }
+    }
+  }
 });

@@ -1,6 +1,10 @@
 import { isSizeInStockForSkin, type FrameSkin, type FrameSizeSpec } from "../frames";
 
-export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120 };
+export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120, plantClearance: 650 };
+// The foliage reaches roughly 600 mm from the left edge of the Lahore scene.
+export function wallLeft(width: number) {
+  return Math.max(room.plantClearance, (room.width - width) / 2);
+}
 export type Placement = { x: number; y: number; w: number; h: number; size: FrameSizeSpec; skin?: FrameSkin; border?: number; zoom?: number; focusX?: number; focusY?: number };
 export type Wall = { frames: Placement[]; width: number; height: number; skin: FrameSkin; pattern: string; name: string };
 
@@ -9,9 +13,9 @@ export type Wall = { frames: Placement[]; width: number; height: number; skin: F
 const patterns: Record<number, Record<string, string>> = {
   2: { PP: "The Pair", LL: "The Panorama", PL: "The Duet", LP: "The Duet", S: "The Stack" },
   3: { PPP: "The Triptych", LLL: "The Horizon", pLp: "The Centrepiece", lPl: "The Portrait", PS: "The Salon", SP: "The Salon", pPp: "The Feature" },
-  4: { SS: "The Quartet", DD: "The Grid", PPPP: "The Line", PSp: "The Folio", pSP: "The Folio", PLLP: "The Passage", LLLL: "The Horizon" },
-  5: { SPS: "The Heirloom", SLS: "The Vista", DPD: "The Collection", ppPpp: "The Procession", PSPL: "The Salon", LPSP: "The Salon", LLLLL: "The Horizon" },
-  6: { SSS: "The Archive", DDD: "The Gallery", PSSP: "The Library", LDDL: "The Album", SPPS: "The Double Portrait", PPPPPP: "The Line", LLLLLL: "The Horizon" },
+  4: { PLPP: "The Accent", PSL: "The Corner", LSP: "The Corner", SS: "The Quartet", DD: "The Grid", PPPP: "The Line", PSp: "The Folio", pSP: "The Folio", PLLP: "The Passage", LLLL: "The Horizon" },
+  5: { DLD: "The Centrepiece", PPSP: "The Folio", SPS: "The Heirloom", SLS: "The Vista", DPD: "The Collection", ppPpp: "The Procession", PSPL: "The Salon", LPSP: "The Salon", LLLLL: "The Horizon" },
+  6: { DPLD: "The Centrepiece", DSPL: "The Salon", LPSD: "The Salon", SPSL: "The Vista", LSPS: "The Vista", SSS: "The Archive", DDD: "The Gallery", PSSP: "The Library", LDDL: "The Album", SPPS: "The Double Portrait", PPPPPP: "The Line", LLLLLL: "The Horizon" },
 };
 
 export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: number): Wall[] {
@@ -47,9 +51,9 @@ export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: num
         width += w + gap;
       }
       width -= gap;
-      if (frames.length !== count || height > maxH || width > room.width - 2 * room.margin) continue;
+      if (frames.length !== count || height > maxH || wallLeft(width) + width > room.width - room.margin) continue;
       for (const f of frames) {
-        f.x += (room.width - width) / 2;
+        f.x += wallLeft(width);
         f.y += room.bottom - height / 2;
       }
       walls.push({ frames, width, height, skin, pattern, name });

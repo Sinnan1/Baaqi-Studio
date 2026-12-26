@@ -1,5 +1,5 @@
 import type { Photo } from "./analyze";
-import { room, type Wall } from "./layout";
+import { type Wall } from "./layout";
 
 export const borders = [0, 10, 15, 25] as const;
 export type Design = { wall: Wall; border: number; order: number[]; score: number; fit: boolean[] };
@@ -40,46 +40,48 @@ export function curate(walls: Wall[], photos: Photo[]): Design[] {
   const designs: Design[] = [];
   for (const wall of walls) {
     if (wall.frames.length !== photos.length) continue;
+    const landscape = wall.frames.filter(f => f.w > f.h).length;
+    const required = photos.filter(p => p.width > p.height).length;
+    const square = photos.filter(p => p.width === p.height).length;
+    if (landscape < required || landscape > required + square) continue;
+    const center = wall.frames[0].x + wall.width / 2;
     for (const border of borders) {
       const inset = 2 * (wall.skin.faceWidthMm + border);
       if (wall.frames.some(f => Math.min(f.w, f.h) - inset < 65)) continue;
       const slots = wall.frames.map(f => {
         const w = f.w - inset, h = f.h - inset;
-        const offset = (f.x + f.w / 2 - room.width / 2) / wall.width;
+        const offset = (f.x + f.w / 2 - center) / wall.width;
         return photos.map(p => {
           const fraction = retained(p.width / p.height, w / h);
-          // Preserve the entire image on white paper if cover would cut too much.
-          const fit = fraction < minRetention;
-          const dpi = 25.4 * (fit ? Math.max : Math.min)(p.width / w, p.height / h);
+          const incompatible = (p.width - p.height) * (w - h) < 0;
+          const dpi = 25.4 * Math.min(p.width / w, p.height / h);
           const weight = (.4 + 1 - p.light + p.contrast) * f.w * f.h / (wall.width * wall.height);
-          const cost = (1 - fraction) * 48 + (fit ? 7 : 0)
+          const cost = incompatible ? Infinity : (1 - fraction) * 48 + (fraction < minRetention ? 12 : 0)
             + Math.max(0, 180 - dpi) / 10;
-          return { fit, cost, moment: offset * weight };
+          return { cost, moment: offset * weight };
         });
       });
       let best = Infinity, order = orders[0];
       const penalties: number[] = [];
       for (const candidate of orders) {
-        let cost = 0, moment = 0;
+        let cost = 0, moment = 0, worst = 0;
         for (let i = 0; i < candidate.length; i++) {
           const pair = slots[i][candidate[i]];
           cost += pair.cost;
+          worst = Math.max(worst, pair.cost);
           moment += pair.moment;
         }
-        const penalty = cost / photos.length + Math.abs(moment) * 50;
+        const penalty = .6 * cost / photos.length + .4 * worst + Math.abs(moment) * 50;
         penalties.push(penalty);
         if (penalty < best) {
           best = penalty;
           order = candidate;
         }
       }
+      if (!Number.isFinite(best)) continue;
       const base = finishScore(wall, photos, border);
       function add(placement: number[], cost: number) {
-        const fit = placement.map((id, i) => slots[i][id].fit);
-        // When a photograph needs extra paper, prefer a deliberate border
-        // across the entire set to isolated white bands on a single print.
-        const paper = fit.includes(true) && border === 0 ? 5 : 0;
-        designs.push({ wall, border, order: placement, score: base - cost - paper, fit });
+        designs.push({ wall, border, order: placement, score: base - cost, fit: placement.map(() => false) });
       }
       add(order, best);
       // Favor a genuinely different placement within three points of best.

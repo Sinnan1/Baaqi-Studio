@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type CatalogData, isSizeInStockForSkin } from "@/lib/frames";
 import { addBagSet, getBag } from "@/lib/store";
 import type { Photo } from "@/lib/sets/analyze";
-import { borders, type Design } from "@/lib/sets/curator";
+import { borders, retained, minRetention, type Design } from "@/lib/sets/curator";
 import { approvalInput, editFrame, makeLine, priceOf, type Upload } from "@/lib/sets/shop";
 import styles from "./sets.module.css";
 
@@ -25,12 +25,13 @@ async function uploadPhoto(file: File) {
 }
 
 type Props = Pick<CatalogData, "skins" | "sizes"> & {
+  selected: number; select: (i: number) => void;
   design: Design; items: Photo[]; change: (d: Design) => void;
   busy: boolean; setBusy: (value: boolean) => void; ready: boolean;
 };
 
-export default function SetShop({ design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
-  const [index, setIndex] = useState(0);
+export default function SetShop({ selected, select, design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
+  const index = Math.max(selected, 0);
   const [reviewed, setReviewed] = useState<Design>();
   const [added, setAdded] = useState<Design>();
   const [message, setMessage] = useState("");
@@ -45,6 +46,11 @@ export default function SetShop({ design, items, change, busy, setBusy, ready, s
     const ppi = 25.4 * scale * density / (fit[i] ? 1 : f.zoom ?? 1);
     return ppi < 150 ? [i + 1] : [];
   }) : [];
+  const heavyCrop = items.length && wall.frames.some((f, i) => {
+    const p = items[order[i]];
+    const inset = 2 * ((f.skin ?? wall.skin).faceWidthMm + (f.border ?? design.border));
+    return !fit[i] && retained(p.width / p.height, (f.w - inset) / (f.h - inset)) < minRetention;
+  });
   const total = wall.frames.reduce((sum, f) => sum + priceOf(design, f), 0);
 
   async function purchase() {
@@ -83,17 +89,19 @@ export default function SetShop({ design, items, change, busy, setBusy, ready, s
   return <div className={styles.shop}>
     <div className={styles.caption}><strong>{order.length} framed prints</strong><strong>{money(total)}</strong></div>
     {items.length > 0 && <>
-      <details>
-        <summary>Edit individual frames</summary>
+      <button className={styles.editToggle} onClick={() => select(selected < 0 ? 0 : -1)}>
+        {selected < 0 ? "Edit individual frames" : "Done editing · Frame " + (index + 1)}
+      </button>
+      {selected >= 0 && <div className={styles.editor}>
         <div className={styles.row}>{order.map((_, i) =>
-          <button key={i} aria-pressed={index === i} onClick={() => setIndex(i)}>{i+1}</button>)}</div>
-        <p>Numbered by column from the left, top to bottom. {money(priceOf(design, frame))}</p>
+          <button key={i} aria-pressed={index === i} onClick={() => select(i)}>{i+1}</button>)}</div>
+        <p>Frame {index + 1} · {money(priceOf(design, frame))}</p>
         <label>Photograph<select value={order[index]} onChange={e => {
           const other = order.indexOf(Number(e.target.value));
           const swapped = [...order];
           [swapped[index], swapped[other]] = [order[other], order[index]];
           const next = [...fit];
-          next[index] = next[other] = true;
+          next[index] = next[other] = false;
           change({ ...design, order: swapped, fit: next });
         }}>{items.map((p,i) => <option key={i} value={i}>{i + 1} · {p.file?.name}</option>)}</select></label>
         <label>Frame finish<select value={skin.id} onChange={e =>
@@ -120,18 +128,19 @@ export default function SetShop({ design, items, change, busy, setBusy, ready, s
               value={frame[key] ?? (key === "zoom" ? 1 : .5)}
               onChange={e => change(editFrame(design, index, { [key]: Number(e.target.value) })!)} />
           </label>)}
-        <p>Shuffle or choose a new wall treatment to replace individual edits.</p>
-      </details>
-      {lowResolution.length > 0 && <p className="text-[var(--accent)]">Low resolution on frame {lowResolution.join(", ")}.
-        Try a smaller print or less zoom. The workshop will review low-resolution prints.</p>}
+      </div>}
+      {selected < 0 && <>
+      {!!heavyCrop && <p>Check tight crops before approving.</p>}
+      {lowResolution.length > 0 && <p className="text-[var(--accent)]">Low resolution · Workshop review for {lowResolution.join(", ")}.</p>}
       {added === design ? <Link href="/checkout">Set added · Go to checkout →</Link> : <>
         <label><input type="checkbox" checked={reviewed === design}
-          onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve the placement, crops and borders for all {order.length} prints.</label>
+          onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve all {order.length} placements, crops and borders.</label>
         <button className={styles.buy} disabled={busy || !ready || reviewed !== design} onClick={purchase}>
           {busy ? "Preparing prints…" : "Add set to bag · " + money(total)}
         </button>
       </>}
       <p role="status">{message}</p>
+      </>}
     </>}
   </div>;
 }

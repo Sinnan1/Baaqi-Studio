@@ -13,7 +13,7 @@ import styles from "./sets.module.css";
 
 type Scene = { wall: Wall; pictures: HTMLCanvasElement[] };
 
-function Stage({ design, photos, onReady }: { design: Design; photos: string[]; onReady: (d: Design) => void }) {
+function Stage({ design, photos, onReady, selected, select }: { selected: number; select?: (i: number) => void; design: Design; photos: string[]; onReady: (d: Design) => void }) {
   const { wall, border } = design;
   const canvas = useRef<HTMLCanvasElement>(null);
   const previous = useRef<Scene | null>(null);
@@ -50,13 +50,17 @@ function Stage({ design, photos, onReady }: { design: Design; photos: string[]; 
           const y = from.y + (to.y - from.y) * t;
           const w = from.w + (to.w - from.w) * t;
           const h = from.h + (to.h - from.h) * t;
+          // Crossfade at native proportions when the slot changes orientation.
+          const turns = old && next && (old.w > old.h) !== (next.w > next.h);
           if (last && old && t < 1) {
-            ctx.globalAlpha = next ? 1 : 1 - t;
-            ctx.drawImage(last.pictures[i], x, y, w, h);
+            ctx.globalAlpha = next && !turns ? 1 : 1 - t;
+            if (turns) ctx.drawImage(last.pictures[i], old.x, old.y, old.w, old.h);
+            else ctx.drawImage(last.pictures[i], x, y, w, h);
           }
           if (next) {
             ctx.globalAlpha = t;
-            ctx.drawImage(pictures[i], x, y, w, h);
+            if (turns) ctx.drawImage(pictures[i], next.x, next.y, next.w, next.h);
+            else ctx.drawImage(pictures[i], x, y, w, h);
           }
         }
         if (p < 1) animation = requestAnimationFrame(draw);
@@ -74,6 +78,11 @@ function Stage({ design, photos, onReady }: { design: Design; photos: string[]; 
     <canvas ref={canvas} width={room.width} height={room.height} hidden={error}
       style={{ filter: "drop-shadow(1px 3px 2px #27170d66) drop-shadow(2px 6px 6px #29160b38)" }}
       aria-label={wall.frames.length + " " + wall.skin.name + " frames above the console"} role="img" />
+    {ready && !error && select && wall.frames.map((f, i) =>
+      <button key={i} className={styles.hit} aria-label={"Edit frame " + (i+1)}
+        aria-pressed={selected === i} onClick={() => select(i)}
+        style={{ left: 100*f.x/room.width+"%", top: 100*f.y/room.height+"%",
+          width: 100*f.w/room.width+"%", height: 100*f.h/room.height+"%" }} />)}
     {!ready && !error && <p role="status">Arranging the wall…</p>}
     {error && <p role="alert">Preview unavailable. Try another moulding or shuffle.</p>}
   </div>;
@@ -139,7 +148,7 @@ export default function WallSets(props: Props) {
     }
   }
 
-  const controls = <div className={styles.upload}>
+  const controls = (active: number, pick: (photo: number) => void) => <div className={styles.upload}>
     {!items.length && <fieldset><legend>Curated editions</legend>
       <div className={styles.editions}>
         <button disabled={!!progress} aria-pressed={!edition} onClick={() => {
@@ -161,9 +170,13 @@ export default function WallSets(props: Props) {
         void select(files);
       }} />
     {items.length > 0 && <div className={styles.tray}>
-      {items.map((photo, i) => <button key={i} type="button" disabled={!!progress}
-        aria-label={"Remove photo " + (i + 1)} style={{ backgroundImage: "url(" + photo.src + ")" }}
-        onClick={() => update(items.filter((_, j) => i !== j))}>×</button>)}
+      {items.map((photo, i) => <div key={i} className={styles.thumb}>
+        <button disabled={!!progress || items.length < 2} aria-pressed={active === i}
+          aria-label={"Edit photo " + (i+1)} onClick={() => pick(i)}
+          style={{ backgroundImage: "url(" + photo.src + ")" }}/>
+        <button disabled={!!progress} aria-label={"Remove photo " + (i + 1)}
+          onClick={() => update(items.filter((_, j) => i !== j))}>×</button>
+      </div>)}
     </div>}
     <div className={styles.actions}>
       {items.length < 6 && <button className={styles.choose} disabled={!!progress} onClick={() => picker.current?.click()}>
@@ -172,7 +185,7 @@ export default function WallSets(props: Props) {
       {!!items.length && <button disabled={!!progress} onClick={() => update([])}>Use samples</button>}
     </div>
     <p role="status">{progress || (items.length === 1 ? "Add one more photo to curate your wall." :
-      items.length ? "Photos upload for printing when you add the set to your bag." : "JPG, PNG or WebP · Up to 30 MB each")}</p>
+      items.length ? "Photos upload at Add to Bag." : "JPG, PNG or WebP · Up to 30 MB each")}</p>
     {error && <p role="alert">{error}</p>}
   </div>;
 
@@ -183,17 +196,18 @@ export default function WallSets(props: Props) {
 
 function Workspace({ walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"> & {
   edition?: Edition; busy: boolean; setBusy: (v: boolean) => void; reading: boolean;
-  walls: Wall[]; items: Photo[]; photos: string[]; controls: React.ReactNode;
+  walls: Wall[]; items: Photo[]; photos: string[]; controls: (active: number, pick: (photo: number) => void) => React.ReactNode;
 }) {
   const sources = useMemo(() => items.length ? items.map(p => p.src) : photos, [items, photos]);
   const designs = useMemo(() => items.length ? curate(walls, items) : samples(walls), [walls, items]);
+  const [selected, select] = useState(-1);
   const [history, setHistory] = useState<Design[]>([]);
   const [saved, setSaved] = useState<Design[]>([]);
   const [skin, setSkin] = useState("");
   const [border, setBorder] = useState<number | null>(null);
   const [layout, setLayout] = useState("");
   const [notice, setNotice] = useState("");
-  const options = useMemo(() => Array.from(new Set(walls.map(w => w.skin))), [walls]);
+  const options = useMemo(() => Array.from(new Set(designs.map(d => d.wall.skin))), [designs]);
   const choices = designs.filter(d => (!skin || d.wall.skin.slug === skin)
     && (border === null || d.border === border) && (!layout || d.wall.pattern === layout));
   const [rendered, setRendered] = useState<Design>();
@@ -212,10 +226,10 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
     show(design);
   }
   const favorite = saved.indexOf(current);
-  return <main className={styles.workspace} inert={busy} aria-busy={busy}>
+  return <main className={styles.workspace} data-photos={items.length || undefined} data-editing={selected >= 0 || undefined} inert={busy} aria-busy={busy}>
     <section>
       {wall ? <>
-        <Stage design={current} photos={sources} onReady={setRendered} />
+        <Stage selected={selected} select={items.length ? select : undefined} design={current} photos={sources} onReady={setRendered} />
         <div className={styles.wallBar}>
         <div className={styles.caption} aria-live="polite">
           <em>{wall.name}</em>
@@ -236,10 +250,10 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
     </section>
     <section className={styles.panel}>
       <h1>Wall Sets</h1>
-      {controls}
+      {controls(current?.order[selected] ?? -1, photo => select(current?.order.indexOf(photo) ?? -1))}
       {wall && <>
-        <SetShop design={current} items={items} busy={busy} setBusy={setBusy} ready={!reading && rendered === current}
-          sizes={sizes} skins={skins} change={show} />
+
+        {selected < 0 && <>
         <button className={styles.shuffle} onClick={() => show(nextDesign(choices, history.length ? history.slice(0, 8) : [current]))}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
             <path d="M3 6h2c6 0 7 12 13 12h3m-4-4 4 4-4 4M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-4-4 4 4-4 4"/>
@@ -270,12 +284,15 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
             return <button key={mm ?? "auto"} disabled={!choice} aria-pressed={mm === border}
               onClick={() => { setBorder(mm); show(choice); }}>{mm === null ? "Auto" : mm ? mm + " mm" : "None"}</button>;
           })}</div>
-          {current.fit.includes(true) && <p>Extra white space keeps wide or tall photos uncropped.</p>}
+
         </fieldset>
         {!!saved.length && <fieldset><legend>Saved looks · current photos only</legend>
           <div className={styles.actions}>{saved.map((design, i) =>
             <button key={i} onClick={() => restore(design)}>{i + 1} · {design.wall.name}</button>)}</div>
         </fieldset>}
+        </>}
+        <SetShop selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
+          ready={!reading && rendered === current} sizes={sizes} skins={skins} change={show} />
         <Link href={"/studio?moulding=" + encodeURIComponent(wall.skin.slug)}>Try this moulding in Studio →</Link>
       </>}
     </section>

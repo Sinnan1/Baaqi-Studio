@@ -2,7 +2,7 @@ import { createCrop } from "../crop";
 import { getSkinSizePrice, isSizeInStockForSkin } from "../frames";
 import type { BagItem } from "../store";
 import { borders, type Design } from "./curator";
-import { room, type Placement } from "./layout";
+import { room, wallLeft, type Placement } from "./layout";
 import { imageArea, type Composition, type WallLine } from "./line";
 
 export function priceOf(design: Design, frame: Placement) {
@@ -37,9 +37,9 @@ export function editFrame(design: Design, index: number, patch: Partial<Placemen
     height = Math.max(height, stack);
   }
   width -= 50;
-  if (width > room.width - 2 * room.margin || height > room.bottom - room.top) return null;
+  if (wallLeft(width) + width > room.width - room.margin || height > room.bottom - room.top) return null;
   for (const f of frames) {
-    f.x += (room.width - width) / 2;
+    f.x += wallLeft(width);
     f.y += room.bottom - height / 2;
   }
   return { ...design, wall: { ...wall, frames, width, height } };
