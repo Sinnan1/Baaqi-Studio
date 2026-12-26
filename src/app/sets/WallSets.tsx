@@ -1,5 +1,6 @@
 "use client";
 
+import SetShop from "./SetShop";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import FrameSwatch from "@/components/FrameSwatch";
@@ -12,7 +13,7 @@ import styles from "./sets.module.css";
 
 type Scene = { wall: Wall; pictures: HTMLCanvasElement[] };
 
-function Stage({ design, photos }: { design: Design; photos: string[] }) {
+function Stage({ design, photos, onReady }: { design: Design; photos: string[]; onReady: (d: Design) => void }) {
   const { wall, border } = design;
   const canvas = useRef<HTMLCanvasElement>(null);
   const previous = useRef<Scene | null>(null);
@@ -23,16 +24,19 @@ function Stage({ design, photos }: { design: Design; photos: string[] }) {
     let animation = 0;
     const urls = design.order.map(i => photos[i % photos.length]);
     const assets = new Map([...new Set(urls)].map(url => [url, loadImage(url)]));
-    Promise.all([loadImage(wall.skin.railUrl), ...urls.map(url => assets.get(url)!)]).then(([rail, ...images]) => {
+    const skins = wall.frames.map(frame => frame.skin ?? wall.skin);
+    const rails = new Map([...new Set(skins.map(s => s.railUrl))].map(url => [url, loadImage(url)]));
+    Promise.all([Promise.all(skins.map(s => rails.get(s.railUrl)!)),
+      Promise.all(urls.map(url => assets.get(url)!))]).then(([textures, images]) => {
       if (stopped) return;
       setError(false);
       setReady(true);
       const ctx = canvas.current!.getContext("2d")!;
-      const pictures = wall.frames.map((frame, i) => paintFrame(frame, wall.skin, rail, images[i],
-        border, design.order[i] >= photos.length ? .72 : 0, design.fit[i]));
+      const pictures = wall.frames.map((frame, i) => paintFrame(frame, skins[i], textures[i], images[i],
+        frame.border ?? border, design.order[i] >= photos.length ? .72 : 0, design.fit[i]));
       const last = previous.current;
       const start = performance.now();
-      const instant = !last || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const instant = !last || last.wall.pattern === wall.pattern && wall.frames.some(f => f.zoom || f.focusX != null || f.focusY != null) || matchMedia("(prefers-reduced-motion: reduce)").matches;
       function draw(now: number) {
         const p = instant ? 1 : Math.min(1, Math.max(0, (now - start) / 520));
         const t = p * p * (3 - 2 * p);
@@ -56,12 +60,15 @@ function Stage({ design, photos }: { design: Design; photos: string[] }) {
           }
         }
         if (p < 1) animation = requestAnimationFrame(draw);
-        else previous.current = { wall, pictures };
+        else {
+          previous.current = { wall, pictures };
+          onReady(design);
+        }
       }
       draw(start);
     }).catch(() => { if (!stopped) setError(true); });
     return () => { stopped = true; cancelAnimationFrame(animation); };
-  }, [design, wall, photos, border]);
+  }, [design, wall, photos, border, onReady]);
 
   return <div className={styles.scene}>
     <canvas ref={canvas} width={room.width} height={room.height} hidden={error}
@@ -76,6 +83,14 @@ type Props = Pick<CatalogData, "skins" | "sizes"> & { photos: string[] };
 
 
 const counts = [2, 3, 4, 5, 6];
+const editions = [
+  { name: "The Pair", pattern: "PP", count: 2, finish: "rounded-walnut-brown", border: 15 },
+  { name: "The Triptych", pattern: "PPP", count: 3, finish: "woven-gold-tile", border: 10 },
+  { name: "The Quartet", pattern: "SS", count: 4, finish: "white-gold-filigree", border: 15 },
+  { name: "The Heirloom", pattern: "SPS", count: 5, finish: "rounded-walnut-brown", border: 15 },
+  { name: "The Archive", pattern: "SSS", count: 6, finish: "silver-charcoal-filigree", border: 10 },
+];
+type Edition = typeof editions[number];
 
 function samples(walls: Wall[]): Design[] {
   return walls.flatMap(wall => [15, 0, 10, 25].map((border, i) => ({
@@ -90,6 +105,8 @@ export default function WallSets(props: Props) {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [count, setCount] = useState(5);
+  const [edition, setEdition] = useState<Edition>();
+  const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const { items } = collection;
   const groups = useMemo(() => counts.map(n => props.skins.flatMap(skin =>
@@ -97,11 +114,13 @@ export default function WallSets(props: Props) {
   const walls = groups[(items.length || count) - 2];
   function update(next: Photo[]) {
     setError("");
+    if (next.length && next.length !== edition?.count) setEdition(undefined);
     setCollection({ items: next, revision: collection.revision + 1 });
   }
   async function select(files: File[]) {
     if (!files.length) return;
     const n = items.length + files.length;
+    if (edition && !items.length && n !== edition.count) return setError("Select " + edition.count + " photos for " + edition.name + ".");
     if (n < 2 || n > 6) return setError("Choose 2–6 photos in total.");
     if (!groups[n - 2].length) return setError("No arrangement is available for that many photos.");
     try {
@@ -119,6 +138,17 @@ export default function WallSets(props: Props) {
   }
 
   const controls = <div className={styles.upload}>
+    {!items.length && <fieldset><legend>Curated editions</legend>
+      <div className={styles.editions}>{editions.map(e => <button key={e.name}
+        disabled={!!progress || !groups[e.count-2].some(w => w.pattern === e.pattern)}
+        aria-pressed={edition === e} onClick={() => {
+          setEdition(edition === e ? undefined : e); setCount(e.count); setError("");
+        }}>
+        <span>{e.count}</span>{e.name}
+      </button>)}</div>
+      <p>{edition ? "Choose " + edition.count + " photos for " + edition.name + "." :
+        "Preview an edition or let us arrange your photos."}</p>
+    </fieldset>}
     <input ref={picker} type="file" multiple hidden accept="image/jpeg,image/png,image/webp"
       aria-label="Select photos" onChange={event => {
         const files = Array.from(event.target.files ?? []);
@@ -132,25 +162,22 @@ export default function WallSets(props: Props) {
     </div>}
     <div className={styles.actions}>
       {items.length < 6 && <button className={styles.choose} disabled={!!progress} onClick={() => picker.current?.click()}>
-        {items.length ? "+ Add photos" : "+ Choose 2–6 photos"}
+        {items.length ? "+ Add photos" : edition ? "+ Choose " + edition.count + " photos" : "+ Choose 2–6 photos"}
       </button>}
       {!!items.length && <button disabled={!!progress} onClick={() => update([])}>Use samples</button>}
     </div>
     <p role="status">{progress || (items.length === 1 ? "Add one more photo to curate your wall." :
-      items.length ? "Photos stay in this tab. Refreshing clears them." : "JPG, PNG or WebP · Up to 30 MB each · Private to this tab")}</p>
+      items.length ? "Photos upload for printing when you add the set to your bag." : "JPG, PNG or WebP · Up to 30 MB each")}</p>
     {error && <p role="alert">{error}</p>}
-    {!items.length && <fieldset><legend>Sample frames</legend>
-      <div className={styles.row}>{counts.map((n, i) =>
-        <button key={n} disabled={!groups[i].length} aria-pressed={count === n}
-          onClick={() => setCount(n)}>{n}</button>)}</div>
-    </fieldset>}
   </div>;
 
-  return <Workspace key={collection.revision + "-" + count} walls={walls ?? []}
+  return <Workspace key={collection.revision + "-" + count + "-" + edition?.name} edition={edition}
+    busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={walls ?? []}
     items={items} photos={props.photos} controls={controls} />;
 }
 
-function Workspace({ walls, items, photos, controls }: {
+function Workspace({ walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"> & {
+  edition?: Edition; busy: boolean; setBusy: (v: boolean) => void; reading: boolean;
   walls: Wall[]; items: Photo[]; photos: string[]; controls: React.ReactNode;
 }) {
   const sources = useMemo(() => items.length ? items.map(p => p.src) : photos, [items, photos]);
@@ -164,7 +191,9 @@ function Workspace({ walls, items, photos, controls }: {
   const options = useMemo(() => Array.from(new Set(walls.map(w => w.skin))), [walls]);
   const choices = designs.filter(d => (!skin || d.wall.skin.slug === skin)
     && (border === null || d.border === border) && (!layout || d.wall.pattern === layout));
-  const current = history[0] ?? designs[0];
+  const [rendered, setRendered] = useState<Design>();
+  const preset = edition && designs.filter(d => d.wall.pattern === edition.pattern && d.border === edition.border);
+  const current = history[0] ?? preset?.find(d => d.wall.skin.slug === edition?.finish) ?? preset?.[0] ?? designs[0];
   const wall = current?.wall;
   function show(design?: Design) {
     if (!design) return setNotice("Try Auto or unlock the layout for more arrangements.");
@@ -178,10 +207,10 @@ function Workspace({ walls, items, photos, controls }: {
     show(design);
   }
   const favorite = saved.indexOf(current);
-  return <main className={styles.workspace}>
+  return <main className={styles.workspace} inert={busy} aria-busy={busy}>
     <section>
       {wall ? <>
-        <Stage design={current} photos={sources} />
+        <Stage design={current} photos={sources} onReady={setRendered} />
         <div className={styles.caption} aria-live="polite">
           <em>{wall.name}</em>
           <span>{wall.width / 10} × {wall.height / 10} cm overall</span>
@@ -202,6 +231,8 @@ function Workspace({ walls, items, photos, controls }: {
       <h1>Wall Sets</h1>
       {controls}
       {wall && <>
+        <SetShop design={current} items={items} busy={busy} setBusy={setBusy} ready={!reading && rendered === current}
+          sizes={sizes} skins={skins} change={show} />
         <button className={styles.shuffle} onClick={() => show(nextDesign(choices, history.length ? history.slice(0, 8) : [current]))}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
             <path d="M3 6h2c6 0 7 12 13 12h3m-4-4 4 4-4 4M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-4-4 4 4-4 4"/>
@@ -223,9 +254,9 @@ function Workspace({ walls, items, photos, controls }: {
               </button>;
             })}
           </div>
-          <p>{wall.skin.name} · {wall.skin.faceWidthMm} mm</p>
+          <p>{wall.frames.some(f => f.skin) ? "Custom finishes · Base " : ""}{wall.skin.name} · {wall.skin.faceWidthMm} mm</p>
         </fieldset>
-        <fieldset><legend>White print border · {current.border} mm</legend>
+        <fieldset><legend>White print border · {wall.frames.some(f => f.border != null) ? "Custom" : current.border + " mm"}</legend>
           <div className={styles.row}>{[null, ...borders].map(mm => {
             const choice = designs.find(d => (!skin || d.wall.skin.slug === skin)
               && (!layout || d.wall.pattern === layout) && (mm === null || d.border === mm));

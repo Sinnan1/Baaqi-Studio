@@ -1,7 +1,7 @@
 import type { Photo } from "./analyze";
 import { room, type Wall } from "./layout";
 
-export const borders = [0, 10, 15, 25];
+export const borders = [0, 10, 15, 25] as const;
 export type Design = { wall: Wall; border: number; order: number[]; score: number; fit: boolean[] };
 export const minRetention = .82;
 

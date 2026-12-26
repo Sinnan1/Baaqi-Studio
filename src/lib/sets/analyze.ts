@@ -1,7 +1,7 @@
 import { PHOTO_MAX_BYTES } from "../photo-limit";
 import { loadImage } from "./render";
 
-export type Photo = ReturnType<typeof analyze> & { src: string };
+export type Photo = ReturnType<typeof analyze> & { src: string; file?: File };
 
 export function analyze(pixels: Uint8ClampedArray, width: number, height: number) {
   let light = 0, squares = 0, warmth = 0, saturation = 0;
@@ -19,7 +19,7 @@ export function analyze(pixels: Uint8ClampedArray, width: number, height: number
   return { width, height, light, contrast, warmth: warmth / count, saturation: saturation / count };
 }
 
-// Decode one original at a time and retain only an orientation-correct preview.
+// Decode one original at a time and retain the File handle for an explicit purchase.
 export async function readPhoto(file: File): Promise<Photo> {
   if (file.size > PHOTO_MAX_BYTES) throw Error("Each photo must be 30 MB or smaller.");
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw Error("Choose JPG, PNG or WebP photos.");
@@ -39,7 +39,7 @@ export async function readPhoto(file: File): Promise<Photo> {
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     const src = canvas.toDataURL("image/jpeg", .9);
     ctx.drawImage(canvas, 0, 0, 96, 96);
-    return { src, ...analyze(ctx.getImageData(0, 0, 96, 96).data, width, height) };
+    return { src, file, ...analyze(ctx.getImageData(0, 0, 96, 96).data, width, height) };
   } finally {
     URL.revokeObjectURL(url);
   }

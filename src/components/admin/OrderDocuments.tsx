@@ -1,5 +1,6 @@
 "use client";
 
+import { slotLabel } from "@/lib/sets/line";
 import type { Branding } from "@/lib/studio-settings";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
@@ -46,7 +47,7 @@ function DocumentPage({order,format,branding}:{order:AdminOrderDTO;format:Format
     <table>
       <thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
       <tbody>{order.items.map(i=><tr key={i.id}>
-        <td><strong>{i.mouldingName}</strong><br/>{[i.finishTag,i.sizeCode,i.orientation,i.mode==="framed"?"Framed print":"Empty frame"].filter(Boolean).join(" · ")}</td>
+        <td>{i.printSnapshot?.composition.wall && <div>{slotLabel(i.printSnapshot.composition.wall)} · x {i.printSnapshot.composition.wall.x} y {i.printSnapshot.composition.wall.y} mm</div>}<strong>{i.mouldingName}</strong><br/>{[i.finishTag,i.sizeCode,i.orientation,i.mode==="framed"?"Framed print":"Empty frame"].filter(Boolean).join(" · ")}</td>
         <td>{i.quantity}</td><td>{money(i.unitPricePkr)}</td><td>{money(i.lineTotalPkr)}</td>
       </tr>)}</tbody>
     </table>

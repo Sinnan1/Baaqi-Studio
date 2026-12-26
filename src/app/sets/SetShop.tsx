@@ -1,0 +1,137 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { type CatalogData, isSizeInStockForSkin } from "@/lib/frames";
+import { addBagSet, getBag } from "@/lib/store";
+import type { Photo } from "@/lib/sets/analyze";
+import { borders, type Design } from "@/lib/sets/curator";
+import { approvalInput, editFrame, makeLine, priceOf, type Upload } from "@/lib/sets/shop";
+import styles from "./sets.module.css";
+
+const money = (price: number) => "PKR " + price.toLocaleString("en-US");
+const uploads = new WeakMap<File, Upload>();
+
+async function uploadPhoto(file: File) {
+  const cached = uploads.get(file);
+  if (cached) return cached;
+  const form = new FormData();
+  form.set("photo", file);
+  const response = await fetch("/api/uploads", { method: "POST", body: form });
+  const result = await response.json();
+  if (!response.ok || !result.upload) throw Error(result.error || "Upload failed. Try again.");
+  uploads.set(file, result.upload);
+  return result.upload as Upload;
+}
+
+type Props = Pick<CatalogData, "skins" | "sizes"> & {
+  design: Design; items: Photo[]; change: (d: Design) => void;
+  busy: boolean; setBusy: (value: boolean) => void; ready: boolean;
+};
+
+export default function SetShop({ design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
+  const [index, setIndex] = useState(0);
+  const [reviewed, setReviewed] = useState<Design>();
+  const [added, setAdded] = useState<Design>();
+  const [message, setMessage] = useState("");
+  const { wall, order, fit } = design;
+  const frame = wall.frames[index];
+  const skin = frame.skin ?? wall.skin;
+  const lowResolution = items.length ? wall.frames.flatMap((f, i) => {
+    const photo = items[order[i]];
+    const scale = Math.min(1, 5000 / Math.max(photo.width, photo.height));
+    const inset = 2 * ((f.skin ?? wall.skin).faceWidthMm + (f.border ?? design.border));
+    const density = (fit[i] ? Math.max : Math.min)(photo.width / (f.w - inset), photo.height / (f.h - inset));
+    const ppi = 25.4 * scale * density / (fit[i] ? 1 : f.zoom ?? 1);
+    return ppi < 150 ? [i + 1] : [];
+  }) : [];
+  const total = wall.frames.reduce((sum, f) => sum + priceOf(design, f), 0);
+
+  async function purchase() {
+    if (busy || reviewed !== design || !ready) return;
+    if (getBag().length + order.length > 20) return setMessage("Your bag can hold 20 lines. Remove some frames first.");
+    setBusy(true);
+    try {
+      const id = crypto.randomUUID();
+      const lines = [];
+      // Sequential uploads bound memory on mobile. Retry reuses completed uploads.
+      for (const [i, photo] of order.entries()) {
+        setMessage("Preparing print " + (i + 1) + " of " + order.length + "…");
+        const file = items[photo].file!;
+        const line = makeLine(design, i, id, await uploadPhoto(file));
+        const response = await fetch("/api/orders/print-approval", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(approvalInput(line)),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.approval) {
+          uploads.delete(file);
+          throw Error(result.error || "Could not confirm the print. Try again.");
+        }
+        lines.push({ ...line, approval: result.approval });
+      }
+      if (!addBagSet(lines)) throw Error("Unable to save this set. Check bag space and browser storage.");
+      setAdded(design);
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Please retry. Your set was not added.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className={styles.shop}>
+    <div className={styles.caption}><strong>{order.length} framed prints</strong><strong>{money(total)}</strong></div>
+    {items.length > 0 && <>
+      <details>
+        <summary>Edit individual frames</summary>
+        <div className={styles.row}>{order.map((_, i) =>
+          <button key={i} aria-pressed={index === i} onClick={() => setIndex(i)}>{i+1}</button>)}</div>
+        <p>Numbered by column from the left, top to bottom. {money(priceOf(design, frame))}</p>
+        <label>Photograph<select value={order[index]} onChange={e => {
+          const other = order.indexOf(Number(e.target.value));
+          const swapped = [...order];
+          [swapped[index], swapped[other]] = [order[other], order[index]];
+          const next = [...fit];
+          next[index] = next[other] = true;
+          change({ ...design, order: swapped, fit: next });
+        }}>{items.map((p,i) => <option key={i} value={i}>{i + 1} · {p.file?.name}</option>)}</select></label>
+        <label>Frame finish<select value={skin.id} onChange={e =>
+          change(editFrame(design, index, { skin: skins.find(s => s.id === e.target.value) })!)}>
+          {skins.map(s => <option key={s.id} value={s.id} disabled={!editFrame(design, index, { skin: s })}>{s.name}</option>)}
+        </select></label>
+        <label>Print size<select value={frame.size.code} onChange={e =>
+          change(editFrame(design, index, { size: sizes.find(s => s.code === e.target.value)! })!)}>
+          {sizes.filter(s => isSizeInStockForSkin(skin, s.code)).map(s =>
+            <option key={s.id} value={s.code} disabled={!editFrame(design, index, { size: s })}>{s.label}</option>)}
+        </select></label>
+        <label>Border<select value={frame.border ?? design.border} onChange={e =>
+          change(editFrame(design, index, { border: Number(e.target.value) })!)}>
+          {borders.map(b => <option key={b} value={b} disabled={!editFrame(design, index, { border: b })}>{b} mm</option>)}
+        </select></label>
+        <div className={styles.row}>
+          <button disabled={!editFrame(design, index, {}, true)} onClick={() => change(editFrame(design, index, {}, true)!)}>Rotate</button>
+          {[true,false].map(value => <button key={String(value)} aria-pressed={fit[index] === value}
+            onClick={() => change({ ...design, fit: fit.map((f,i) => i === index ? value : f) })}>{value ? "Fit" : "Crop"}</button>)}
+        </div>
+        {!fit[index] && (["zoom","focusX","focusY"] as const).map(key =>
+          <label key={key}>{key === "zoom" ? "Zoom" : key === "focusX" ? "Horizontal" : "Vertical"}
+            <input type="range" min={key === "zoom" ? 1 : 0} max={key === "zoom" ? 3 : 1} step={.01}
+              value={frame[key] ?? (key === "zoom" ? 1 : .5)}
+              onChange={e => change(editFrame(design, index, { [key]: Number(e.target.value) })!)} />
+          </label>)}
+        <p>Shuffle or choose a new wall treatment to replace individual edits.</p>
+      </details>
+      {lowResolution.length > 0 && <p className="text-[var(--accent)]">Low resolution on frame {lowResolution.join(", ")}.
+        Try a smaller print or less zoom. The workshop will review low-resolution prints.</p>}
+      {added === design ? <Link href="/checkout">Set added · Go to checkout →</Link> : <>
+        <label><input type="checkbox" checked={reviewed === design}
+          onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve the placement, crops and borders for all {order.length} prints.</label>
+        <button className={styles.buy} disabled={busy || !ready || reviewed !== design} onClick={purchase}>
+          {busy ? "Preparing prints…" : "Add set to bag · " + money(total)}
+        </button>
+      </>}
+      <p role="status">{message}</p>
+    </>}
+  </div>;
+}

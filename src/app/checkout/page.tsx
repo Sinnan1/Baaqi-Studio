@@ -5,6 +5,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
+import WallGroup from "@/components/WallGroup";
+import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
@@ -388,6 +390,7 @@ export default function CheckoutPage() {
             mode: item.mode,
             orientation: item.orientation,
             quantity: item.quantity,
+            approval: item.approval,
             uploadId: item.mode === "framed" ? item.uploadId ?? null : null,
             uploadToken: item.mode === "framed"
               ? new URLSearchParams(item.artworkPreviewUrl?.split("?")[1]).get("token") ?? undefined
@@ -644,6 +647,7 @@ export default function CheckoutPage() {
                           </p>
                         </div>
                         <p className="text-xs text-[var(--ink-soft)]">
+                          {item.printSnapshot?.composition.wall && <strong className="block">{slotLabel(item.printSnapshot.composition.wall)}</strong>}
                           {item.mode === "framed" ? "Framed Print" : "Empty Frame"}{" "}
                           · {item.sizeCode} · Qty {item.quantity}
                         </p>
@@ -1025,7 +1029,8 @@ export default function CheckoutPage() {
               </p>
             ) : (
               <ul className="divide-y divide-[var(--ink)]/10">
-                {items.map((item) => (
+                {items.map((item) => item.composition?.wall ? (items.find(i => i.composition?.wall?.id === item.composition?.wall?.id) === item ?
+                  <li key={item.id}><WallGroup first={item} items={items} /></li> : null) : (
                   <li key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="w-12 h-14 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-0.5">
                       {item.mode === "framed" && item.artworkPreviewUrl ? (

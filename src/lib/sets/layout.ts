@@ -1,7 +1,7 @@
 import { isSizeInStockForSkin, type FrameSkin, type FrameSizeSpec } from "../frames";
 
 export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120 };
-export type Placement = { x: number; y: number; w: number; h: number; size: FrameSizeSpec };
+export type Placement = { x: number; y: number; w: number; h: number; size: FrameSizeSpec; skin?: FrameSkin; border?: number; zoom?: number; focusX?: number; focusY?: number };
 export type Wall = { frames: Placement[]; width: number; height: number; skin: FrameSkin; pattern: string; name: string };
 
 // Each letter is a column. P/L are single portraits/landscapes, D/S are

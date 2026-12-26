@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import SandboxPayment from "@/components/SandboxPayment";
 import SiteHeader from "@/components/SiteHeader";
+import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
@@ -595,6 +596,7 @@ export default function TrackOrderClient({
                   <div className="flex justify-between gap-3">
                     <p className="text-sm font-medium text-[var(--ink)]">
                       {item.mouldingName}
+                      <span className="block whitespace-normal">{slotLabel(item.printSnapshot?.composition.wall)}</span>
                     </p>
                     <p className="text-sm font-semibold tabular-nums whitespace-nowrap">
                       PKR {item.lineTotalPkr.toLocaleString("en-US")}

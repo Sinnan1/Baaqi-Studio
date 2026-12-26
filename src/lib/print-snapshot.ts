@@ -1,11 +1,13 @@
 import "server-only";
+import { resolveComposition, wallSchema } from "./sets/line";
 import { z } from "zod";
 import { hmacHex, safeEqualStrings, verifyUploadToken } from "./auth";
-import { createCrop, resolvePrintCrop } from "./crop";
+import { createCrop } from "./crop";
 import { ApiError } from "./http";
 
 const dimension = z.number().int().positive();
 const compositionSchema = z.strictObject({
+  wall: wallSchema.optional(),
   width: dimension, height: dimension, widthMm: dimension, heightMm: dimension,
   crop: z.strictObject({
     version: z.literal(1), x: z.number(), y: z.number(), width: z.number(), height: z.number(),
@@ -74,10 +76,11 @@ export function printSnapshot(
   }
   try {
     const crop = composition?.crop ?? createCrop(upload, opening);
-    const { pixels } = resolvePrintCrop(upload, opening, crop);
+    const saved = { width, height, widthMm, heightMm, crop, ...(composition?.wall ? { wall: composition.wall } : {}) };
+    const { pixels } = resolveComposition(saved);
     return {
       version: 1,
-      composition: { width, height, widthMm, heightMm, crop },
+      composition: saved,
       pixels,
       approvedAt: approval?.approvedAt ?? null,
     };
@@ -92,7 +95,7 @@ export function readPrintSnapshot(value: unknown): PrintSnapshot | null {
   if (!result.success) return null;
   const { composition, pixels } = result.data;
   try {
-    const actual = resolvePrintCrop(composition, composition, composition.crop).pixels;
+    const actual = resolveComposition(composition).pixels;
     if (actual.left !== pixels.left || actual.top !== pixels.top ||
         actual.width !== pixels.width || actual.height !== pixels.height) return null;
     return result.data;

@@ -2,6 +2,7 @@ import { checkJob, checkTransition, printPlan, needsReview } from "./fulfilment"
 import "server-only";
 import { preparePayment, sandbox, realOrders } from "./safepay";
 import crypto from "node:crypto";
+import { validWall, type Composition } from "./sets/line";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -81,6 +82,15 @@ export function previewUrlForUpload(
   return `/api/uploads/${uploadId}/preview?token=${signUploadToken(uploadId)}`;
 }
 
+function groupPrints(items: Pick<PublicOrderItem, "printSnapshot">[]) {
+  // Prisma does not guarantee relation order. Keep standalone lines stable.
+  items.sort((a, b) => {
+    const x = a.printSnapshot?.composition.wall, y = b.printSnapshot?.composition.wall;
+    if (!x || !y) return Number(!!y) - Number(!!x);
+    return x.id.localeCompare(y.id) || x.slot - y.slot;
+  });
+}
+
 function serializePublicOrder(
   order: OrderWithRelations,
   config: PaymentConfig | null
@@ -104,6 +114,7 @@ function serializePublicOrder(
     artworkPreviewUrl: previewUrlForUpload(it.uploadedArtworkId),
     printSnapshot: readPrintSnapshot(it.cropJson),
   }));
+  groupPrints(items);
 
   return {
     orderCode: order.orderCode,
@@ -176,7 +187,7 @@ async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
       );
     }
     const rule = moulding.sizeRules.find((r) => r.sizeId === size.id);
-    if (rule && !rule.isAvailable) {
+    if ((rule && !rule.isAvailable) || (item.composition?.wall && moulding.sizeRules.length && !rule)) {
       throw new ApiError(
         `${moulding.name} is not offered in ${size.label}. Please update your bag.`,
         409
@@ -194,6 +205,11 @@ async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
         ? rule?.framedPricePkr ?? size.framedPricePkr
         : rule?.emptyPricePkr ?? size.emptyPricePkr;
 
+    const wall = item.composition?.wall;
+    if (wall && (item.quantity !== 1 || item.mode !== "framed" ||
+      wall.face !== moulding.faceWidthMm || wall.price !== unitPricePkr)) {
+      throw new ApiError("This wall set changed. Review the current sizes and prices in Wall Sets.", 409);
+    }
     const upload = item.uploadId ? uploadById.get(item.uploadId) : undefined;
     if (item.mode === "framed" && !upload) {
       throw new ApiError(
@@ -244,6 +260,18 @@ export async function createOrderFromBag(
   raw: unknown
 ): Promise<CreateOrderResponse> {
   const input = createOrderSchema.parse(raw);
+  const groups = new Map<string, Composition[]>();
+  for (const item of input.items) {
+    const c = item.composition;
+    if (!c?.wall) continue;
+    if (!item.approval) throw new ApiError("Review every wall set print before checkout.", 422);
+    const group = groups.get(c.wall.id) ?? [];
+    group.push(c);
+    groups.set(c.wall.id, group);
+  }
+  for (const group of groups.values()) {
+    if (!validWall(group)) throw new ApiError("Incomplete or overlapping wall set. Please rebuild it in Wall Sets.", 422);
+  }
   const lineItems = await prepareOrderItems(input.items);
 
   const subtotalPkr = lineItems.reduce(
@@ -484,6 +512,7 @@ function serializeAdminOrder(
       : null,
     };
   });
+  groupPrints(items);
   return {
     history,
     reviewRequired: order.reviewRequired || items.some(i => i.needsReview),

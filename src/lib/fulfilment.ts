@@ -1,5 +1,6 @@
 import "server-only";
 import type { Order, OrderItem } from "@prisma/client";
+import { resolveComposition } from "./sets/line";
 import sharp from "sharp";
 import { z } from "zod";
 import { resolvePrintCrop } from "./crop";
@@ -21,15 +22,17 @@ export function printPlan(item: OrderItem) {
   const direct = readPrintSnapshot(item.cropJson);
   const imported = partner.safeParse(item.cropJson);
   const data = item.printSource === "YARROW_IMPORT" ? imported.data :
-    direct && { ...direct.composition, fit: false, artworkId: null };
+    direct && { ...direct.composition, fit: direct.composition.wall?.fit ?? false,
+      crop: direct.composition.wall?.fit ? null : direct.composition.crop, artworkId: null };
   if (!data || data.fit !== (data.crop === null)) return null;
   const { width, height, widthMm, heightMm, fit, artworkId } = data;
   if (item.dimensionsMm?.replace(/ mm$/, "") !== widthMm + " × " + heightMm) return null;
   try {
-    const resolved = data.crop ? resolvePrintCrop(data, data, data.crop) : null;
+    const resolved = direct ? resolveComposition(direct.composition) : data.crop ? resolvePrintCrop(data, data, data.crop) : null;
     const ppi = resolved?.ppi ?? Math.max(width * 254 / (10 * widthMm), height * 254 / (10 * heightMm));
     const px = (mm: number) => Math.round(mm * 360 / 25.4);
-    return { width, height, fit, artworkId, ppi, pixels: resolved?.pixels,
+    return { width, height, fit, artworkId, ppi, pixels: fit ? undefined : resolved?.pixels,
+      borderMm: direct?.composition.wall?.border ?? 0,
       targetWidth: px(widthMm), targetHeight: px(heightMm) };
   } catch { return null; }
 }
@@ -83,9 +86,11 @@ export async function renderPrint(item: OrderItem, source: Buffer, proof: boolea
   }
   if (pixels) image.extract(pixels);
   const scale = proof ? Math.min(1, 850 / Math.max(targetWidth, targetHeight)) : 1;
-  const result = image.resize(Math.round(targetWidth * scale), Math.round(targetHeight * scale), {
+  const inset = Math.round(plan.borderMm * 360 / 25.4 * scale);
+  const result = image.resize(Math.round(targetWidth * scale) - 2 * inset, Math.round(targetHeight * scale) - 2 * inset, {
     fit: plan.fit ? "contain" : "fill", background: "#ffffff",
   }).flatten({ background: "#ffffff" }).toColourspace("srgb");
+  if (inset) result.extend({ top: inset, bottom: inset, left: inset, right: inset, background: "#ffffff" });
   if (proof) return result.jpeg({ quality: 82 }).toBuffer();
   return result.withIccProfile("srgb").withMetadata({ density: 360 }).png().toBuffer();
 }
@@ -106,7 +111,10 @@ export async function orderPrint(orderId: string, itemId: string, proof: boolean
   const original = await readObjectBuffer(item.sourcePhotoKey);
   if (!original) throw new ApiError("Missing original.", 404);
   const bytes = await renderPrint(item, original, proof);
-  const filename = order.orderCode + "-" + (order.items.findIndex(i => i.id === itemId) + 1) + "-" + item.id;
+  const wall = readPrintSnapshot(item.cropJson)?.composition.wall;
+  const label = wall ? "set-" + wall.id.slice(0, 6) + "-" + wall.slot + "-of-" + wall.count :
+    order.items.findIndex(i => i.id === itemId) + 1;
+  const filename = order.orderCode + "-" + label + "-" + item.id;
   if (!proof && !item.printFileKey) {
     const printFileKey = "private/prints/" + item.id + ".png";
     await putObject(printFileKey, bytes, "image/png");

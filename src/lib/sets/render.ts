@@ -23,14 +23,15 @@ export function paintFrame(frame: Placement, skin: Wall["skin"], rail: HTMLImage
   const ph = h - 2 * inset;
   // The bundled portrait includes a gilded surround. Crop inside it.
   const detail = photo.src.endsWith("/samples/portrait.jpg") ? 1.85 : 1;
-  const zoom = Math.max(pw / photo.width, ph / photo.height) * (focus ? 1.45 : 1) * detail;
+  const zoom = Math.max(pw / photo.width, ph / photo.height) * (focus ? 1.45 : 1) * detail * (frame.zoom ?? 1);
   const sw = pw / zoom;
   const sh = ph / zoom;
   if (fit) {
     const scale = Math.min(pw / photo.width, ph / photo.height);
     const width = photo.width * scale, height = photo.height * scale;
     ctx.drawImage(photo, (w - width) / 2, (h - height) / 2, width, height);
-  } else ctx.drawImage(photo, (photo.width - sw) * (focus || .5), (photo.height - sh) / 2,
+  } else ctx.drawImage(photo, Math.max(0, Math.min(photo.width - sw, photo.width * (frame.focusX ?? (focus || .5)) - sw / 2)),
+    Math.max(0, Math.min(photo.height - sh, photo.height * (frame.focusY ?? .5) - sh / 2)),
     sw, sh, inset, inset, pw, ph);
 
   ctx.save();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach, afterEach } from "node:test";
 import { createCrop } from "../src/lib/crop";
-import { addBagItem, getBag, updateBagCrop, type BagItem } from "../src/lib/store";
+import { addBagItem, addBagSet, removeBagItem, updateBagQty, getBag, updateBagCrop, type BagItem } from "../src/lib/store";
 
 const storage = new Map<string, string>();
 beforeEach(() => {
@@ -58,4 +58,26 @@ test("empty frames still combine and cannot receive photo edits", () => {
   assert.equal(line.quantity, 2);
   assert.equal(updateBagCrop(line.id, composition(0)), false);
   assert.equal(updateBagCrop("removed", composition(0)), false);
+});
+
+test("wall slots stay atomic and separate from matching Studio prints", () => {
+  const id = crypto.randomUUID();
+  const lines = [1,2].map(slot => ({
+    ...frame, approval: { approvedAt: new Date().toISOString(), signature: "a".repeat(64) },
+    composition: { ...composition(.5), wall: {
+      id, slot, count: 2, name: "Pair", x: 400 * slot, y: 140, border: 0 as const,
+      face: 40, price: 5000, fit: false,
+    } },
+  }));
+  assert.equal(addBagSet(lines.slice(1)), false);
+  assert.equal(getBag().length, 0);
+  assert.equal(addBagSet(lines), true);
+  const first = getBag()[0];
+  updateBagQty(first.id, -1);
+  assert.equal(updateBagCrop(first.id, composition(.2)), false);
+  addBagItem({ ...frame, composition: composition(.5) });
+  assert.equal(getBag().length, 3);
+  removeBagItem(first.id);
+  assert.equal(getBag().length, 1);
+  assert.equal(getBag()[0].composition?.wall, undefined);
 });

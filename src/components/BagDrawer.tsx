@@ -3,6 +3,7 @@
 import { finishBackground } from "@/lib/finish-background";
 import React, { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
+import WallGroup from "./WallGroup";
 import BagPhoto from "./BagPhoto";
 import PhotoEditor from "./PhotoEditor";
 import { createCrop } from "@/lib/crop";
@@ -136,7 +137,7 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
               </p>
             </div>
           ) : (
-            items.map((item) => (
+            items.map((item) => item.composition?.wall ? (items.find(i => i.composition?.wall?.id === item.composition?.wall?.id) === item ? <WallGroup key={item.id} items={items} first={item} /> : null) : (
               <div
                 key={item.id}
                 className="bg-white p-4 border border-[var(--ink)]/10 flex gap-4"

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import type { Branding } from "@/lib/studio-settings";
 import OrderDocuments from "@/components/admin/OrderDocuments";
 import AdminShell from "@/components/admin/AdminShell";
+import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import {
   ORDER_STATUS_LABELS,
@@ -692,7 +693,7 @@ function OrderDetail({
     } finally { setExporting(false); }
   }
   function frameRequest() {
-    const rows = order.items.map(i => [i.quantity + " × " + i.mouldingName, i.finishTag,
+    const rows = order.items.map(i => [slotLabel(i.printSnapshot?.composition.wall), i.quantity + " × " + i.mouldingName, i.finishTag,
       i.sizeCode, "Opening " + i.dimensionsMm, i.orientation].filter(Boolean).join(" · "));
     save(new Blob([[order.orderCode, ...rows].join("\n")], {type:"text/plain"}), order.orderCode + "-frames.txt");
   }
@@ -776,6 +777,9 @@ function OrderDetail({
                 </div>
               )}
               <div className="min-w-0 flex-1">
+                {item.printSnapshot?.composition.wall && <p className="text-xs font-semibold text-[var(--accent)]">
+                  {slotLabel(item.printSnapshot.composition.wall)} · Wall position {item.printSnapshot.composition.wall.x}, {item.printSnapshot.composition.wall.y} mm from top left
+                </p>}
                 <p className="font-medium">{item.mouldingName}{item.finishTag ? ` · ${item.finishTag}` : ""}</p>
                 <p className="text-[11px] text-[var(--ink-soft)]">
                   {item.sizeCode} ({item.dimensionsMm}) · {item.orientation} · Qty {item.quantity}
