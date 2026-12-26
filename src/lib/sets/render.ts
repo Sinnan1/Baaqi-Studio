@@ -1,5 +1,39 @@
 import type { Wall, Placement } from "./layout";
 
+import rails from "./rails.json";
+
+// Only exact catalog versions may use bundled previews. New uploads use
+// the media service until the next set of static textures is published.
+export function railPreview(url: string, corner = false) {
+  const id = (rails as Record<string, string>)[url];
+  if (id) return "/sets/rails/" + id + (corner ? "-corner" : "") + ".webp";
+  if (/^\/api\/media\/frames\/[^/]+\/rail\.png(\?|$)/.test(url)) {
+    return url + (url.includes("?") ? "&" : "?") + "preview=" + (corner ? "swatch" : "detail");
+  }
+  return url;
+}
+
+const textures = new Map<string, Promise<HTMLImageElement>>();
+
+export function loadRail(source: string, corner = false): Promise<HTMLImageElement> {
+  const url = railPreview(source, corner);
+  const cached = textures.get(url);
+  if (cached) return cached;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.fetchPriority = corner ? "low" : "high";
+  img.src = url;
+  const pending = img.decode().then(() => img).catch(error => {
+    textures.delete(url);
+    if (corner) return loadRail(source);
+    if (url !== source) return loadImage(source);
+    throw error;
+  });
+  if (textures.size >= 48) textures.delete(textures.keys().next().value!);
+  textures.set(url, pending);
+  return pending;
+}
+
 export function loadImage(url: string) {
   const img = new Image();
   img.src = url;

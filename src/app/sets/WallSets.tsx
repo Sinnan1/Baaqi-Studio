@@ -3,10 +3,11 @@
 import SetShop from "./SetShop";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import FrameSwatch from "@/components/FrameSwatch";
+import { preload } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import type { CatalogData } from "@/lib/frames";
 import { arrangements, room, type Wall } from "@/lib/sets/layout";
-import { loadImage, paintFrame } from "@/lib/sets/render";
+import { loadImage, loadRail, railPreview, paintFrame } from "@/lib/sets/render";
 import { readPhoto, type Photo } from "@/lib/sets/analyze";
 import { borders, curate, nextDesign, type Design } from "@/lib/sets/curator";
 import styles from "./sets.module.css";
@@ -15,6 +16,12 @@ type Scene = { wall: Wall; pictures: HTMLCanvasElement[] };
 
 function Stage({ design, photos, onReady, selected, select }: { selected: number; select?: (i: number) => void; design: Design; photos: string[]; onReady: (d: Design) => void }) {
   const { wall, border } = design;
+  for (const frame of wall.frames) {
+    preload(railPreview((frame.skin ?? wall.skin).railUrl), { as: "image", crossOrigin: "anonymous", fetchPriority: "high" });
+  }
+  for (const i of design.order) {
+    if (photos[i]?.startsWith("/samples/sets/")) preload(photos[i], { as: "image" });
+  }
   const canvas = useRef<HTMLCanvasElement>(null);
   const previous = useRef<Scene | null>(null);
   const [error, setError] = useState(false);
@@ -25,15 +32,23 @@ function Stage({ design, photos, onReady, selected, select }: { selected: number
     const urls = design.order.map(i => photos[i % photos.length]);
     const assets = new Map([...new Set(urls)].map(url => [url, loadImage(url)]));
     const skins = wall.frames.map(frame => frame.skin ?? wall.skin);
-    const rails = new Map([...new Set(skins.map(s => s.railUrl))].map(url => [url, loadImage(url)]));
-    Promise.all([Promise.all(skins.map(s => rails.get(s.railUrl)!)),
-      Promise.all(urls.map(url => assets.get(url)!))]).then(([textures, images]) => {
+    const ctx = canvas.current!.getContext("2d")!;
+    const first = !previous.current;
+    if (first) ctx.clearRect(0, 0, room.width, room.height);
+    // On first paint each frame can appear as soon as its own photo is decoded.
+    // Later shuffles keep the old composition intact until the transition.
+    Promise.all(wall.frames.map(async (frame, i) => {
+      const [rail, image] = await Promise.all([loadRail(skins[i].railUrl), assets.get(urls[i])!]);
+      if (stopped) return;
+      const picture = paintFrame(frame, skins[i], rail, image,
+        frame.border ?? border, design.order[i] >= photos.length ? .72 : 0, design.fit[i]);
+      if (first) ctx.drawImage(picture, frame.x, frame.y, frame.w, frame.h);
+      return picture;
+    })).then(results => {
       if (stopped) return;
       setError(false);
       setReady(true);
-      const ctx = canvas.current!.getContext("2d")!;
-      const pictures = wall.frames.map((frame, i) => paintFrame(frame, skins[i], textures[i], images[i],
-        frame.border ?? border, design.order[i] >= photos.length ? .72 : 0, design.fit[i]));
+      const pictures = results.map(picture => picture!);
       const last = previous.current;
       const start = performance.now();
       const instant = !last || last.wall.pattern === wall.pattern && wall.frames.some(f => f.zoom || f.focusX != null || f.focusY != null) || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -87,7 +102,7 @@ function Stage({ design, photos, onReady, selected, select }: { selected: number
         title={title + " · Click to swap photo"} /> :
         <span key={i} className={styles.hit} style={style} title={title} />;
     })}
-    {!ready && !error && <p role="status">Arranging the wall…</p>}
+    {!ready && !error && <p className="sr-only" role="status">Arranging the wall…</p>}
     {error && <p role="alert">Preview unavailable. Try another moulding or shuffle.</p>}
   </div>;
 }
@@ -111,6 +126,13 @@ function samples(walls: Wall[]): Design[] {
     order: wall.frames.map((_, j) => (j + i) % wall.frames.length),
     fit: wall.frames.map(() => false),
   }))).sort((a, b) => b.score - a.score);
+}
+
+export function LinkedWall(props: Props) {
+  const query = useSearchParams();
+  const layout = query.get("layout"), moulding = query.get("moulding"), border = query.get("border");
+  const shared = layout && moulding && border ? { layout, moulding, border } : undefined;
+  return <WallSets {...props} key={JSON.stringify(shared)} shared={shared} />;
 }
 
 export default function WallSets(props: Props) {
@@ -318,7 +340,7 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
                 && (border === null || d.border === border));
               return <button key={s.id} aria-label={s.name} title={s.name} disabled={!choice}
                 aria-pressed={s.slug === skin} onClick={() => { setSkin(s.slug); show(choice); }}>
-                <FrameSwatch skin={s} resolution={120} />
+                <WallSwatch source={s.railUrl} filter={s.filterCss} />
               </button>;
             })}
           </div>
@@ -338,8 +360,44 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
         </>}
         <SetShop pickerButton={pickerButton} selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
           ready={!reading && rendered === current} sizes={sizes} skins={skins} change={show} />
-        <Link href={"/studio?moulding=" + encodeURIComponent(wall.skin.slug)}>Try this moulding in Studio →</Link>
+        <Link prefetch={false} href={"/studio?moulding=" + encodeURIComponent(wall.skin.slug)}>Try this moulding in Studio →</Link>
       </>}
     </section>
   </main>;
+}
+
+// The corner texture contains the first three rail widths, enough for both arms.
+function WallSwatch({ source, filter }: { source: string; filter: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    let disposed = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      void loadRail(source, true).then(img => {
+        if (disposed) return;
+        const ctx = canvas.getContext("2d")!;
+        ctx.clearRect(0, 0, 120, 120);
+        for (const vertical of [false, true]) {
+          ctx.save();
+          if (vertical) ctx.transform(0, 1, 1, 0, 0, 0);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(120, 0);
+          ctx.lineTo(120, 43);
+          ctx.lineTo(43, 43);
+          ctx.closePath();
+          ctx.clip();
+          ctx.filter = filter;
+          const width = 43 * img.width / img.height;
+          for (let x = 0; x < 120; x += width) ctx.drawImage(img, x, 0, width + .5, 43);
+          ctx.restore();
+        }
+      }).catch(() => { /* The labelled button remains available. */ });
+    });
+    observer.observe(canvas);
+    return () => { disposed = true; observer.disconnect(); };
+  }, [source, filter]);
+  return <canvas ref={ref} width={120} height={120} aria-hidden="true" />;
 }

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import SiteHeader from "@/components/SiteHeader";
 import { getCatalogSafe } from "@/lib/catalog";
-import WallSets from "./WallSets";
+import WallSets, { LinkedWall } from "./WallSets";
 import { supportsWallSet } from "@/lib/sets/layout";
 
 export const metadata = {
@@ -9,21 +9,7 @@ export const metadata = {
   description: "Explore two to six handcrafted frames together on a Lahore wall. Try different mouldings, arrangements and white print borders.",
 };
 
-type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
-
-export default function SetsPage(props: Props) {
-  return <>
-    <SiteHeader hideCta />
-    <Suspense fallback={<main className="p-10 text-center" role="status">Arranging the wall…</main>}>
-      <SetsWorkspace {...props} />
-    </Suspense>
-  </>;
-}
-
-async function SetsWorkspace({ searchParams }: Props) {
-  const { layout, moulding, border } = await searchParams;
-  const shared = typeof layout === "string" && typeof moulding === "string" && typeof border === "string"
-    ? { layout, moulding, border } : undefined;
+export default async function SetsPage() {
   const { skins, sizes } = await getCatalogSafe();
   const photos = [
     "/samples/sets/maxim-kovalev-77351469-8647264.webp",
@@ -33,5 +19,12 @@ async function SetsWorkspace({ searchParams }: Props) {
     "/samples/sets/chris-clark-1933184-5604853.webp",
     "/samples/sets/eva-bronzini-6569195.webp",
   ];
-  return <WallSets key={JSON.stringify(shared)} shared={shared} skins={skins.filter(supportsWallSet)} sizes={sizes} photos={photos} />;
+  const props = { skins: skins.filter(supportsWallSet), sizes, photos };
+  return <>
+    <SiteHeader hideCta />
+    <link rel="preload" as="image" href="/rooms/lahore-console.webp" />
+    <Suspense fallback={<WallSets {...props} />}>
+      <LinkedWall {...props} />
+    </Suspense>
+  </>;
 }
