@@ -14,7 +14,8 @@ test("every bundled wall fits the hanging band at actual scale", () => {
           const { x, y, w, h, size } = frame;
           assert.equal(Math.min(w, h), size.innerWidthMm + 2 * skin.faceWidthMm);
           assert.equal(Math.max(w, h), size.innerHeightMm + 2 * skin.faceWidthMm);
-          assert.ok(x >= room.plantClearance && x + w <= room.width - room.margin);
+          assert.ok(x >= room.margin && x + w <= room.width - room.margin);
+          assert.ok(x >= room.plantClearance || y + h <= room.plantTop);
           assert.ok(y >= room.top && y + h <= room.bottom);
           for (const other of wall.frames.slice(index + 1)) {
             assert.ok(x + w + 50 <= other.x || y + h + 50 <= other.y ||
@@ -110,9 +111,24 @@ test("every portrait and landscape mix has safe uniform shuffle options", () => 
           assert.equal(f.w > f.h, d.order[i] < wide);
           assert.equal(d.fit[i], false);
           assert.equal(f.border ?? d.border, d.border);
-          assert.ok(f.x >= room.plantClearance);
+          assert.ok(f.x >= room.plantClearance || f.y + f.h <= room.plantTop);
         });
       }
     }
+  }
+});
+import { editFrame } from "../src/lib/sets/shop";
+
+test("six landscape prints stay centered above the plant after editing", () => {
+  const skin = DEFAULT_FRAME_SKINS.find(s => s.slug === "white-gold-filigree")!;
+  const wall = arrangements(skin, FRAME_SIZES, 6).find(w => w.pattern === "LLLLLL")!;
+  const design = { wall, order: [0,1,2,3,4,5], border: 10, fit: Array(6).fill(false), score: 100 };
+  const edited = editFrame(design, 1, { border: 15 });
+  assert.ok(edited);
+  for (const layout of [wall, edited.wall]) {
+    const first = layout.frames[0];
+    assert.equal(first.x + layout.width / 2, room.width / 2);
+    assert.equal(first.y + first.h / 2, room.height * .30);
+    assert.ok(first.y + first.h <= room.plantTop);
   }
 });

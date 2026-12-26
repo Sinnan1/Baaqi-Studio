@@ -1,9 +1,28 @@
 import { isSizeInStockForSkin, type FrameSkin, type FrameSizeSpec } from "../frames";
 
-export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120, plantClearance: 650 };
-// The foliage reaches roughly 600 mm from the left edge of the Lahore scene.
-export function wallLeft(width: number) {
-  return Math.max(room.plantClearance, (room.width - width) / 2);
+export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120, plantClearance: 650, plantTop: 540 };
+
+// Coordinates arrive relative to the left edge and vertical centre of the set.
+// Prefer the console centreline. Only frames beside the foliage need clearance.
+export function placeWall(frames: Placement[], width: number, height: number) {
+  const left = (room.width - width) / 2;
+  if (left < room.margin || height > room.bottom - room.top) return false;
+  const minY = room.top + height / 2;
+  let centerY = Math.max(minY, room.height * .30);
+  let shift = 0;
+  for (const f of frames) {
+    const overlap = room.plantClearance - (left + f.x);
+    if (overlap <= 0) continue;
+    const limit = room.plantTop - f.y - f.h;
+    if (limit >= minY) centerY = Math.min(centerY, limit);
+    else shift = Math.max(shift, overlap);
+  }
+  if (left - shift < room.margin) return false;
+  for (const f of frames) {
+    f.x += left + shift;
+    f.y += centerY;
+  }
+  return true;
 }
 export type Placement = { x: number; y: number; w: number; h: number; size: FrameSizeSpec; skin?: FrameSkin; border?: number; zoom?: number; focusX?: number; focusY?: number };
 export type Wall = { frames: Placement[]; width: number; height: number; skin: FrameSkin; pattern: string; name: string };
@@ -51,11 +70,7 @@ export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: num
         width += w + gap;
       }
       width -= gap;
-      if (frames.length !== count || height > maxH || wallLeft(width) + width > room.width - room.margin) continue;
-      for (const f of frames) {
-        f.x += wallLeft(width);
-        f.y += room.bottom - height / 2;
-      }
+      if (frames.length !== count || !placeWall(frames, width, height)) continue;
       walls.push({ frames, width, height, skin, pattern, name });
       break;
     }
