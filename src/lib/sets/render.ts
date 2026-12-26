@@ -1,0 +1,63 @@
+import type { Wall, Placement } from "./layout";
+
+export function loadImage(url: string) {
+  const img = new Image();
+  img.src = url;
+  return img.decode().then(() => img);
+}
+
+// Paint at a fixed resolution per physical millimetre. Only the small
+// finished pictures move during transitions, never the original photos.
+export function paintFrame(frame: Placement, skin: Wall["skin"], rail: HTMLImageElement,
+  photo: HTMLImageElement, border: number, focus: number) {
+  const { w, h } = frame;
+  const t = skin.faceWidthMm;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  const inset = t + border;
+  const pw = w - 2 * inset;
+  const ph = h - 2 * inset;
+  // The bundled portrait includes a gilded surround. Crop inside it.
+  const detail = photo.src.endsWith("/samples/portrait.jpg") ? 1.85 : 1;
+  const zoom = Math.max(pw / photo.width, ph / photo.height) * (focus ? 1.45 : 1) * detail;
+  const sw = pw / zoom;
+  const sh = ph / zoom;
+  ctx.drawImage(photo, (photo.width - sw) * (focus || .5), (photo.height - sh) / 2,
+    sw, sh, inset, inset, pw, ph);
+
+  ctx.save();
+  ctx.shadowColor = "#21170f88";
+  ctx.shadowBlur = Math.min(t, skin.rabbetDepthMm);
+  ctx.shadowOffsetY = 4;
+  ctx.lineWidth = t;
+  ctx.strokeRect(t / 2, t / 2, w - t, h - t);
+  ctx.restore();
+
+  const tile = t * rail.width / rail.height;
+  for (const length of [w, h, w, h]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(length - t, t);
+    ctx.lineTo(t, t);
+    ctx.closePath();
+    ctx.clip();
+    ctx.filter = skin.filterCss;
+    for (let i = 0; i * tile < length; i++) {
+      ctx.save();
+      ctx.translate((i + i % 2) * tile, 0);
+      if (i % 2) ctx.scale(-1, 1);
+      ctx.drawImage(rail, 0, 0, tile + .8, t);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.translate(length, 0);
+    ctx.rotate(Math.PI / 2);
+  }
+  return canvas;
+}

@@ -90,6 +90,7 @@ export default function SiteHeader({
         {/* Center: Clean Editorial Navigation (desktop) */}
         {variant !== "studio" && <nav
           id="site-links"
+          style={{ columnGap: "clamp(16px, 7vw - 56px, 40px)", whiteSpace: "nowrap" }}
           onClick={() => setMenuOpen(false)}
           className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] px-[6vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`}
         >
@@ -98,6 +99,9 @@ export default function SiteHeader({
             className="hover:text-[var(--accent)] transition-colors"
           >
             Collection
+          </Link>
+          <Link href="/sets" className="hover:text-[var(--accent)] transition-colors">
+            Wall Sets
           </Link>
           <Link
             href="/guide"
@@ -143,7 +147,7 @@ export default function SiteHeader({
           {!hideCta && variant !== "studio" && (variant !== "overlay" || pastHero) && (
             <Link
               href="/studio"
-              className="hidden md:inline-flex items-center justify-center bg-[var(--accent)] text-[var(--paper)] text-[11px] uppercase tracking-[0.18em] font-medium px-5 py-2.5 hover:bg-[var(--accent-soft)] transition-all duration-300"
+              className="hidden lg:inline-flex items-center justify-center bg-[var(--accent)] text-[var(--paper)] text-[11px] uppercase tracking-[0.18em] font-medium px-5 py-2.5 hover:bg-[var(--accent-soft)] transition-all duration-300"
             >
               Frame a Photo
             </Link>

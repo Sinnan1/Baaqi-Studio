@@ -1,0 +1,52 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 25vw, 420px);
+  align-items: center;
+  gap: 4vw;
+  max-width: 2000px;
+  margin: auto;
+  padding: 3vw 4vw;
+  min-height: calc(100svh - var(--nav-height));
+  font: 14px/1.5 var(--font-ui);
+}
+.scene {
+  position: relative;
+  aspect-ratio: 16/9;
+  background: var(--stone) url(/rooms/lahore-console.webp) center / contain no-repeat;
+}
+.scene canvas { width: 100%; height: 100%; }
+.scene p { position: absolute; inset: 30% 10% auto; text-align: center; color: var(--ink); }
+.caption, .row, .shuffle { display: flex; align-items: center; }
+.caption { justify-content: space-between; padding: 14px 0; color: var(--ink-soft); font-size: 13px; }
+.caption em { font: italic 500 clamp(22px, 2vw, 36px)/1.2 var(--font-display); color: var(--ink); }
+.panel h1 { font: 500 clamp(52px, 5vw, 96px)/1 var(--font-display); letter-spacing: -.035em; }
+.panel p { margin-top: 8px; color: var(--ink-soft); }
+.panel fieldset { min-width: 0; margin: 24px 0; }
+.panel legend { font-size: 11px; text-transform: uppercase; letter-spacing: .15em; margin-bottom: 10px; }
+.panel button { cursor: pointer; transition: background .2s, color .2s; }
+.panel button:disabled { cursor: default; opacity: .3; }
+.row { border: 1px solid var(--stone-deep); }
+.row button { flex: 1; height: 44px; }
+.row button:hover:enabled { background: var(--stone); }
+.row button[aria-pressed=true]:enabled { background: var(--ink); color: var(--paper); }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; max-height: 112px; overflow: auto; }
+.swatches button { width: 50px; height: 50px; padding: 4px; border: 1px solid transparent; }
+.swatches button:hover { background: var(--stone); }
+.swatches button[aria-pressed=true] { border-color: var(--accent); }
+.shuffle { width: 100%; height: 54px; background: var(--accent); color: white; justify-content: center; gap: 12px; font-size: 16px; }
+.shuffle:hover { background: var(--accent-soft); }
+.panel a { display: block; text-align: center; padding: 16px 0; color: var(--accent); }
+.panel a:hover { text-decoration: underline; }
+@media(max-width: 920px) {
+  .workspace { display: block; padding: 0; }
+  .workspace section:first-child { position: sticky; top: var(--nav-height); z-index: 1; background: var(--paper); }
+  .caption { padding: 10px 5vw; border-bottom: 1px solid var(--stone-deep); }
+  .panel { padding: 16px 5vw; }
+  .panel h1 { font-size: 42px; }
+  .panel fieldset { margin: 16px 0; }
+  .swatches { flex-wrap: nowrap; }
+  .swatches button { flex: none; }
+}
+@media(max-height: 620px) {
+  .workspace section:first-child { position: static; }
+}
