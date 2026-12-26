@@ -3,6 +3,7 @@ import "server-only";
 import { preparePayment, sandbox, realOrders } from "./safepay";
 import crypto from "node:crypto";
 import { validWall, type Composition } from "./sets/line";
+import { supportsWallSet } from "./sets/layout";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -178,6 +179,9 @@ async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
         "One of the selected mouldings is no longer available. Please return to the Studio and refresh your bag.",
         409
       );
+    }
+    if (item.composition?.wall && !supportsWallSet(moulding)) {
+      throw new ApiError(`${moulding.name} is too wide for Wall Sets. Please recreate the set with a narrower finish.`, 409);
     }
     const size = sizeByCode.get(item.sizeCode);
     if (!size) {

@@ -2,6 +2,7 @@ import SiteHeader from "@/components/SiteHeader";
 import { getCatalogSafe } from "@/lib/catalog";
 import { SAMPLE_ARTWORKS } from "@/lib/frames";
 import WallSets from "./WallSets";
+import { supportsWallSet } from "@/lib/sets/layout";
 
 export const metadata = {
   title: "Wall Sets — BAAQI · باقی",
@@ -19,6 +20,6 @@ export default async function SetsPage() {
   const photos = [...new Set(bySlug.values())];
   return <>
     <SiteHeader hideCta />
-    <WallSets skins={skins} sizes={sizes} photos={photos} />
+    <WallSets skins={skins.filter(supportsWallSet)} sizes={sizes} photos={photos} />
   </>;
 }

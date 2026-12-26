@@ -249,7 +249,20 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
       </> : <div className={styles.scene}><p>{items.length === 1 ? "Choose another photograph" : "No matching layout available"}</p></div>}
     </section>
     <section className={styles.panel}>
-      <h1>Wall Sets</h1>
+      <div className={styles.heading}>
+        <h1>Wall Sets</h1>
+        <select aria-label="Saved looks" value="" disabled={!saved.length}
+          onChange={event => {
+            select(-1);
+            restore(saved[Number(event.target.value)]);
+          }}>
+          <option value="" disabled>Saved looks ({saved.length})</option>
+          {!!saved.length && <optgroup label="Current photos only">
+            {saved.map((design, i) =>
+              <option key={i} value={i}>{i + 1} · {design.wall.name}</option>)}
+          </optgroup>}
+        </select>
+      </div>
       {controls(current?.order[selected] ?? -1, photo => select(current?.order.indexOf(photo) ?? -1))}
       {wall && <>
 
@@ -286,10 +299,6 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
           })}</div>
 
         </fieldset>
-        {!!saved.length && <fieldset><legend>Saved looks · current photos only</legend>
-          <div className={styles.actions}>{saved.map((design, i) =>
-            <button key={i} onClick={() => restore(design)}>{i + 1} · {design.wall.name}</button>)}</div>
-        </fieldset>}
         </>}
         <SetShop selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
           ready={!reading && rendered === current} sizes={sizes} skins={skins} change={show} />

@@ -84,3 +84,7 @@ export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: num
   }
   return walls;
 }
+// Four-inch rails are too wide for the print sizes offered in Wall Sets.
+export function supportsWallSet({ faceWidthMm }: { faceWidthMm: number }) {
+  return faceWidthMm < 4 * 25.4;
+}

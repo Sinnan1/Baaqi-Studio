@@ -1,3 +1,7 @@
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.heading select { width: 120px; min-width: 0; height: 28px; font-size: 12px; color: var(--accent); cursor: pointer; }
+.heading select:disabled { visibility: hidden; }
+.tools button:last-child { width: 6em; text-align: right; }
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 25vw, 420px);
