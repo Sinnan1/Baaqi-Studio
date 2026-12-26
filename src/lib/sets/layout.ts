@@ -1,25 +1,24 @@
 import { isSizeInStockForSkin, type FrameSkin, type FrameSizeSpec } from "../frames";
 
-export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120, plantClearance: 650, plantTop: 540 };
+export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120, plantClearance: 650, plantTop: 550 };
 
 // Coordinates arrive relative to the left edge and vertical centre of the set.
-// Prefer the console centreline. Only frames beside the foliage need clearance.
+// Keep equal side margins. If raising the set cannot clear the plant, try a smaller size.
 export function placeWall(frames: Placement[], width: number, height: number) {
   const left = (room.width - width) / 2;
   if (left < room.margin || height > room.bottom - room.top) return false;
   const minY = room.top + height / 2;
   let centerY = Math.max(minY, room.height * .30);
-  let shift = 0;
+
   for (const f of frames) {
-    const overlap = room.plantClearance - (left + f.x);
-    if (overlap <= 0) continue;
+    if (left + f.x >= room.plantClearance) continue;
     const limit = room.plantTop - f.y - f.h;
-    if (limit >= minY) centerY = Math.min(centerY, limit);
-    else shift = Math.max(shift, overlap);
+    if (limit < minY) return false;
+    centerY = Math.min(centerY, limit);
   }
-  if (left - shift < room.margin) return false;
+
   for (const f of frames) {
-    f.x += left + shift;
+    f.x += left;
     f.y += centerY;
   }
   return true;
@@ -44,7 +43,15 @@ export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: num
   const gap = 50;
   const maxH = room.bottom - room.top;
   const walls: Wall[] = [];
-  for (const [pattern, name] of Object.entries(patterns[count] ?? {})) {
+  const templates = { ...patterns[count] };
+  // A compact row keeps mixed orientations available when stacks would hit the plant.
+  if (count === 6) {
+    Object.assign(templates, {
+      PPLPPP: "The Accent", PLPPLP: "The Passage", LPLPLP: "The Rhythm",
+      LPLLPL: "The Vista", LLPLLL: "The Portrait",
+    });
+  }
+  for (const [pattern, name] of Object.entries(templates)) {
     for (const [index, size] of available.entries()) {
       const frames: Placement[] = [];
       let width = 0, height = 0;

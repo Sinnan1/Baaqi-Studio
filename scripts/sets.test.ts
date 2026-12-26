@@ -10,6 +10,9 @@ test("every bundled wall fits the hanging band at actual scale", () => {
       assert.ok(walls.length);
       for (const wall of walls) {
         assert.equal(wall.frames.length, count);
+        const left = Math.min(...wall.frames.map(f => f.x));
+        const right = Math.max(...wall.frames.map(f => f.x + f.w));
+        assert.equal(left, room.width - right, wall.name);
         for (const [index, frame] of wall.frames.entries()) {
           const { x, y, w, h, size } = frame;
           assert.equal(Math.min(w, h), size.innerWidthMm + 2 * skin.faceWidthMm);
@@ -131,4 +134,12 @@ test("six landscape prints stay centered above the plant after editing", () => {
     assert.equal(first.y + first.h / 2, room.height * .30);
     assert.ok(first.y + first.h <= room.plantTop);
   }
+});
+
+test("The Folio with a 44 mm face clears the foliage without drifting right", () => {
+  const skin = DEFAULT_FRAME_SKINS.find(s => s.faceWidthMm === 44)!;
+  const wall = arrangements(skin, FRAME_SIZES, 5).find(w => w.pattern === "PPSP")!;
+  const first = wall.frames[0];
+  assert.equal(first.x * 2 + wall.width, room.width);
+  assert.ok(first.y + first.h <= room.plantTop);
 });
