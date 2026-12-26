@@ -78,17 +78,21 @@ function Stage({ design, photos, onReady, selected, select }: { selected: number
     <canvas ref={canvas} width={room.width} height={room.height} hidden={error}
       style={{ filter: "drop-shadow(1px 3px 2px #27170d66) drop-shadow(2px 6px 6px #29160b38)" }}
       aria-label={wall.frames.length + " " + wall.skin.name + " frames above the console"} role="img" />
-    {ready && !error && select && wall.frames.map((f, i) =>
+    {ready && !error && wall.frames.map((f, i) => {
+      const title = f.size.label + " · " + (f.w > f.h ? "Landscape" : f.w === f.h ? "Square" : "Portrait");
+      const style = { left: 100*f.x/room.width+"%", top: 100*f.y/room.height+"%", width: 100*f.w/room.width+"%", height: 100*f.h/room.height+"%" };
+      return select ?
       <button key={i} className={styles.hit} aria-label={"Edit frame " + (i+1)}
-        aria-pressed={selected === i} onClick={() => select(i)}
-        style={{ left: 100*f.x/room.width+"%", top: 100*f.y/room.height+"%",
-          width: 100*f.w/room.width+"%", height: 100*f.h/room.height+"%" }} />)}
+        aria-pressed={selected === i} onClick={() => select(i)} style={style}
+        title={title + " · Click to swap photo"} /> :
+        <span key={i} className={styles.hit} style={style} title={title} />;
+    })}
     {!ready && !error && <p role="status">Arranging the wall…</p>}
     {error && <p role="alert">Preview unavailable. Try another moulding or shuffle.</p>}
   </div>;
 }
 
-type Props = Pick<CatalogData, "skins" | "sizes"> & { photos: string[] };
+type Props = Pick<CatalogData, "skins" | "sizes"> & { photos: string[]; shared?: { layout: string; moulding: string; border: string } };
 
 
 const counts = [2, 3, 4, 5, 6];
@@ -113,19 +117,25 @@ export default function WallSets(props: Props) {
   const [collection, setCollection] = useState<{ items: Photo[]; revision: number }>({ items: [], revision: 0 });
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
-  const [count, setCount] = useState(5);
+
   const [edition, setEdition] = useState<Edition>();
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const { items } = collection;
   const groups = useMemo(() => counts.map(n => props.skins.flatMap(skin =>
     arrangements(skin, props.sizes, n))), [props.skins, props.sizes]);
+  const shared = props.shared;
+  const initial = shared && groups.flat().find(w => w.pattern === shared.layout && w.skin.slug === shared.moulding
+    && borders.some(b => String(b) === shared.border));
+  const [count, setCount] = useState(initial?.frames.length ?? 5);
+  const [showShared, setShowShared] = useState(!!initial);
   const walls = groups[(items.length || count) - 2];
   const previewWalls = useMemo(() => edition && !items.length
     ? walls.filter(w => w.pattern === edition.pattern) : walls, [walls, edition, items.length]);
   function update(next: Photo[]) {
     setError("");
     if (next.length && next.length !== edition?.count) setEdition(undefined);
+    setShowShared(false);
     setCollection({ items: next, revision: collection.revision + 1 });
   }
   async function select(files: File[]) {
@@ -148,16 +158,16 @@ export default function WallSets(props: Props) {
     }
   }
 
-  const controls = (active: number, pick: (photo: number) => void) => <div className={styles.upload}>
-    {!items.length && <fieldset><legend>Curated editions</legend>
+  const controls = (active: number, pick: (photo: number) => void, shuffle: React.ReactNode) => <div className={styles.upload}>
+    {!items.length && <fieldset><legend>Set size · {edition ? edition.count + " photos" : "Auto fits your photo count"}</legend>
       <div className={styles.editions}>
         <button disabled={!!progress} aria-pressed={!edition} onClick={() => {
-          setEdition(undefined); setError("");
-        }}>Free layout</button>
+          setShowShared(false); setEdition(undefined); setError("");
+        }}>Auto</button>
         {editions.map(e => <button key={e.name}
         disabled={!!progress || !groups[e.count-2].some(w => w.pattern === e.pattern)}
         aria-pressed={edition === e} onClick={() => {
-          setEdition(edition === e ? undefined : e); setCount(e.count); setError("");
+          setShowShared(false); setEdition(e); setCount(e.count); setError("");
         }}>
         <span>{e.count}</span>{e.name}
       </button>)}</div>
@@ -182,6 +192,7 @@ export default function WallSets(props: Props) {
       {items.length < 6 && <button className={styles.choose} disabled={!!progress} onClick={() => picker.current?.click()}>
         {items.length ? "+ Add photos" : edition ? "+ Choose " + edition.count + " photos" : "+ Choose 2–6 photos"}
       </button>}
+      {shuffle}
       {!!items.length && <button disabled={!!progress} onClick={() => update([])}>Use samples</button>}
     </div>
     <p role="status">{progress || (items.length === 1 ? "Add one more photo to curate your wall." :
@@ -189,22 +200,24 @@ export default function WallSets(props: Props) {
     {error && <p role="alert">{error}</p>}
   </div>;
 
-  return <Workspace key={collection.revision + "-" + count + "-" + edition?.name} edition={edition}
+  return <Workspace shared={showShared ? shared : undefined} pickerButton={<button className={styles.buy} disabled={!!progress} onClick={() => picker.current?.click()}>Choose {edition?.count ?? "2–6"} Photos to Order</button>}
+    key={String(showShared) + collection.revision + "-" + count + "-" + edition?.name} edition={edition}
     busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={previewWalls ?? []}
     items={items} photos={props.photos} controls={controls} />;
 }
 
-function Workspace({ walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"> & {
+function Workspace({ shared, pickerButton, walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"|"shared"> & {
+  pickerButton: React.ReactNode;
   edition?: Edition; busy: boolean; setBusy: (v: boolean) => void; reading: boolean;
-  walls: Wall[]; items: Photo[]; photos: string[]; controls: (active: number, pick: (photo: number) => void) => React.ReactNode;
+  walls: Wall[]; items: Photo[]; photos: string[]; controls: (active: number, pick: (photo: number) => void, shuffle: React.ReactNode) => React.ReactNode;
 }) {
   const sources = useMemo(() => items.length ? items.map(p => p.src) : photos, [items, photos]);
   const designs = useMemo(() => items.length ? curate(walls, items) : samples(walls), [walls, items]);
   const [selected, select] = useState(-1);
   const [history, setHistory] = useState<Design[]>([]);
   const [saved, setSaved] = useState<Design[]>([]);
-  const [skin, setSkin] = useState("");
-  const [border, setBorder] = useState<number | null>(null);
+  const [skin, setSkin] = useState(shared?.moulding ?? "");
+  const [border, setBorder] = useState<number | null>(shared ? Number(shared.border) : null);
   const [layout, setLayout] = useState("");
   const [notice, setNotice] = useState("");
   const options = useMemo(() => Array.from(new Set(designs.map(d => d.wall.skin))), [designs]);
@@ -212,7 +225,8 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
     && (border === null || d.border === border) && (!layout || d.wall.pattern === layout));
   const [rendered, setRendered] = useState<Design>();
   const preset = edition && designs.filter(d => d.wall.pattern === edition.pattern && d.border === edition.border);
-  const current = history[0] ?? preset?.find(d => d.wall.skin.slug === edition?.finish) ?? preset?.[0] ?? designs[0];
+  const linked = shared && designs.find(d => d.wall.pattern === shared.layout && d.wall.skin.slug === shared.moulding && String(d.border) === shared.border);
+  const current = history[0] ?? linked ?? preset?.find(d => d.wall.skin.slug === edition?.finish) ?? preset?.[0] ?? designs[0];
   const wall = current?.wall;
   function show(design?: Design) {
     if (!design) return setNotice("Try Auto or unlock the layout for more arrangements.");
@@ -224,6 +238,23 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
     setBorder(null);
     setLayout("");
     show(design);
+  }
+  const strip = useRef<HTMLDivElement>(null);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(""), 2200);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+  async function share() {
+    const url = new URL("/sets", window.location.origin);
+    url.search = new URLSearchParams({ layout: wall.pattern, moulding: wall.skin.slug, border: String(current.border) }).toString();
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setFeedback("Link copied");
+    } catch {
+      window.prompt("Copy this sample wall link", url.href);
+    }
   }
   const favorite = saved.indexOf(current);
   return <main className={styles.workspace} data-photos={items.length || undefined} data-editing={selected >= 0 || undefined} inert={busy} aria-busy={busy}>
@@ -244,6 +275,7 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
           </button>
           <button aria-pressed={favorite >= 0} onClick={() => setSaved(favorite >= 0 ?
             saved.filter(d => d !== current) : [...saved, current])}>{favorite >= 0 ? "♥ Saved" : "♡ Save look"}</button>
+          <button onClick={share} aria-live="polite" title="Share layout, base moulding and border with sample photos">{feedback || "Share look"}</button>
         </div>
         </div>
       </> : <div className={styles.scene}><p>{items.length === 1 ? "Choose another photograph" : "No matching layout available"}</p></div>}
@@ -263,18 +295,20 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
           </optgroup>}
         </select>
       </div>
-      {controls(current?.order[selected] ?? -1, photo => select(current?.order.indexOf(photo) ?? -1))}
-      {wall && <>
-
-        {selected < 0 && <>
-        <button className={styles.shuffle} onClick={() => show(nextDesign(choices, history.length ? history.slice(0, 8) : [current]))}>
+      {controls(current?.order[selected] ?? -1, photo => select(current?.order.indexOf(photo) ?? -1), wall && selected < 0 && <button className={styles.shuffle} onClick={() => show(nextDesign(choices, history.length ? history.slice(0, 8) : [current]))}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
             <path d="M3 6h2c6 0 7 12 13 12h3m-4-4 4 4-4 4M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-4-4 4 4-4 4"/>
           </svg>Shuffle wall
-        </button>
+        </button>)}
+      {wall && <>
+
+        {selected < 0 && <>
+
         {notice && <p role="status">{notice}</p>}
         <fieldset><legend>Moulding</legend>
-          <div className={styles.swatches}>
+          <div className={styles.strip}>
+          <button aria-label="Previous mouldings" onClick={() => strip.current?.scrollBy({ left: -220, behavior: "smooth" })}>‹</button>
+          <div className={styles.swatches} ref={strip}>
             <button aria-pressed={!skin} onClick={() => {
               setSkin("");
               show(designs.find(d => (!layout || layout === d.wall.pattern) && (border === null || d.border === border)));
@@ -288,6 +322,8 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
               </button>;
             })}
           </div>
+          <button aria-label="Next mouldings" onClick={() => strip.current?.scrollBy({ left: 220, behavior: "smooth" })}>›</button>
+          </div>
           <p>{wall.frames.some(f => f.skin) ? "Custom finishes · Base " : ""}{wall.skin.name} · {wall.skin.faceWidthMm} mm</p>
         </fieldset>
         <fieldset><legend>White print border · {wall.frames.some(f => f.border != null) ? "Custom" : current.border + " mm"}</legend>
@@ -300,7 +336,7 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
 
         </fieldset>
         </>}
-        <SetShop selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
+        <SetShop pickerButton={pickerButton} selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
           ready={!reading && rendered === current} sizes={sizes} skins={skins} change={show} />
         <Link href={"/studio?moulding=" + encodeURIComponent(wall.skin.slug)}>Try this moulding in Studio →</Link>
       </>}

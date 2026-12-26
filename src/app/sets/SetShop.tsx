@@ -25,12 +25,13 @@ async function uploadPhoto(file: File) {
 }
 
 type Props = Pick<CatalogData, "skins" | "sizes"> & {
+  pickerButton: React.ReactNode;
   selected: number; select: (i: number) => void;
   design: Design; items: Photo[]; change: (d: Design) => void;
   busy: boolean; setBusy: (value: boolean) => void; ready: boolean;
 };
 
-export default function SetShop({ selected, select, design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
+export default function SetShop({ pickerButton, selected, select, design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
   const index = Math.max(selected, 0);
   const [reviewed, setReviewed] = useState<Design>();
   const [added, setAdded] = useState<Design>();
@@ -51,6 +52,11 @@ export default function SetShop({ selected, select, design, items, change, busy,
     const inset = 2 * ((f.skin ?? wall.skin).faceWidthMm + (f.border ?? design.border));
     return !fit[i] && retained(p.width / p.height, (f.w - inset) / (f.h - inset)) < minRetention;
   });
+  const breakdown = new Map<string, number>();
+  for (const f of wall.frames) {
+    const label = f.size.label.replace(/ *× */g, "×") + (f.w > f.h ? " landscape" : f.w === f.h ? " square" : " portrait");
+    breakdown.set(label, (breakdown.get(label) ?? 0) + 1);
+  }
   const total = wall.frames.reduce((sum, f) => sum + priceOf(design, f), 0);
 
   async function purchase() {
@@ -88,6 +94,8 @@ export default function SetShop({ selected, select, design, items, change, busy,
 
   return <div className={styles.shop}>
     <div className={styles.caption}><strong>{order.length} framed prints</strong><strong>{money(total)}</strong></div>
+    <div className={styles.breakdown}>{Array.from(breakdown, ([label, n]) => n + "× " + label).join(" · ")}</div>
+    {!items.length && pickerButton}
     {items.length > 0 && <>
       <button className={styles.editToggle} onClick={() => select(selected < 0 ? 0 : -1)}>
         {selected < 0 ? "Edit individual frames" : "Done editing · Frame " + (index + 1)}
@@ -136,7 +144,7 @@ export default function SetShop({ selected, select, design, items, change, busy,
         <label><input type="checkbox" checked={reviewed === design}
           onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve all {order.length} placements, crops and borders.</label>
         <button className={styles.buy} disabled={busy || !ready || reviewed !== design} onClick={purchase}>
-          {busy ? "Preparing prints…" : "Add set to bag · " + money(total)}
+          {busy ? "Preparing prints…" : "Add " + order.length + "-Frame Set to Bag"}
         </button>
       </>}
       <p role="status">{message}</p>

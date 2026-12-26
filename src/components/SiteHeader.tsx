@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import BagDrawer from "@/components/BagDrawer";
 import { getBag } from "@/lib/store";
@@ -16,6 +17,7 @@ export default function SiteHeader({
   sectionLabel,
   hideCta = false,
 }: SiteHeaderProps) {
+  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [bagCount, setBagCount] = useState(0);
   const [bagOpen, setBagOpen] = useState(false);
@@ -88,39 +90,23 @@ export default function SiteHeader({
         </div>
 
         {/* Center: Clean Editorial Navigation (desktop) */}
+        {variant === "studio" && pathname === "/studio" && (
+          <span aria-current="page" className="absolute left-1/2 -translate-x-1/2 text-xs uppercase tracking-[.14em] underline underline-offset-[6px] decoration-1 max-md:sr-only">
+            Studio
+          </span>
+        )}
         {variant !== "studio" && <nav
           id="site-links"
           style={{ columnGap: "clamp(16px, 7vw - 56px, 40px)", whiteSpace: "nowrap" }}
           onClick={() => setMenuOpen(false)}
           className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] px-[6vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`}
         >
-          <Link
-            href="/frames"
-            className="hover:text-[var(--accent)] transition-colors"
-          >
-            Collection
-          </Link>
-          <Link href="/sets" className="hover:text-[var(--accent)] transition-colors">
-            Wall Sets
-          </Link>
-          <Link
-            href="/guide"
-            className="hover:text-[var(--accent)] transition-colors"
-          >
-            Guide
-          </Link>
-          <Link
-            href="/about"
-            className="hover:text-[var(--accent)] transition-colors"
-          >
-            Craft
-          </Link>
-          <Link
-            href="/studio"
-            className="hover:text-[var(--accent)] transition-colors"
-          >
-            Studio
-          </Link>
+          {Object.entries({ "/frames": "Collection", "/sets": "Wall Sets", "/guide": "Guide", "/about": "Craft", "/studio": "Studio" }).map(([href, label]) =>
+            <Link key={href} href={href}
+              aria-current={pathname === href || pathname.startsWith(href + "/") ? "page" : undefined}
+              className="hover:text-[var(--accent)] transition-colors aria-[current=page]:underline underline-offset-[6px] decoration-1">
+              {label}
+            </Link>)}
         </nav>}
 
         {/* Right: Mobile (MENU + BAG grouped) / Desktop (BAG + contextual CTA) */}
