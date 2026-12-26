@@ -1,41 +1,49 @@
 import { isSizeInStockForSkin, type FrameSkin, type FrameSizeSpec } from "../frames";
 
 export const room = { width: 2400, height: 1350, top: 108, bottom: 783, margin: 120 };
-export const editions = ["The Pair", "The Triptych", "The Quartet", "The Heirloom", "The Archive"];
 export type Placement = { x: number; y: number; w: number; h: number; size: FrameSizeSpec };
+export type Wall = { frames: Placement[]; width: number; height: number; skin: FrameSkin; pattern: string; name: string };
 
-// Each column holds one portrait or two stacked landscapes. Work in mm
-// throughout, including the physical face on both sides of each opening.
-export function compose(skin: FrameSkin, sizes: FrameSizeSpec[], count: number, alternate: boolean) {
+// Each letter is a column. P/L are single portraits/landscapes, D/S are
+// double portraits/landscapes. Lowercase wings use the next smaller size.
+const patterns: Record<number, Record<string, string>> = {
+  2: { PP: "The Pair", LL: "The Panorama", PL: "The Duet", LP: "The Duet", S: "The Stack" },
+  3: { PPP: "The Triptych", LLL: "The Horizon", pLp: "The Centrepiece", lPl: "The Portrait", PS: "The Salon", SP: "The Salon", pPp: "The Feature" },
+  4: { SS: "The Quartet", DD: "The Grid", PPPP: "The Line", PSp: "The Folio", pSP: "The Folio", PLLP: "The Passage", LLLL: "The Horizon" },
+  5: { SPS: "The Heirloom", SLS: "The Vista", DPD: "The Collection", ppPpp: "The Procession", PSPL: "The Salon", LPSP: "The Salon", LLLLL: "The Horizon" },
+  6: { SSS: "The Archive", DDD: "The Gallery", PSSP: "The Library", LDDL: "The Album", SPPS: "The Double Portrait", PPPPPP: "The Line", LLLLLL: "The Horizon" },
+};
+
+export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: number): Wall[] {
   const available = sizes.filter(s => isSizeInStockForSkin(skin, s.code))
     .sort((a, b) => b.innerHeightMm - a.innerHeightMm);
-  const rows = Array<number>(count).fill(1);
-  const patterns: Record<number, number[][]> = {
-    2: [rows], 3: [rows, [1, 2]], 4: [[2, 2], rows],
-    5: [[2, 1, 2], [1, 1, 1, 1, 1]], 6: [[2, 2, 2], [1, 2, 2, 1]],
-  };
-  const layouts = patterns[count] ?? [];
   const face = skin.faceWidthMm * 2;
   const gap = 50;
   const maxH = room.bottom - room.top;
-  for (const columns of alternate ? [...layouts].reverse() : layouts) {
-    for (const size of available) {
+  const walls: Wall[] = [];
+  for (const [pattern, name] of Object.entries(patterns[count] ?? {})) {
+    for (const [index, size] of available.entries()) {
       const frames: Placement[] = [];
-      let width = 0;
-      let height = 0;
-      for (const n of columns) {
-        const landscape = n === 2 || (count === 2 && alternate);
-        const slot = n === 2 && columns.includes(1)
-          ? available.find(s => 2 * (s.innerWidthMm + face) + gap <= Math.min(maxH, size.innerHeightMm + face + 100))
-          : size;
+      let width = 0, height = 0;
+      for (const column of pattern) {
+        const stacked = column === "D" || column === "S";
+        const landscape = column === "S" || column.toUpperCase() === "L";
+        const n = stacked ? 2 : 1;
+        let slot: FrameSizeSpec | undefined = size;
+        if (column === column.toLowerCase()) slot = available[index + 1];
+        if (stacked && /[PL]/.test(pattern)) {
+          slot = available.find(s => {
+            const stack = 2 * ((landscape ? s.innerWidthMm : s.innerHeightMm) + face) + gap;
+            return stack <= Math.min(maxH, size.innerHeightMm + face + 110);
+          });
+        }
         if (!slot) break;
         const w = (landscape ? slot.innerHeightMm : slot.innerWidthMm) + face;
         const h = (landscape ? slot.innerWidthMm : slot.innerHeightMm) + face;
         const stack = n * h + (n - 1) * gap;
         height = Math.max(height, stack);
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < n; i++)
           frames.push({ x: width, y: i * (h + gap) - stack / 2, w, h, size: slot });
-        }
         width += w + gap;
       }
       width -= gap;
@@ -44,9 +52,9 @@ export function compose(skin: FrameSkin, sizes: FrameSizeSpec[], count: number, 
         f.x += (room.width - width) / 2;
         f.y += room.bottom - height / 2;
       }
-      return { frames, width, height, skin };
+      walls.push({ frames, width, height, skin, pattern, name });
+      break;
     }
   }
+  return walls;
 }
-
-export type Wall = NonNullable<ReturnType<typeof compose>>;

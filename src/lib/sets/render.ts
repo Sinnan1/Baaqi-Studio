@@ -9,7 +9,7 @@ export function loadImage(url: string) {
 // Paint at a fixed resolution per physical millimetre. Only the small
 // finished pictures move during transitions, never the original photos.
 export function paintFrame(frame: Placement, skin: Wall["skin"], rail: HTMLImageElement,
-  photo: HTMLImageElement, border: number, focus: number) {
+  photo: HTMLImageElement, border: number, focus: number, fit = false) {
   const { w, h } = frame;
   const t = skin.faceWidthMm;
   const canvas = document.createElement("canvas");
@@ -26,7 +26,11 @@ export function paintFrame(frame: Placement, skin: Wall["skin"], rail: HTMLImage
   const zoom = Math.max(pw / photo.width, ph / photo.height) * (focus ? 1.45 : 1) * detail;
   const sw = pw / zoom;
   const sh = ph / zoom;
-  ctx.drawImage(photo, (photo.width - sw) * (focus || .5), (photo.height - sh) / 2,
+  if (fit) {
+    const scale = Math.min(pw / photo.width, ph / photo.height);
+    const width = photo.width * scale, height = photo.height * scale;
+    ctx.drawImage(photo, (w - width) / 2, (h - height) / 2, width, height);
+  } else ctx.drawImage(photo, (photo.width - sw) * (focus || .5), (photo.height - sh) / 2,
     sw, sh, inset, inset, pw, ph);
 
   ctx.save();
