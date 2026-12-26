@@ -52,9 +52,13 @@ export default function SetShop({ pickerButton, selected, select, design, items,
     const inset = 2 * ((f.skin ?? wall.skin).faceWidthMm + (f.border ?? design.border));
     return !fit[i] && retained(p.width / p.height, (f.w - inset) / (f.h - inset)) < minRetention;
   });
+  const compact = new Map<string, number>();
   const breakdown = new Map<string, number>();
   for (const f of wall.frames) {
-    const label = f.size.label.replace(/ *× */g, "×") + (f.w > f.h ? " landscape" : f.w === f.h ? " square" : " portrait");
+    const size = f.size.label.replace(/ *× */g, "×");
+    const short = size.replace(/ in$/, "");
+    compact.set(short, (compact.get(short) ?? 0) + 1);
+    const label = size + (f.w > f.h ? " landscape" : f.w === f.h ? " square" : " portrait");
     breakdown.set(label, (breakdown.get(label) ?? 0) + 1);
   }
   const total = wall.frames.reduce((sum, f) => sum + priceOf(design, f), 0);
@@ -95,7 +99,6 @@ export default function SetShop({ pickerButton, selected, select, design, items,
   return <div className={styles.shop}>
     <div className={styles.caption}><strong>{order.length} framed prints</strong><strong>{money(total)}</strong></div>
     <div className={styles.breakdown}>{Array.from(breakdown, ([label, n]) => n + "× " + label).join(" · ")}</div>
-    {!items.length && pickerButton}
     {items.length > 0 && <>
       <button className={styles.editToggle} onClick={() => select(selected < 0 ? 0 : -1)}>
         {selected < 0 ? "Edit individual frames" : "Done editing · Frame " + (index + 1)}
@@ -140,15 +143,23 @@ export default function SetShop({ pickerButton, selected, select, design, items,
       {selected < 0 && <>
       {!!heavyCrop && <p>Check tight crops before approving.</p>}
       {lowResolution.length > 0 && <p className="text-[var(--accent)]">Low resolution · Workshop review for {lowResolution.join(", ")}.</p>}
-      {added === design ? <Link href="/checkout">Set added · Go to checkout →</Link> : <>
+      {added !== design &&
         <label><input type="checkbox" checked={reviewed === design}
-          onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve all {order.length} placements, crops and borders.</label>
-        <button className={styles.buy} disabled={busy || !ready || reviewed !== design} onClick={purchase}>
-          {busy ? "Preparing prints…" : "Add " + order.length + "-Frame Set to Bag"}
-        </button>
-      </>}
-      <p role="status">{message}</p>
+          onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve all {order.length} placements, crops and borders.</label>}
       </>}
     </>}
+    <div className={styles.purchase}>
+      <div className={styles.mobileTotal}>
+        <strong>{money(total)}</strong>
+        <span>{order.length} frames · {Array.from(compact, ([size, n]) => n + "× " + size).join(", ")}</span>
+      </div>
+      {selected >= 0 ? <button className={styles.finish} onClick={() => select(-1)}>Done editing</button>
+        : !items.length ? pickerButton
+        : added === design ? <Link href="/checkout">Set added · Go to checkout →</Link>
+        : <button className={styles.buy} disabled={busy || !ready || reviewed !== design} onClick={purchase}>
+          {busy ? "Preparing prints…" : "Add " + order.length + "-Frame Set to Bag"}
+        </button>}
+    </div>
+    {items.length > 0 && selected < 0 && <p role="status">{message}</p>}
   </div>;
 }

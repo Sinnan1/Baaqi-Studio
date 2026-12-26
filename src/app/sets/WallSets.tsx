@@ -142,6 +142,20 @@ export default function WallSets(props: Props) {
 
   const [edition, setEdition] = useState<Edition>();
   const [busy, setBusy] = useState(false);
+  // Changing editions remounts the workspace. Preserve the strip offset
+  // and reveal only the clipped portion without scrolling the page.
+  const stripOffset = useRef(0);
+  const editionStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const track = editionStrip.current;
+    const active = track?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (!track || !active || track.scrollWidth <= track.clientWidth) return;
+    track.scrollLeft = stripOffset.current;
+    const bounds = track.getBoundingClientRect();
+    const chip = active.getBoundingClientRect();
+    const delta = Math.min(0, chip.left - bounds.left) + Math.max(0, chip.right - bounds.right);
+    track.scrollBy({ left: delta, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }, [edition, collection.revision]);
   const picker = useRef<HTMLInputElement>(null);
   const { items } = collection;
   const groups = useMemo(() => counts.map(n => props.skins.flatMap(skin =>
@@ -182,7 +196,7 @@ export default function WallSets(props: Props) {
 
   const controls = (active: number, pick: (photo: number) => void, shuffle: React.ReactNode) => <div className={styles.upload}>
     {!items.length && <fieldset><legend>Set size · {edition ? edition.count + " photos" : "Auto fits your photo count"}</legend>
-      <div className={styles.editions}>
+      <div className={styles.editions} ref={editionStrip} onScroll={event => { stripOffset.current = event.currentTarget.scrollLeft; }}>
         <button disabled={!!progress} aria-pressed={!edition} onClick={() => {
           setShowShared(false); setEdition(undefined); setError("");
         }}>Auto</button>
@@ -217,12 +231,12 @@ export default function WallSets(props: Props) {
       {shuffle}
       {!!items.length && <button disabled={!!progress} onClick={() => update([])}>Use samples</button>}
     </div>
-    <p role="status">{progress || (items.length === 1 ? "Add one more photo to curate your wall." :
+    <p className={!progress && !items.length ? styles.formats : undefined} role="status">{progress || (items.length === 1 ? "Add one more photo to curate your wall." :
       items.length ? "Photos upload at Add to Bag." : "JPG, PNG or WebP · Up to 30 MB each")}</p>
     {error && <p role="alert">{error}</p>}
   </div>;
 
-  return <Workspace shared={showShared ? shared : undefined} pickerButton={<button className={styles.buy} disabled={!!progress} onClick={() => picker.current?.click()}>Choose {edition?.count ?? "2–6"} Photos to Order</button>}
+  return <Workspace shared={showShared ? shared : undefined} pickerButton={<button className={styles.buy} disabled={!!progress} onClick={() => picker.current?.click()}><span className="hidden md:inline">Choose {edition?.count ?? "2–6"} Photos to Order</span><span className="md:hidden">Choose Photos</span></button>}
     key={String(showShared) + collection.revision + "-" + count + "-" + edition?.name} edition={edition}
     busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={previewWalls ?? []}
     items={items} photos={props.photos} controls={controls} />;
@@ -329,12 +343,12 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
         {notice && <p role="status">{notice}</p>}
         <fieldset><legend>Moulding</legend>
           <div className={styles.strip}>
-          <button aria-label="Previous mouldings" onClick={() => strip.current?.scrollBy({ left: -220, behavior: "smooth" })}>‹</button>
-          <div className={styles.swatches} ref={strip}>
-            <button aria-pressed={!skin} onClick={() => {
+            <button className={styles.auto} aria-pressed={!skin} onClick={() => {
               setSkin("");
               show(designs.find(d => (!layout || layout === d.wall.pattern) && (border === null || d.border === border)));
             }}>Auto</button>
+          <button aria-label="Previous mouldings" onClick={() => strip.current?.scrollBy({ left: -220, behavior: "smooth" })}>‹</button>
+          <div className={styles.swatches} ref={strip}>
             {options.map(s => {
               const choice = designs.find(d => d.wall.skin === s && (!layout || layout === d.wall.pattern)
                 && (border === null || d.border === border));
