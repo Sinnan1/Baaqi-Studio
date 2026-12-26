@@ -2,6 +2,8 @@
 
 [README](../README.md) · [Setup](SETUP.md) · [Operations](OPERATIONS.md)
 
+See [Wall Sets status and next steps](WALL_SETS.md) for the configurator, wall fitting, guide previews and outstanding workshop decisions.
+
 The Neon connection test was followed by a live Backblaze B2 catalog transfer. The original checkout now selects B2. No public deployment is implied.
 
 ## What exists

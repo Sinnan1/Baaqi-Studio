@@ -11,6 +11,7 @@ BAAQI is a custom frame storefront and studio dashboard. Customers can preview a
 | Goal | Read |
 | --- | --- |
 | Pick up where work stopped | [Handoff, verified results and pending decisions](docs/HANDOFF.md) |
+| Continue Wall Sets | [Completed features, verification and remaining guide work](docs/WALL_SETS.md) |
 | Run the app without touching production | [Local setup and environment reference](docs/SETUP.md) |
 | Understand the application and its endpoints | [Architecture and API](docs/ARCHITECTURE.md) |
 | Manage orders, test, back up or recover data | [Operations and recovery](docs/OPERATIONS.md) |
