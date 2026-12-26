@@ -89,7 +89,7 @@
 
 .editions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
 .editions button { text-align: left; padding: 8px; border: 1px solid var(--stone-deep); font-size: 13px; }
-.editions button:last-child { grid-column: 1 / -1; }
+
 .editions span { display: inline-block; font: italic 22px/1 var(--font-display); margin-right: 9px; color: var(--accent); }
 .editions button[aria-pressed=true], .editions button:hover { background: var(--stone); border-color: var(--accent); }
 .shop { border-top: 1px solid var(--stone-deep); margin-bottom: 14px; }
@@ -103,7 +103,42 @@
 .buy { width: 100%; background: var(--ink); color: white; min-height: 50px; }
 @media(min-width: 921px) {
   .workspace > section:first-child { position: sticky; top: calc(var(--nav-height) + 12px); align-self: start; }
-  .workspace { align-items: start; }
+  .workspace {
+    align-items: center;
+    min-height: calc(100svh - var(--nav-height));
+    padding-block: clamp(10px, 2svh, 32px);
+    grid-template-columns: minmax(0, 1fr) clamp(330px, 28vw, 460px);
+    gap: 3vw;
+  }
+  .workspace > section:first-child {
+    align-self: center;
+    width: min(100%, max(480px, (96svh - var(--nav-height) - 58px) * 16 / 9));
+    justify-self: center;
+  }
+  .workspace:has(details[open]) > section:first-child { align-self: start; }
+  .wallBar, .wallBar .caption { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .wallBar .caption { padding: 8px 0; flex-wrap: wrap; gap: 0 14px; }
+  .wallBar .tools { border: 0; gap: clamp(10px, 1.5vw, 30px); flex-wrap: nowrap; white-space: nowrap; }
+  .panel h1 { font-size: clamp(42px, 7svh, 80px); }
+  .upload, .panel fieldset { margin: clamp(8px, 1.45svh, 18px) 0; }
+  .panel legend { margin-bottom: 5px; }
+  .panel p { margin-top: 4px; }
+  .editions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .editions button { padding: 4px 2px; min-height: clamp(33px, 5svh, 48px); text-align: center; font-size: clamp(12px, .95vw, 14px); }
+  .editions span { font-size: 18px; margin-right: 5px; }
+  .actions .choose, .row button { min-height: 34px; height: clamp(34px, 5svh, 46px); }
+  .shop { margin-bottom: 6px; }
+  .shop .caption { padding: 8px 0; }
+  .shuffle, .buy { min-height: 40px; height: clamp(40px, 6svh, 54px); }
+  .swatches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; max-height: none; overflow: visible; }
+  .swatches button { width: 100%; height: clamp(35px, 5.8svh, 54px); padding: 2px; }
+  .swatches canvas { object-fit: contain; }
+  .panel > a { padding: 3px 0; }
+  .tray button { max-height: 52px; }
+  .panel:has(.tray) fieldset { margin: 7px 0; }
+  .shop summary { padding-bottom: 2px; }
+  .shop label { margin: 6px 0; }
+  .shop p:empty { display: none; }
 }
 @media(max-width: 920px) {
   .shop .caption { position: static; }

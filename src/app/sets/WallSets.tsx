@@ -112,6 +112,8 @@ export default function WallSets(props: Props) {
   const groups = useMemo(() => counts.map(n => props.skins.flatMap(skin =>
     arrangements(skin, props.sizes, n))), [props.skins, props.sizes]);
   const walls = groups[(items.length || count) - 2];
+  const previewWalls = useMemo(() => edition && !items.length
+    ? walls.filter(w => w.pattern === edition.pattern) : walls, [walls, edition, items.length]);
   function update(next: Photo[]) {
     setError("");
     if (next.length && next.length !== edition?.count) setEdition(undefined);
@@ -139,15 +141,18 @@ export default function WallSets(props: Props) {
 
   const controls = <div className={styles.upload}>
     {!items.length && <fieldset><legend>Curated editions</legend>
-      <div className={styles.editions}>{editions.map(e => <button key={e.name}
+      <div className={styles.editions}>
+        <button disabled={!!progress} aria-pressed={!edition} onClick={() => {
+          setEdition(undefined); setError("");
+        }}>Free layout</button>
+        {editions.map(e => <button key={e.name}
         disabled={!!progress || !groups[e.count-2].some(w => w.pattern === e.pattern)}
         aria-pressed={edition === e} onClick={() => {
           setEdition(edition === e ? undefined : e); setCount(e.count); setError("");
         }}>
         <span>{e.count}</span>{e.name}
       </button>)}</div>
-      <p>{edition ? "Choose " + edition.count + " photos for " + edition.name + "." :
-        "Preview an edition or let us arrange your photos."}</p>
+
     </fieldset>}
     <input ref={picker} type="file" multiple hidden accept="image/jpeg,image/png,image/webp"
       aria-label="Select photos" onChange={event => {
@@ -172,7 +177,7 @@ export default function WallSets(props: Props) {
   </div>;
 
   return <Workspace key={collection.revision + "-" + count + "-" + edition?.name} edition={edition}
-    busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={walls ?? []}
+    busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={previewWalls ?? []}
     items={items} photos={props.photos} controls={controls} />;
 }
 
@@ -211,6 +216,7 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
     <section>
       {wall ? <>
         <Stage design={current} photos={sources} onReady={setRendered} />
+        <div className={styles.wallBar}>
         <div className={styles.caption} aria-live="polite">
           <em>{wall.name}</em>
           <span>{wall.width / 10} × {wall.height / 10} cm overall</span>
@@ -224,6 +230,7 @@ function Workspace({ walls, items, photos, controls, edition, busy, setBusy, rea
           </button>
           <button aria-pressed={favorite >= 0} onClick={() => setSaved(favorite >= 0 ?
             saved.filter(d => d !== current) : [...saved, current])}>{favorite >= 0 ? "♥ Saved" : "♡ Save look"}</button>
+        </div>
         </div>
       </> : <div className={styles.scene}><p>{items.length === 1 ? "Choose another photograph" : "No matching layout available"}</p></div>}
     </section>
