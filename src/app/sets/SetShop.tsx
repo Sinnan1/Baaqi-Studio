@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { type CatalogData, isSizeInStockForSkin } from "@/lib/frames";
 import { addBagSet, getBag } from "@/lib/store";
+import { fits, type Space } from "@/lib/sets/dimensions";
 import type { Photo } from "@/lib/sets/analyze";
 import { borders, retained, minRetention, type Design } from "@/lib/sets/curator";
 import { approvalInput, editFrame, makeLine, priceOf, type Upload } from "@/lib/sets/shop";
@@ -25,14 +26,19 @@ async function uploadPhoto(file: File) {
 }
 
 type Props = Pick<CatalogData, "skins" | "sizes"> & {
+  space?: Space;
   pickerButton: React.ReactNode;
   selected: number; select: (i: number) => void;
   design: Design; items: Photo[]; change: (d: Design) => void;
   busy: boolean; setBusy: (value: boolean) => void; ready: boolean;
 };
 
-export default function SetShop({ pickerButton, selected, select, design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
+export default function SetShop({ space, pickerButton, selected, select, design, items, change, busy, setBusy, ready, sizes, skins }: Props) {
   const index = Math.max(selected, 0);
+  function edit(patch: Parameters<typeof editFrame>[2], rotate = false) {
+    const next = editFrame(design, index, patch, rotate);
+    return next && fits(next.wall, space) ? next : null;
+  }
   const [reviewed, setReviewed] = useState<Design>();
   const [added, setAdded] = useState<Design>();
   const [message, setMessage] = useState("");
@@ -116,20 +122,20 @@ export default function SetShop({ pickerButton, selected, select, design, items,
           change({ ...design, order: swapped, fit: next });
         }}>{items.map((p,i) => <option key={i} value={i}>{i + 1} · {p.file?.name}</option>)}</select></label>
         <label>Frame finish<select value={skin.id} onChange={e =>
-          change(editFrame(design, index, { skin: skins.find(s => s.id === e.target.value) })!)}>
-          {skins.map(s => <option key={s.id} value={s.id} disabled={!editFrame(design, index, { skin: s })}>{s.name}</option>)}
+          change(edit({ skin: skins.find(s => s.id === e.target.value) })!)}>
+          {skins.map(s => <option key={s.id} value={s.id} disabled={!edit({ skin: s })}>{s.name}</option>)}
         </select></label>
         <label>Print size<select value={frame.size.code} onChange={e =>
-          change(editFrame(design, index, { size: sizes.find(s => s.code === e.target.value)! })!)}>
+          change(edit({ size: sizes.find(s => s.code === e.target.value)! })!)}>
           {sizes.filter(s => isSizeInStockForSkin(skin, s.code)).map(s =>
-            <option key={s.id} value={s.code} disabled={!editFrame(design, index, { size: s })}>{s.label}</option>)}
+            <option key={s.id} value={s.code} disabled={!edit({ size: s })}>{s.label}</option>)}
         </select></label>
         <label>Border<select value={frame.border ?? design.border} onChange={e =>
-          change(editFrame(design, index, { border: Number(e.target.value) })!)}>
-          {borders.map(b => <option key={b} value={b} disabled={!editFrame(design, index, { border: b })}>{b} mm</option>)}
+          change(edit({ border: Number(e.target.value) })!)}>
+          {borders.map(b => <option key={b} value={b} disabled={!edit({ border: b })}>{b} mm</option>)}
         </select></label>
         <div className={styles.row}>
-          <button disabled={!editFrame(design, index, {}, true)} onClick={() => change(editFrame(design, index, {}, true)!)}>Rotate</button>
+          <button disabled={!edit({}, true)} onClick={() => change(edit({}, true)!)}>Rotate</button>
           {[true,false].map(value => <button key={String(value)} aria-pressed={fit[index] === value}
             onClick={() => change({ ...design, fit: fit.map((f,i) => i === index ? value : f) })}>{value ? "Fit" : "Crop"}</button>)}
         </div>
@@ -137,7 +143,7 @@ export default function SetShop({ pickerButton, selected, select, design, items,
           <label key={key}>{key === "zoom" ? "Zoom" : key === "focusX" ? "Horizontal" : "Vertical"}
             <input type="range" min={key === "zoom" ? 1 : 0} max={key === "zoom" ? 3 : 1} step={.01}
               value={frame[key] ?? (key === "zoom" ? 1 : .5)}
-              onChange={e => change(editFrame(design, index, { [key]: Number(e.target.value) })!)} />
+              onChange={e => change(edit({ [key]: Number(e.target.value) })!)} />
           </label>)}
       </div>}
       {selected < 0 && <>

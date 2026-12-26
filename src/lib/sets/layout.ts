@@ -36,7 +36,7 @@ const patterns: Record<number, Record<string, string>> = {
   6: { DPLD: "The Centrepiece", DSPL: "The Salon", LPSD: "The Salon", SPSL: "The Vista", LSPS: "The Vista", SSS: "The Archive", DDD: "The Gallery", PSSP: "The Library", LDDL: "The Album", SPPS: "The Double Portrait", PPPPPP: "The Line", LLLLLL: "The Horizon" },
 };
 
-export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: number): Wall[] {
+export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: number, includeSmaller = false): Wall[] {
   const available = sizes.filter(s => isSizeInStockForSkin(skin, s.code))
     .sort((a, b) => b.innerHeightMm - a.innerHeightMm);
   const face = skin.faceWidthMm * 2;
@@ -52,34 +52,38 @@ export function arrangements(skin: FrameSkin, sizes: FrameSizeSpec[], count: num
     });
   }
   for (const [pattern, name] of Object.entries(templates)) {
-    for (const [index, size] of available.entries()) {
-      const frames: Placement[] = [];
-      let width = 0, height = 0;
-      for (const column of pattern) {
-        const stacked = column === "D" || column === "S";
-        const landscape = column === "S" || column.toUpperCase() === "L";
-        const n = stacked ? 2 : 1;
-        let slot: FrameSizeSpec | undefined = size;
-        if (column === column.toLowerCase()) slot = available[index + 1];
-        if (stacked && /[PL]/.test(pattern)) {
-          slot = available.find(s => {
-            const stack = 2 * ((landscape ? s.innerWidthMm : s.innerHeightMm) + face) + gap;
-            return stack <= Math.min(maxH, size.innerHeightMm + face + 110);
-          });
+    const mixed = /[DS]/.test(pattern) && /[PL]/.test(pattern);
+    const stacks = includeSmaller && mixed ? available : [undefined];
+    sizes: for (const [index, size] of available.entries()) {
+      for (const stackSize of stacks) {
+        const frames: Placement[] = [];
+        let width = 0, height = 0;
+        for (const column of pattern) {
+          const stacked = column === "D" || column === "S";
+          const landscape = column === "S" || column.toUpperCase() === "L";
+          const n = stacked ? 2 : 1;
+          let slot: FrameSizeSpec | undefined = size;
+          if (column === column.toLowerCase()) slot = available[index + 1];
+          if (stacked && /[PL]/.test(pattern)) {
+            slot = (stackSize ? [stackSize] : available).find(s => {
+              const stack = 2 * ((landscape ? s.innerWidthMm : s.innerHeightMm) + face) + gap;
+              return stack <= Math.min(maxH, size.innerHeightMm + face + 110);
+            });
+          }
+          if (!slot) break;
+          const w = (landscape ? slot.innerHeightMm : slot.innerWidthMm) + face;
+          const h = (landscape ? slot.innerWidthMm : slot.innerHeightMm) + face;
+          const stack = n * h + (n - 1) * gap;
+          height = Math.max(height, stack);
+          for (let i = 0; i < n; i++)
+            frames.push({ x: width, y: i * (h + gap) - stack / 2, w, h, size: slot });
+          width += w + gap;
         }
-        if (!slot) break;
-        const w = (landscape ? slot.innerHeightMm : slot.innerWidthMm) + face;
-        const h = (landscape ? slot.innerWidthMm : slot.innerHeightMm) + face;
-        const stack = n * h + (n - 1) * gap;
-        height = Math.max(height, stack);
-        for (let i = 0; i < n; i++)
-          frames.push({ x: width, y: i * (h + gap) - stack / 2, w, h, size: slot });
-        width += w + gap;
+        width -= gap;
+        if (frames.length !== count || !placeWall(frames, width, height)) continue;
+        walls.push({ frames, width, height, skin, pattern, name });
+        if (!includeSmaller) break sizes;
       }
-      width -= gap;
-      if (frames.length !== count || !placeWall(frames, width, height)) continue;
-      walls.push({ frames, width, height, skin, pattern, name });
-      break;
     }
   }
   return walls;

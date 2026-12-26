@@ -1,5 +1,7 @@
 "use client";
 
+import WallFit from "./WallFit";
+import { dimensions, fits, fitted, type Space } from "@/lib/sets/dimensions";
 import SetShop from "./SetShop";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -128,6 +130,11 @@ function samples(walls: Wall[]): Design[] {
   }))).sort((a, b) => b.score - a.score);
 }
 
+// Share the manufactured footprint, never the customer's available wall area.
+function footprint(wall: Wall) {
+  return wall.pattern + "." + wall.width + "x" + wall.height;
+}
+
 export function LinkedWall(props: Props) {
   const query = useSearchParams();
   const layout = query.get("layout"), moulding = query.get("moulding"), border = query.get("border");
@@ -140,6 +147,15 @@ export default function WallSets(props: Props) {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
 
+  const [space, setSpace] = useState<Space>();
+  const [lastSpace, remember] = useState<Space>();
+  function measure() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("baaqi.wall.space") ?? "null");
+      if (saved && Number.isFinite(saved.width) && saved.width > 0 && saved.width <= 100000 &&
+        (saved.height == null || (Number.isFinite(saved.height) && saved.height > 0 && saved.height <= 100000))) remember(saved);
+    } catch { /* Storage is optional. */ }
+  }
   const [edition, setEdition] = useState<Edition>();
   const [busy, setBusy] = useState(false);
   // Changing editions remounts the workspace. Preserve the strip offset
@@ -158,10 +174,11 @@ export default function WallSets(props: Props) {
   }, [edition, collection.revision]);
   const picker = useRef<HTMLInputElement>(null);
   const { items } = collection;
+  const sizedLink = !!props.shared?.layout.includes(".");
   const groups = useMemo(() => counts.map(n => props.skins.flatMap(skin =>
-    arrangements(skin, props.sizes, n))), [props.skins, props.sizes]);
+    arrangements(skin, props.sizes, n, sizedLink))), [props.skins, props.sizes, sizedLink]);
   const shared = props.shared;
-  const initial = shared && groups.flat().find(w => w.pattern === shared.layout && w.skin.slug === shared.moulding
+  const initial = shared && groups.flat().find(w => (sizedLink ? footprint(w) : w.pattern) === shared.layout && w.skin.slug === shared.moulding
     && borders.some(b => String(b) === shared.border));
   const [count, setCount] = useState(initial?.frames.length ?? 5);
   const [showShared, setShowShared] = useState(!!initial);
@@ -236,19 +253,36 @@ export default function WallSets(props: Props) {
     {error && <p role="alert">{error}</p>}
   </div>;
 
-  return <Workspace shared={showShared ? shared : undefined} pickerButton={<button className={styles.buy} disabled={!!progress} onClick={() => picker.current?.click()}><span className="hidden md:inline">Choose {edition?.count ?? "2–6"} Photos to Order</span><span className="md:hidden">Choose Photos</span></button>}
+  return <Workspace lastSpace={lastSpace} measure={measure} space={space} setSpace={next => {
+    setSpace(next);
+    remember(next);
+    try {
+      if (next) localStorage.setItem("baaqi.wall.space", JSON.stringify(next));
+      else localStorage.removeItem("baaqi.wall.space");
+    } catch { /* Keep the constraint in memory. */ }
+  }} count={items.length || count} shared={showShared ? shared : undefined} pickerButton={<button className={styles.buy} disabled={!!progress} onClick={() => picker.current?.click()}><span className="hidden md:inline">Choose {edition?.count ?? "2–6"} Photos to Order</span><span className="md:hidden">Choose Photos</span></button>}
     key={String(showShared) + collection.revision + "-" + count + "-" + edition?.name} edition={edition}
     busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={previewWalls ?? []}
     items={items} photos={props.photos} controls={controls} />;
 }
 
-function Workspace({ shared, pickerButton, walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"|"shared"> & {
+function Workspace({ lastSpace, measure, space, setSpace, count, shared, pickerButton, walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"|"shared"> & {
+  lastSpace?: Space; measure: () => void; space?: Space; setSpace: (value?: Space) => void; count: number;
   pickerButton: React.ReactNode;
   edition?: Edition; busy: boolean; setBusy: (v: boolean) => void; reading: boolean;
   walls: Wall[]; items: Photo[]; photos: string[]; controls: (active: number, pick: (photo: number) => void, shuffle: React.ReactNode) => React.ReactNode;
 }) {
   const sources = useMemo(() => items.length ? items.map(p => p.src) : photos, [items, photos]);
-  const designs = useMemo(() => items.length ? curate(walls, items) : samples(walls), [walls, items]);
+  const [measuring, setMeasuring] = useState(false);
+  const expanded = !!space || measuring;
+  const candidates = useMemo(() => {
+    if (!expanded || count < 2) return [];
+    const variants = skins.flatMap(s => arrangements(s, sizes, count, true))
+      .filter(w => items.length || !edition || w.pattern === edition.pattern);
+    return items.length ? curate(variants, items) : samples(variants);
+  }, [expanded, count, skins, sizes, items, edition]);
+  const standard = useMemo(() => items.length ? curate(walls, items) : samples(walls), [walls, items]);
+  const designs = useMemo(() => space ? fitted(candidates, space) : standard, [space, candidates, standard]);
   const [selected, select] = useState(-1);
   const [history, setHistory] = useState<Design[]>([]);
   const [saved, setSaved] = useState<Design[]>([]);
@@ -261,10 +295,11 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
     && (border === null || d.border === border) && (!layout || d.wall.pattern === layout));
   const [rendered, setRendered] = useState<Design>();
   const preset = edition && designs.filter(d => d.wall.pattern === edition.pattern && d.border === edition.border);
-  const linked = shared && designs.find(d => d.wall.pattern === shared.layout && d.wall.skin.slug === shared.moulding && String(d.border) === shared.border);
+  const linked = shared && designs.find(d => (d.wall.pattern === shared.layout || footprint(d.wall) === shared.layout) && d.wall.skin.slug === shared.moulding && String(d.border) === shared.border);
   const current = history[0] ?? linked ?? preset?.find(d => d.wall.skin.slug === edition?.finish) ?? preset?.[0] ?? designs[0];
   const wall = current?.wall;
   function show(design?: Design) {
+    if (design && !fits(design.wall, space)) return setNotice("This look exceeds your wall dimensions.");
     if (!design) return setNotice("Try Auto or unlock the layout for more arrangements.");
     setNotice("");
     if (design !== current) setHistory([design, ...(history.length ? history : [current])].slice(0, 30));
@@ -284,7 +319,7 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
   }, [feedback]);
   async function share() {
     const url = new URL("/sets", window.location.origin);
-    url.search = new URLSearchParams({ layout: wall.pattern, moulding: wall.skin.slug, border: String(current.border) }).toString();
+    url.search = new URLSearchParams({ layout: space || shared?.layout.includes(".") ? footprint(wall) : wall.pattern, moulding: wall.skin.slug, border: String(current.border) }).toString();
     try {
       await navigator.clipboard.writeText(url.href);
       setFeedback("Link copied");
@@ -292,6 +327,18 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
       window.prompt("Copy this sample wall link", url.href);
     }
   }
+  function applySpace(next?: Space, preview?: Design) {
+    setSpace(next);
+    setMeasuring(false);
+    setHistory(preview ? [preview] : []);
+    if (preview !== current) {
+      setSkin(""); setBorder(null); setLayout(""); select(-1);
+    }
+    setNotice("");
+  }
+  const fitButton = <button className={styles.fitWall} disabled={reading} onClick={() => { measure(); setMeasuring(true); }}>
+    {space ? (wall ? "Fits " : "Wall ") + dimensions(space) + " · Edit" : "Fit my wall"}
+  </button>;
   const favorite = saved.indexOf(current);
   return <main className={styles.workspace} data-photos={items.length || undefined} data-editing={selected >= 0 || undefined} inert={busy} aria-busy={busy}>
     <section>
@@ -300,7 +347,8 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
         <div className={styles.wallBar}>
         <div className={styles.caption} aria-live="polite">
           <em>{wall.name}</em>
-          <span>{wall.width / 10} × {wall.height / 10} cm overall</span>
+          <span>{dimensions(wall)} overall</span>
+          {fitButton}
         </div>
         <div className={styles.tools}>
           <button disabled={history.length < 2} onClick={() => {
@@ -314,7 +362,10 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
           <button onClick={share} aria-live="polite" title="Share layout, base moulding and border with sample photos">{feedback || "Share look"}</button>
         </div>
         </div>
-      </> : <div className={styles.scene}><p>{items.length === 1 ? "Choose another photograph" : "No matching layout available"}</p></div>}
+      </> : <>
+        <div className={styles.scene}><p>{items.length === 1 ? "Choose another photograph" : space ? "No layout fits. Edit your wall or try fewer frames." : "No matching layout available"}</p></div>
+        {space && fitButton}
+      </>}
     </section>
     <section className={styles.panel}>
       <div className={styles.heading}>
@@ -327,7 +378,7 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
           <option value="" disabled>Saved looks ({saved.length})</option>
           {!!saved.length && <optgroup label="Current photos only">
             {saved.map((design, i) =>
-              <option key={i} value={i}>{i + 1} · {design.wall.name}</option>)}
+              <option key={i} value={i} disabled={!fits(design.wall, space)}>{i + 1} · {design.wall.name}</option>)}
           </optgroup>}
         </select>
       </div>
@@ -372,11 +423,12 @@ function Workspace({ shared, pickerButton, walls, items, photos, controls, editi
 
         </fieldset>
         </>}
-        <SetShop pickerButton={pickerButton} selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
+        <SetShop space={space} pickerButton={pickerButton} selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
           ready={!reading && rendered === current} sizes={sizes} skins={skins} change={show} />
         <Link prefetch={false} href={"/studio?moulding=" + encodeURIComponent(wall.skin.slug)}>Try this moulding in Studio →</Link>
       </>}
     </section>
+    {measuring && <WallFit lastSpace={lastSpace} current={current} space={space} candidates={candidates} close={() => setMeasuring(false)} apply={applySpace} />}
   </main>;
 }
 
