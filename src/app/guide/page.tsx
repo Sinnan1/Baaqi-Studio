@@ -2,7 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import SherDivider from "@/components/SherDivider";
 import { getCatalogSafe } from "@/lib/catalog";
+import { SHERS } from "@/lib/shers";
+
+const BEST_FOR_BY_SIZE: Record<string, string> = {
+  "5x7": "Desks, bedside tables & intimate portraits",
+  "8x10": "Sideboards, gifting & paired portraits",
+  a4: "Feature portraits, certificates & wall sets",
+  a3: "Gallery walls, consoles & statement pieces",
+};
 
 export const metadata: Metadata = {
   title: "Size & Framing Guide — BAAQI · باقی",
@@ -17,7 +26,7 @@ export default async function GuidePage() {
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <SiteHeader variant="solid" sectionLabel="Sizing Guide" />
 
-      <main className="flex-1 px-[7vw] py-16 md:py-24 space-y-20">
+      <main className="flex-1 px-[7vw] pt-16 pb-12 md:pt-24 md:pb-16 space-y-20">
         <header className="grid lg:grid-cols-[1.2fr_0.8fr] gap-12 items-end">
           <div className="space-y-6">
             <p className="font-sans-ui text-xs uppercase tracking-[0.2em] text-[var(--accent)]">
@@ -70,12 +79,16 @@ export default async function GuidePage() {
               <tbody className="divide-y divide-[var(--ink)]/10">
                 {catalog.sizes.map((size) => {
                   const area = size.innerWidthMm * size.innerHeightMm;
+                  const codeKey = size.code.toLowerCase().replace(/\s+/g, "");
                   const use =
-                    area < 80000
-                      ? "Desks, shelves & intimate portraits"
-                      : area < 180000
-                        ? "Gallery walls, studies & hallways"
-                        : "Statement pieces above consoles & sofas";
+                    BEST_FOR_BY_SIZE[codeKey] ??
+                    (area < 30000
+                      ? "Desks, bedside tables & intimate portraits"
+                      : area < 60000
+                        ? "Sideboards, gifting & paired portraits"
+                        : area < 90000
+                          ? "Feature portraits, certificates & wall sets"
+                          : "Gallery walls, consoles & statement pieces");
                   return (
                     <tr key={size.id}>
                       <td className="px-6 py-4 font-medium text-[var(--ink)]">{size.label}</td>
@@ -143,6 +156,8 @@ export default async function GuidePage() {
           </Link>
         </div>
       </main>
+
+      <SherDivider sher={SHERS.guide} className="pt-4 pb-20 md:pt-8 md:pb-24" />
 
       <SiteFooter />
     </div>

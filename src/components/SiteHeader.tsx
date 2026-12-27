@@ -53,8 +53,8 @@ export default function SiteHeader({
   const baseClass = variant === "studio"
     ? "studio-header fixed inset-x-0 top-0 z-40 flex items-center justify-between font-sans-ui bg-[var(--paper)]"
     : variant === "overlay"
-      ? `fixed inset-x-0 top-0 h-[var(--nav-height)] z-40 px-[6vw] md:px-[7vw] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] font-sans-ui transition-[background-color,border-color,backdrop-filter] duration-300 ${pastHero ? "bg-[var(--paper)]/95 backdrop-blur-md border-b border-[var(--ink)]/10" : "bg-[var(--paper)]"}`
-      : "sticky top-0 h-[var(--nav-height)] z-40 px-[6vw] md:px-[7vw] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] font-sans-ui bg-[var(--paper)]/95 backdrop-blur-md border-b border-[var(--ink)]/10";
+      ? `fixed inset-x-0 top-0 h-[var(--nav-height)] z-40 px-[6vw] md:px-[7vw] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] font-sans-ui transition-[background-color,border-color] duration-300 ${pastHero ? "bg-[var(--paper)] border-b border-black/10" : "bg-[var(--paper)]"}`
+      : "sticky top-0 h-[var(--nav-height)] z-40 px-[6vw] md:px-[7vw] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] font-sans-ui bg-[var(--paper)] border-b border-black/10";
 
   return (
     <>
@@ -102,7 +102,7 @@ export default function SiteHeader({
           id="site-links"
           style={{ columnGap: "clamp(16px, 7vw - 56px, 40px)", whiteSpace: "nowrap" }}
           onClick={() => setMenuOpen(false)}
-          className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] px-[6vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`}
+          className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-0 top-full flex-col bg-[var(--paper)] md:bg-transparent px-[6vw] pb-5 border-b border-black/10 md:border-0 md:p-0 md:static md:flex md:flex-row md:gap-10 text-xs tracking-[.14em] uppercase [&>a]:py-4`}
         >
           {Object.entries({ "/frames": "Collection", "/sets": "Wall Sets", "/guide": "Guide", "/about": "Craft", "/studio": "Studio" }).map(([href, label]) =>
             <Link key={href} href={href}

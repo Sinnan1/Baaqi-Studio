@@ -2,9 +2,11 @@ import { finishBackground } from "@/lib/finish-background";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import HomeShowcase from "@/components/HomeShowcase";
+import SherDivider from "@/components/SherDivider";
 import FrameSwatch from "@/components/FrameSwatch";
 import { getCatalogSafe } from "@/lib/catalog";
 import { getFrameFamilies } from "@/lib/frames";
+import { SHERS } from "@/lib/shers";
 
 export default async function HomePage() {
   const catalog = await getCatalogSafe();
@@ -68,7 +70,9 @@ export default async function HomePage() {
 
         <HomeShowcase catalog={catalog} />
 
-        <section id="collection" className="px-[7vw] py-24 md:py-[clamp(7rem,10vw,13rem)] space-y-14 md:space-y-20">
+        <SherDivider sher={SHERS.home} className="pt-10 pb-8 md:pt-24 md:pb-12" />
+
+        <section id="collection" className="px-[7vw] pt-10 pb-20 md:pt-12 md:pb-28 space-y-12 md:space-y-16">
           <div className="grid md:grid-cols-2 items-end gap-8 md:gap-[7vw]">
             <h2 className="text-[clamp(2.6rem,5vw,5rem)] leading-none tracking-tight">
               The Moulding Library

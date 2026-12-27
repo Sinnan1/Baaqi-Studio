@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import SherDivider from "@/components/SherDivider";
+import { SHERS } from "@/lib/shers";
 
 export const metadata: Metadata = {
   title: "Our Craft — BAAQI · باقی",
@@ -14,7 +16,7 @@ export default function AboutPage() {
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <SiteHeader variant="solid" sectionLabel="Our Craft" />
 
-      <main className="flex-1 px-[7vw] py-16 md:py-24 space-y-20">
+      <main className="flex-1 px-[7vw] pt-16 pb-12 md:pt-24 md:pb-16 space-y-20">
         <header className="grid lg:grid-cols-[1.2fr_0.8fr] gap-12 items-end">
           <div className="space-y-6">
             <p className="font-sans-ui text-xs uppercase tracking-[0.2em] text-[var(--accent)]">
@@ -107,6 +109,8 @@ export default function AboutPage() {
           </Link>
         </div>
       </main>
+
+      <SherDivider sher={SHERS.about} className="pt-4 pb-20 md:pt-8 md:pb-24" />
 
       <SiteFooter />
     </div>
