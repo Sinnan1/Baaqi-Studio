@@ -62,7 +62,8 @@ export async function preparePayment(method: "CYBERSOURCE" | "RAAST", orderCode:
     const started = performance.now();
     const guest = await request("/user/customers/v1/", {
       first_name: first, last_name: rest.join(" ") || first, email: buyer.email,
-      phone_number: buyer.phone.replace(/^0/, ""), country: "PK", is_guest: true,
+      phone_number: buyer.phone.replace(/\D/g, "").replace(/^(?:0092|92|0)(?=3\d{9}$)/, ""),
+      country: "PK", is_guest: true,
     }).finally(() => record?.("safepay_customer", performance.now() - started));
     customer = z.object({ token: z.string().min(1) }).parse(guest).token;
   }

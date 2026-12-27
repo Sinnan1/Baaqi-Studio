@@ -303,7 +303,8 @@ export async function createOrderFromBag(
   for (let attempt = 0; attempt < 6 && !created; attempt += 1) {
     const orderCode = generateOrderCode();
     const test = input.sandboxMethod
-      ? await preparePayment(input.sandboxMethod, orderCode, totalPkr)
+      ? await preparePayment(input.sandboxMethod, orderCode, totalPkr,
+          input.sandboxMethod === "CYBERSOURCE" ? input.customer : undefined)
       : null;
     try {
       created = await prisma.$transaction(async (tx) => {
