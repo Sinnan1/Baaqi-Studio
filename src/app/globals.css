@@ -395,10 +395,12 @@ body {
   .verse { font-size: min(9.2vw, 4rem); }
 }
 
-html:has(.studio-shell), html:has(.studio-header) {
+html[data-studio-active="true"] {
+  scrollbar-gutter: auto;
+}
+.studio-header, .studio-shell {
   --nav-height: 56px;
   --studio-pad: clamp(36px, 2.75vw, 40px);
-  scrollbar-gutter: auto;
 }
 .studio-header {
   height: var(--nav-height);
@@ -768,7 +770,7 @@ html:has(.photo-editor[open]) { overflow: hidden; }
   .studio-stage-tools { flex-direction: column; align-items: flex-start; gap: 6px; }
 }
 @media (max-width: 63.99rem) {
-  html:has(.studio-shell), html:has(.studio-header) { --studio-pad: 16px; }
+  .studio-header, .studio-shell { --studio-pad: 16px; }
   .studio-stage-tools {
     align-items: center;
     text-align: center;
