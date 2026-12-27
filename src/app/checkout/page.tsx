@@ -1,12 +1,11 @@
 "use client";
 
 import { finishBackground } from "@/lib/finish-background";
-import { useQueue } from "@/lib/set-queue";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
-import WallGroup from "@/components/WallGroup";
+import WallGroup, { SetStatus } from "@/components/WallGroup";
 import OrderGuides from "@/components/OrderGuides";
 import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
@@ -15,6 +14,7 @@ import PaymentProofUpload from "@/components/PaymentProofUpload";
 import { PaymentOptionLogos } from "@/components/PaymentLogos";
 import {
   clearBag,
+  pendingWall,
   getBag,
   removeBagItem,
   updateBagQty,
@@ -140,8 +140,7 @@ export default function CheckoutPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sandbox, setSandbox] = useState(false);
   const [method, setMethod] = useState("");
-  const { phase } = useQueue();
-  const waiting = phase !== "idle" && phase !== "done";
+  const waiting = items.some(pendingWall);
   const [submitting, setSubmitting] = useState(false);
 
   const [createdOrder, setCreatedOrder] = useState<PublicOrder | null>(null);
@@ -340,7 +339,7 @@ export default function CheckoutPage() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (waiting || submitting || createdOrder) return;
+    if (waiting || getBag().some(pendingWall) || submitting || createdOrder) return;
     setSubmitError(null);
 
     const errors = validate();
@@ -630,7 +629,7 @@ export default function CheckoutPage() {
                     >
                       <div className="w-16 h-20 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
                         {item.mode === "framed" && item.artworkPreviewUrl ? (
-                          <BagPhoto
+                          <BagPhoto thumbnail
                             src={item.artworkPreviewUrl}
                             alt={`Uploaded photograph for ${item.mouldingName}`}
                             composition={item.printSnapshot?.composition}
@@ -988,7 +987,8 @@ export default function CheckoutPage() {
             ))}
           </section>
 
-          {waiting && <p role="status">Finish or cancel pending uploads before checkout.</p>}
+          {waiting && Array.from(new Set(items.filter(pendingWall).map(l => l.transferJobId ?? l.composition?.wall?.id))).map(id =>
+            <SetStatus key={id} checkout lines={items.filter(l => (l.transferJobId ?? l.composition?.wall?.id) === id)} />)}
           {submitError && (
             <div
               role="alert"
@@ -1036,7 +1036,7 @@ export default function CheckoutPage() {
             ) : (
               <ul className="divide-y divide-[var(--ink)]/10">
                 {items.map((item) => item.composition?.wall ? (items.find(i => i.composition?.wall?.id === item.composition?.wall?.id) === item ?
-                  <li key={item.id}><WallGroup first={item} items={items} /></li> : null) : (
+                  <li key={item.id}><WallGroup hideStatus first={item} items={items} /></li> : null) : (
                   <li key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="w-12 h-14 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-0.5">
                       {item.mode === "framed" && item.artworkPreviewUrl ? (
@@ -1048,7 +1048,7 @@ export default function CheckoutPage() {
                             Re-upload
                           </Link>
                         ) : (
-                          <BagPhoto
+                          <BagPhoto thumbnail
                             src={item.artworkPreviewUrl}
                             alt={`Uploaded photograph for ${item.mouldingName}`}
                             onError={() =>

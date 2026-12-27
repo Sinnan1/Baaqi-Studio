@@ -1,7 +1,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -21,8 +21,10 @@ test("local parts verify ownership, recover missing data and retain large print 
   t.after(() => rm(root, { recursive: true, force: true }));
   process.env.STORAGE_DRIVER = "local";
   process.env.LOCAL_STORAGE_DIR = root;
+  let stored: Record<string, unknown> | null = null;
   Object.assign(globalThis, { prisma: { uploadedArtwork: {
-    create: ({ data }: { data: object }) => ({ ...data, id: "test-photo" }),
+    findUnique: () => stored,
+    create: ({ data }: { data: object }) => (stored = { ...data, id: "test-photo" }),
   } } });
   const { POST, PUT } = await import("../src/app/api/uploads/parts/route");
   const url = "http://localhost/api/uploads/parts";
@@ -41,6 +43,19 @@ test("local parts verify ownership, recover missing data and retain large print 
   assert.equal((await put(1,bytes.subarray(PART))).status,200);
   const { upload } = await (await post(finish)).json();
   assert.equal(upload.width,5100);
+  const files = () => readdir(join(root, "uploads"), { recursive: true });
+  const before = await files();
+  const repeated = await post(finish);
+  assert.deepEqual((await repeated.json()).upload, upload);
+  assert.deepEqual(await files(), before);
+  assert.equal((await post({ action: "start", size: 1, padding: "x".repeat(8192) })).status, 413);
+  for (let i = 1; i < 36; i++) assert.equal((await post({action:"start", size:1})).status,200);
+  assert.equal((await post({action:"start", size:1})).status,429);
+  const { prisma } = await import("../src/lib/db");
+  const { saveArtwork } = await import("../src/lib/save-artwork");
+  t.mock.method(prisma.uploadedArtwork, "create", async () => { throw new Error("insert failed"); });
+  await assert.rejects(saveArtwork(bytes, "test.png"), /insert failed/);
+  assert.deepEqual(await files(), before);
   assert.equal(await readObjectBuffer("private/transfers/" + ticket.id + "/0"),null);
 });
 

@@ -45,7 +45,9 @@ export interface BagItem {
   /** Tokenised preview URL for the uploaded artwork. */
   artworkPreviewUrl?: string | null;
   composition?: BagComposition;
-  approval?: { approvedAt: string; signature: string };
+  approval?: { approvedAt: string; signature: string } | null;
+  transferJobId?: string;
+  transferStatus?: "ready" | "uploading" | "verifying" | "error";
   /** Swatch colour for compact empty-frame previews. */
   accentHex?: string;
   secondaryAccentHex?: string | null;
@@ -187,10 +189,28 @@ export function hasBagSet(id: string, count: number) {
 
 export function addBagSet(lines: Omit<BagItem, "id" | "quantity">[]) {
   const bag = getBag();
-  if (bag.length + lines.length > 20 || !lines.every(l => l.mode === "framed" && l.approval &&
-      l.uploadId && validComposition(l.composition)?.wall) ||
+  if (bag.length + lines.length > 20 || !lines.every(l => l.mode === "framed" &&
+      validComposition(l.composition)?.wall && (l.transferStatus && l.transferStatus !== "ready"
+        ? l.transferJobId === l.composition?.wall?.id && l.artworkPreviewUrl
+        : l.approval && l.uploadId)) ||
       !validWall(lines.map(l => l.composition!))) return false;
   return safeWrite([...lines.map(line => ({ ...line, quantity: 1, id: newBagId() })), ...bag]);
+}
+
+export function patchSetLine(job: string, slot: number, patch: Partial<Omit<BagItem, "id" | "quantity">>) {
+  const bag = getBag();
+  const line = bag.find(l => l.transferJobId === job && l.composition?.wall?.slot === slot);
+  if (!line || line.transferStatus === "ready") return false;
+  Object.assign(line, patch);
+  return safeWrite(bag);
+}
+
+export function pendingWall(line: BagItem) {
+  if (!line.composition?.wall && !line.transferJobId) return false;
+  const token = new URLSearchParams(line.artworkPreviewUrl?.split("?")[1]).get("token");
+  return (line.transferStatus ?? "ready") !== "ready" || !line.composition?.wall ||
+    !line.uploadId || !/^[a-f0-9]{64}$/.test(line.approval?.signature ?? "") ||
+    !Number.isFinite(Date.parse(line.approval?.approvedAt ?? "")) || !/^[a-f0-9]{32}$/.test(token ?? "");
 }
 
 export function clearBag(): void {

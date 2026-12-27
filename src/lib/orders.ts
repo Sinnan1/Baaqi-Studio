@@ -307,6 +307,16 @@ export async function createOrderFromBag(
       : null;
     try {
       created = await prisma.$transaction(async (tx) => {
+        const ids = [...new Set(input.items.flatMap(item => item.uploadId ? [item.uploadId] : []))];
+        if (ids.length) {
+          // Claim before connecting. An expired row may already be undergoing storage cleanup.
+          const claimed = await tx.uploadedArtwork.updateMany({
+            where: { id: { in: ids }, OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }] },
+            data: { expiresAt: null },
+          });
+          if (claimed.count !== ids.length)
+            throw new ApiError("A photograph expired. Upload it again before ordering.", 409);
+        }
         const order = await tx.order.create({
           data: {
             orderCode,

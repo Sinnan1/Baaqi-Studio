@@ -208,6 +208,9 @@ model YarrowArtwork {
 }
 
 model UploadedArtwork {
+  thumbKey     String?
+  transferId   String?    @unique
+  expiresAt    DateTime?  @default(dbgenerated("((CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text) + '72:00:00'::interval)"))
   id           String     @id @default(cuid())
   key          String     @unique
   mime         String
@@ -217,6 +220,8 @@ model UploadedArtwork {
   originalName String?
   createdAt    DateTime   @default(now())
   orderItems   OrderItem[]
+
+  @@index([expiresAt])
 }
 
 model Order {

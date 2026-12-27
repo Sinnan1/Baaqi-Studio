@@ -1,23 +1,25 @@
-
 "use client";
-import Link from "next/link";
-import { useEffect } from "react";
-import { cancel, dismiss, restore, resume, useQueue } from "@/lib/set-queue";
+
+import { Suspense, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { restore, resume } from "@/lib/set-queue";
+import { getBag, subscribeBag } from "@/lib/store";
 
 export default function SetTransfer() {
-  const { phase, text, percent } = useQueue();
-  useEffect(() => { void restore(); }, []);
+  return <Suspense fallback={null}><TransferNotice /></Suspense>;
+}
+
+function TransferNotice() {
+  const path = usePathname();
+  const [failed, setFailed] = useState<string>();
   useEffect(() => {
-    if (phase !== "done") return;
-    const timer = setTimeout(dismiss, 6000);
-    return () => clearTimeout(timer);
-  }, [phase]);
-  if (!text) return null;
-  return <aside aria-label="Wall set transfer" className="fixed top-20 right-3 z-[100] max-w-[92vw] bg-white px-4 py-3 shadow-lg text-sm text-black">
-    <span role="status">{text}</span>
-    {phase === "paused" && <button className="ml-3 underline" onClick={resume}>Resume</button>}
-    {phase === "done" && <Link className="ml-3 underline" href="/checkout">Checkout</Link>}
-    <button className="ml-3 underline" onClick={() => void cancel()}>{phase === "done" ? "Dismiss" : "Cancel"}</button>
-    {percent != null && <progress className="block mt-2 w-full h-1" value={percent} max={100} />}
+    void restore();
+    const sync = () => setFailed(getBag().find(l => l.transferStatus === "error")?.transferJobId);
+    sync();
+    return subscribeBag(sync);
+  }, []);
+  if (!failed || path === "/sets" || path === "/checkout") return null;
+  return <aside className="fixed top-24 right-3 z-40 bg-[var(--paper)] p-3 shadow text-sm [body[data-bag-open]_&]:hidden">
+    Wall Set upload paused. <button className="underline" onClick={() => void resume(failed)}>Retry</button>
   </aside>;
 }

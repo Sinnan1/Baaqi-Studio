@@ -29,9 +29,12 @@ export default function SiteHeader({
       setBagCount(total);
     };
     sync();
+    const open = () => setBagOpen(true);
+    window.addEventListener("baaqi-open-bag", open);
     window.addEventListener("frame-atelier-store-update", sync);
     window.addEventListener("storage", sync);
     return () => {
+      window.removeEventListener("baaqi-open-bag", open);
       window.removeEventListener("frame-atelier-store-update", sync);
       window.removeEventListener("storage", sync);
     };

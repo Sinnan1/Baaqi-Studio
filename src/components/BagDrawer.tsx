@@ -45,6 +45,7 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
 
   useEffect(() => {
     const sync = () => setItems(getBag());
+    sync();
     window.addEventListener("frame-atelier-store-update", sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -54,6 +55,7 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
   }, []);
 
   useEffect(() => {
+    document.body.dataset.bagOpen = "true";
     const opener = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("dialog"))) {
@@ -63,6 +65,7 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      delete document.body.dataset.bagOpen;
       opener?.focus();
     };
   }, []);
@@ -145,6 +148,7 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
                 <div className="w-16 h-20 bg-[var(--stone)] shrink-0 overflow-hidden flex items-center justify-center border border-[var(--ink)]/10 p-1">
                   {item.mode === "framed" && item.artworkPreviewUrl ? (
                     <BagThumbnail
+                      thumbnail={!!item.composition}
                       src={item.artworkPreviewUrl}
                       alt={`Uploaded photograph for ${item.mouldingName}`}
                       composition={item.composition ?? legacy[item.id]}

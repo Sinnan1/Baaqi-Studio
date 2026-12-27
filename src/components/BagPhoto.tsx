@@ -8,13 +8,19 @@ import type { BagComposition } from "@/lib/store";
 interface Props {
   src: string;
   alt: string;
+  thumbnail?: boolean;
   composition?: BagComposition;
   onError?: () => void;
   onLoad?: (image: HTMLImageElement) => void;
 }
 
 /** Fit the entire print opening inside the thumbnail, including landscape prints. */
-export default function BagPhoto({ src, alt, composition, onError, onLoad }: Props) {
+export default function BagPhoto({ src, thumbnail, alt, composition, onError, onLoad }: Props) {
+  if (thumbnail && /^\/api\/uploads\/[^/]+\/preview(?:\?|$)/.test(src)) {
+    const url = new URL(src, "https://localhost");
+    url.searchParams.set("variant", "thumb");
+    src = url.pathname + url.search;
+  }
   const pixels = composition && resolveComposition(composition).pixels;
   const ratio = composition ? composition.widthMm / composition.heightMm : 1;
   const border = composition?.wall?.border ?? 0;

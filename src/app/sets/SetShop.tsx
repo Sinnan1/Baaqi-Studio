@@ -1,7 +1,7 @@
 "use client";
 
-import { enqueue, useQueue } from "@/lib/set-queue";
-import { useState, useSyncExternalStore } from "react";
+import { enqueue } from "@/lib/set-queue";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { type CatalogData, isSizeInStockForSkin } from "@/lib/frames";
 import { getBag, hasBagSet, subscribeBag } from "@/lib/store";
@@ -14,21 +14,21 @@ import styles from "./sets.module.css";
 const money = (price: number) => "PKR " + price.toLocaleString("en-US");
 type Props = Pick<CatalogData, "skins" | "sizes"> & {
   space?: Space;
-  pickerButton: React.ReactNode;
+  pictures?: HTMLCanvasElement[]; pickerButton: React.ReactNode;
   selected: number; select: (i: number) => void;
   design: Design; items: Photo[]; change: (d: Design) => void;
-  busy: boolean; ready: boolean;
+  ready: boolean;
 };
 
-export default function SetShop({ space, pickerButton, selected, select, design, items, change, busy, ready, sizes, skins }: Props) {
+export default function SetShop({ pictures, space, pickerButton, selected, select, design, items, change, ready, sizes, skins }: Props) {
   const index = Math.max(selected, 0);
   function edit(patch: Parameters<typeof editFrame>[2], rotate = false) {
     const next = editFrame(design, index, patch, rotate);
     return next && fits(next.wall, space) ? next : null;
   }
-  const [reviewed, setReviewed] = useState<Design>();
+  const review = useRef<HTMLDialogElement>(null);
   const [added, setAdded] = useState<{ design: Design; id: string }>();
-  const { phase } = useQueue();
+  const waitingFor = !ready ? "Preparing wall preview…" : "";
   const inBag = useSyncExternalStore(subscribeBag, () =>
     added?.design === design && hasBagSet(added.id, design.order.length), () => false);
   const [message, setMessage] = useState("");
@@ -43,11 +43,11 @@ export default function SetShop({ space, pickerButton, selected, select, design,
     const ppi = 25.4 * density / (fit[i] ? 1 : f.zoom ?? 1);
     return ppi < 150 ? [i + 1] : [];
   }) : [];
-  const heavyCrop = items.length && wall.frames.some((f, i) => {
+  const tight = items.length ? wall.frames.flatMap((f, i) => {
     const p = items[order[i]];
     const inset = 2 * ((f.skin ?? wall.skin).faceWidthMm + (f.border ?? design.border));
-    return !fit[i] && retained(p.width / p.height, (f.w - inset) / (f.h - inset)) < minRetention;
-  });
+    return !fit[i] && retained(p.width / p.height, (f.w - inset) / (f.h - inset)) / (f.zoom ?? 1) ** 2 < minRetention ? [i + 1] : [];
+  }) : [];
   const compact = new Map<string, number>();
   const breakdown = new Map<string, number>();
   for (const f of wall.frames) {
@@ -60,21 +60,20 @@ export default function SetShop({ space, pickerButton, selected, select, design,
   const total = wall.frames.reduce((sum, f) => sum + priceOf(design, f), 0);
 
   function purchase() {
-    if (busy || reviewed !== design || !ready) return;
+    if (!review.current?.open || !ready) return;
+    review.current.close();
     if (getBag().length + order.length > 20) return setMessage("Your bag can hold 20 lines. Remove some frames first.");
     const id = crypto.randomUUID();
-    if (!enqueue(id, design, items, space)) return setMessage("Finish the pending set first.");
+    if (!enqueue(id, design, items, space)) return setMessage("Could not save the set. Check bag space and try again.");
     setAdded({ design, id });
+    window.dispatchEvent(new Event("baaqi-open-bag"));
     setMessage("");
   }
 
   return <div className={styles.shop}>
-    <div className={styles.caption}><strong>{order.length} framed prints</strong><strong>{money(total)}</strong></div>
+    <div className={styles.caption}><strong>{inBag && "In bag · "}{order.length} framed prints</strong><strong>{money(total)}</strong></div>
     <div className={styles.breakdown}>{Array.from(breakdown, ([label, n]) => n + "× " + label).join(" · ")}</div>
     {items.length > 0 && <>
-      <button className={styles.editToggle} onClick={() => select(selected < 0 ? 0 : -1)}>
-        {selected < 0 ? "Edit individual frames" : "Done editing · Frame " + (index + 1)}
-      </button>
       {selected >= 0 && <div className={styles.editor}>
         <div className={styles.row}>{order.map((_, i) =>
           <button key={i} aria-pressed={index === i} onClick={() => select(i)}>{i+1}</button>)}</div>
@@ -113,13 +112,30 @@ export default function SetShop({ space, pickerButton, selected, select, design,
           </label>)}
       </div>}
       {selected < 0 && <>
-      {!!heavyCrop && <p>Check tight crops before approving.</p>}
+      {!inBag && tight.length > 0 && <p>Tight crop · {tight.length === 1 ? "Frame" : "Frames"} {tight.join(", ")}</p>}
       {lowResolution.length > 0 && <p className="text-[var(--accent)]">Low resolution · Workshop review for {lowResolution.join(", ")}.</p>}
-      {!inBag &&
-        <label><input type="checkbox" checked={reviewed === design}
-          onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve all {order.length} placements, crops and borders.</label>}
+
       </>}
     </>}
+    {items.length > 0 && <dialog className={styles.review} ref={review} aria-labelledby="review-wall">
+      <h2 id="review-wall">Review your wall</h2>
+      <p>Check the placement, crop and white border of each print.</p>
+      <div className={styles.proofs}>
+        {wall.frames.map((f, i) => {
+          const picture = pictures?.[i];
+          const border = f.border ?? design.border;
+          return <figure key={i}>
+            {picture && <canvas width={picture.width} height={picture.height}
+              aria-label={"Frame " + (i+1) + " preview"} ref={node => {
+                if (node) node.getContext("2d")?.drawImage(picture, 0, 0);
+              }} />}
+            <figcaption>{i+1} · {f.size.label} · {border ? border + " mm border" : "No border"}</figcaption>
+          </figure>;
+        })}
+      </div>
+      <div className={styles.caption}><button type="button" onClick={() => review.current?.close()}>Back to wall</button><strong>{money(total)}</strong></div>
+      <button className={styles.buy} disabled={!!waitingFor} onClick={purchase}>Confirm &amp; Add to Bag</button>
+    </dialog>}
     <div className={styles.purchase}>
       <div className={styles.mobileTotal}>
         <strong>{money(total)}</strong>
@@ -127,9 +143,9 @@ export default function SetShop({ space, pickerButton, selected, select, design,
       </div>
       {selected >= 0 ? <button className={styles.finish} onClick={() => select(-1)}>Done editing</button>
         : !items.length ? pickerButton
-        : inBag ? <Link href="/checkout">Set added · Go to checkout →</Link>
-        : <button className={styles.buy} disabled={phase === "checking" || phase === "paused" || busy || !ready || reviewed !== design} onClick={purchase}>
-          {busy ? "Preparing prints…" : "Add " + order.length + "-Frame Set to Bag"}
+        : inBag ? <Link href="/checkout">Go to checkout →</Link>
+        : <button className={styles.buy} disabled={!!waitingFor} onClick={() => { setMessage(""); review.current?.showModal(); }}>
+          {waitingFor || "Add " + order.length + "-Frame Set to Bag"}
         </button>}
     </div>
     {items.length > 0 && selected < 0 && <p role="status">{message}</p>}

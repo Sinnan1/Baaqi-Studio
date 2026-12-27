@@ -49,7 +49,7 @@ async function readMetadata(buffer: Buffer) {
   }
 }
 
-export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedImage> {
+export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedImage & { thumbnail: Buffer }> {
   assertBufferSize(buffer, PHOTO_MAX_BYTES, "Photo");
   const { meta, format } = await readMetadata(buffer);
   if (meta.width! < 200 || meta.height! < 200) {
@@ -59,6 +59,11 @@ export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedIma
   const pipeline = sharp(buffer, { limitInputPixels: 80_000_000 })
     .rotate();
 
+  const thumbnail = await pipeline.clone()
+    .resize({ width: 480, height: 480, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer();
+
   const keepPng = (format === "png" || format === "webp") && meta.hasAlpha;
 
   if (keepPng) {
@@ -66,6 +71,7 @@ export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedIma
       .png({ compressionLevel: 9, palette: false })
       .toBuffer({ resolveWithObject: true });
     return {
+      thumbnail,
       buffer: out.data,
       mime: "image/png",
       ext: "png",
@@ -79,6 +85,7 @@ export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedIma
     .jpeg({ quality: 92, mozjpeg: true })
     .toBuffer({ resolveWithObject: true });
   return {
+    thumbnail,
     buffer: out.data,
     mime: "image/jpeg",
     ext: "jpg",

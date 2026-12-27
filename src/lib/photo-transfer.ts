@@ -1,9 +1,12 @@
 
-import { PART, printScale } from "./transfer-size";
+import { PART, backgroundScale } from "./transfer-size";
 import type { Upload } from "./sets/shop";
 import type { Photo } from "./sets/analyze";
 
 export type Receipt = Upload & { bytes: number; originalName: string };
+export type PhotoReceipt = Receipt & {
+  uploadId: string; fingerprint: string; thumbUrl: string; completed: number;
+};
 export type Transfer = {
   ticket?: { id: string; expires: number; signature: string; size: number };
   next?: number;
@@ -11,22 +14,44 @@ export type Transfer = {
 };
 const endpoint = "/api/uploads/parts";
 
-export async function optimize(photo: Photo, w: number, h: number, fit: boolean, zoom?: number) {
-  const file = photo.file!;
-  const scale = printScale(photo.width, photo.height, w, h, fit, zoom);
-  if (scale >= .95 || file.type !== "image/jpeg" || file.size < 512000) return file;
-  const width = Math.ceil(photo.width * scale), height = Math.ceil(photo.height * scale);
-  if (width * height > 16000000 || Math.min(width, height) < 200) return file;
+// An alpha channel may disappear during resizing. Check the original before converting.
+async function opaque(file: File, width: number, height: number) {
+  if (file.type === "image/jpeg") return true;
+  if (width * height > 24000000) return false;
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = 128;
   try {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    for (let y = 0; y < height; y += 128) {
+      if (y && y % 1024 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      ctx.clearRect(0, 0, width, 128);
+      ctx.drawImage(bitmap, 0, -y);
+      const { data } = ctx.getImageData(0, 0, width, Math.min(128, height-y));
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false;
+    }
+    return true;
+  } finally { bitmap.close(); canvas.width = 0; }
+}
+
+export async function optimize(photo: Photo) {
+  const file = photo.file!;
+  const scale = backgroundScale(photo.width, photo.height);
+  if (file.size < 512 * 1024 || (scale === 1 && file.type === "image/jpeg")) return file;
+  const width = Math.ceil(photo.width * scale), height = Math.ceil(photo.height * scale);
+  if (Math.min(width, height) < 200) return file;
+  try {
+    if (!await opaque(file, photo.width, photo.height)) return file;
     const bitmap = await createImageBitmap(file, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     try {
-      canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", .96));
-      if (blob && blob.type === "image/jpeg" && blob.size < file.size)
-        return new File([blob], file.name, { type: blob.type });
+      canvas.getContext("2d", { colorSpace: "srgb" })!.drawImage(bitmap, 0, 0);
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", .95));
+      if (blob && blob.type === "image/jpeg" && blob.size < file.size * .95)
+        return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: blob.type });
     } finally {
       bitmap.close();
       canvas.width = 0;
@@ -81,7 +106,6 @@ function put(url: string | null, chunk: Blob, t: Transfer, i: number, progress: 
   });
 }
 
-let fallback = false;
 export async function transfer(file: File, t: Transfer, progress: (n: number) => void,
   signal: AbortSignal, save: () => Promise<void>): Promise<Receipt> {
   if (t.upload) { progress(file.size); return t.upload; }
@@ -91,6 +115,7 @@ export async function transfer(file: File, t: Transfer, progress: (n: number) =>
     await save();
   }
   const ticket = t.ticket;
+  let fallback = false;
   for (let i = t.next || 0; i * PART < file.size; i++) {
     const chunk = file.slice(i * PART, (i + 1) * PART);
     await retry(async () => {

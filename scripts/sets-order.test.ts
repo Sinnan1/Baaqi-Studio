@@ -43,7 +43,7 @@ test("Wall Set approval, grouped order and print production in disposable Postgr
   try {
     for (const migration of ["20261222000100_initial", "20261223000100_moulding_profile_depth",
       "20261224000100_yarrow_artwork", "20261225000100_yarrow_checkout", "20261226000100_fulfilment", "20261227000100_partner_events", "20261228000100_partner_activity", "20261229000100_partner_client_names",
-      "20261230000100_order_events", "20261231000100_studio_settings", "20270101000100_secondary_accent"]) {
+      "20261230000100_order_events", "20261231000100_studio_settings", "20270101000100_secondary_accent", "20270102000100_artwork_retention"]) {
       await client.query(await readFile("prisma/migrations/" + migration + "/migration.sql", "utf8"));
     }
   } finally { await client.end(); }
@@ -79,6 +79,35 @@ test("Wall Set approval, grouped order and print production in disposable Postgr
   changed.items[0].composition.wall!.border = 10;
   await assert.rejects(createOrderFromBag(changed), /changed after approval/);
   const { order } = await createOrderFromBag(payload);
+  const linked = await prisma.uploadedArtwork.findMany();
+  assert.equal(linked.length, 2);
+  assert.ok(linked.every(row => row.expiresAt === null && row.thumbKey && !row.transferId));
+  const { cleanupExpiredArtwork } = await import("../src/lib/artwork-cleanup");
+  const { readObjectBuffer, deleteObject } = await import("../src/lib/storage");
+  const { saveArtwork } = await import("../src/lib/save-artwork");
+  const original = await readObjectBuffer(linked[0].key);
+  assert.ok(original);
+  const expired = new Date(Date.now() - 10000);
+  // Even a stale expiration must not remove a linked photo.
+  await prisma.uploadedArtwork.update({ where: { id: linked[0].id }, data: { expiresAt: expired } });
+  const pending = await (await saveArtwork(original, "new.jpg")).json();
+  const abandoned = await (await saveArtwork(original, "old.jpg")).json();
+  const old = await prisma.uploadedArtwork.update({ where: { id: abandoned.upload.id }, data: { expiresAt: expired } });
+  const missing = await (await saveArtwork(original, "missing.jpg")).json();
+  const gone = await prisma.uploadedArtwork.update({ where: { id: missing.upload.id }, data: { expiresAt: expired } });
+  await deleteObject(gone.key);
+  assert.deepEqual(await cleanupExpiredArtwork(), { examined: 2, deleted: 2, failed: 0 });
+  for (const row of [old, gone]) {
+    assert.equal(await readObjectBuffer(row.key), null);
+    assert.equal(await readObjectBuffer(row.thumbKey!), null);
+    assert.equal(await prisma.uploadedArtwork.findUnique({ where: { id: row.id } }), null);
+  }
+  const fresh = await prisma.uploadedArtwork.findUniqueOrThrow({ where: { id: pending.upload.id } });
+  assert.ok(fresh.expiresAt && Math.abs(fresh.expiresAt.getTime() - fresh.createdAt.getTime() - 72 * 3600000) < 1000);
+  for (const row of [...linked, fresh]) {
+    assert.ok(await readObjectBuffer(row.key));
+    assert.ok(await readObjectBuffer(row.thumbKey!));
+  }
   assert.equal(order.subtotalPkr, 2 * size.framedPricePkr);
   assert.ok(order.items.every(i => i.printSnapshot?.composition.wall?.id === group));
   const job = await prisma.order.update({ where: { orderCode: order.orderCode },
