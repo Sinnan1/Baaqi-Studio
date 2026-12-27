@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
 import { resolveComposition } from "@/lib/sets/line";
 import type { BagComposition } from "@/lib/store";
@@ -34,4 +37,24 @@ export default function BagPhoto({ src, alt, composition, onError, onLoad }: Pro
       </span>
     </span>
   );
+}
+
+export function BagThumbnail(props: Props) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  if (state === "failed") return (
+    <button type="button" className="block text-[10px] leading-tight underline"
+      aria-label={"Retry preview for " + props.alt} onClick={() => setState("loading")}>
+      Failed. Retry
+    </button>
+  );
+  return <div className="relative flex w-full items-center justify-center">
+    <BagPhoto {...props} onError={() => {
+      setState("failed");
+      props.onError?.();
+    }} onLoad={image => {
+      setState("ready");
+      props.onLoad?.(image);
+    }} />
+    {state === "loading" && <span className="absolute bg-white text-[10px]" role="status">Loading...</span>}
+  </div>;
 }

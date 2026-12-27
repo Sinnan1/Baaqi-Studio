@@ -4,7 +4,7 @@ import { finishBackground } from "@/lib/finish-background";
 import React, { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
 import WallGroup from "./WallGroup";
-import BagPhoto from "./BagPhoto";
+import { BagThumbnail } from "./BagPhoto";
 import PhotoEditor from "./PhotoEditor";
 import { createCrop } from "@/lib/crop";
 import {
@@ -144,35 +144,26 @@ function OpenBag({ onClose }: Pick<BagDrawerProps, "onClose">) {
               >
                 <div className="w-16 h-20 bg-[var(--stone)] shrink-0 overflow-hidden flex items-center justify-center border border-[var(--ink)]/10 p-1">
                   {item.mode === "framed" && item.artworkPreviewUrl ? (
-                    brokenThumbs[item.id] ? (
-                      <Link
-                        href="/studio"
-                        onClick={onClose}
-                        className="text-[9px] leading-tight text-center text-[var(--accent)] underline px-0.5"
-                      >
-                        Re-upload photo
-                      </Link>
-                    ) : (
-                      <BagPhoto
-                        src={item.artworkPreviewUrl}
-                        alt={`Uploaded photograph for ${item.mouldingName}`}
-                        composition={item.composition ?? legacy[item.id]}
-                        onLoad={image => {
-                          if (item.composition || legacy[item.id]) return;
-                          // Older lines stored the opening as a label and no image dimensions.
-                          const match = /^(\d+) × (\d+) mm$/.exec(item.dimensionsMm);
-                          if (!match) return;
-                          const source = { width: image.naturalWidth, height: image.naturalHeight };
-                          const opening = { widthMm: Number(match[1]), heightMm: Number(match[2]) };
-                          if (!opening.widthMm || !opening.heightMm) return;
-                          const crop = createCrop(source, opening);
-                          setLegacy(prev => ({ ...prev, [item.id]: { ...source, ...opening, crop } }));
-                        }}
-                        onError={() =>
-                          setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))
-                        }
-                      />
-                    )
+                    <BagThumbnail
+                      src={item.artworkPreviewUrl}
+                      alt={`Uploaded photograph for ${item.mouldingName}`}
+                      composition={item.composition ?? legacy[item.id]}
+                      onLoad={image => {
+                        setBrokenThumbs(prev => prev[item.id] ? { ...prev, [item.id]: false } : prev);
+                        if (item.composition || legacy[item.id]) return;
+                        // Older lines stored the opening as a label and no image dimensions.
+                        const match = /^(\d+) × (\d+) mm$/.exec(item.dimensionsMm);
+                        if (!match) return;
+                        const source = { width: image.naturalWidth, height: image.naturalHeight };
+                        const opening = { widthMm: Number(match[1]), heightMm: Number(match[2]) };
+                        if (!opening.widthMm || !opening.heightMm) return;
+                        const crop = createCrop(source, opening);
+                        setLegacy(prev => ({ ...prev, [item.id]: { ...source, ...opening, crop } }));
+                      }}
+                      onError={() =>
+                        setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                    />
                   ) : (
                     <span
                       aria-hidden="true"

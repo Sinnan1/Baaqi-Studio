@@ -296,6 +296,16 @@ function Workspace({ lastSpace, measure, space, setSpace, count, shared, pickerB
   const [rendered, setRendered] = useState<Design>();
   const preset = edition && designs.filter(d => d.wall.pattern === edition.pattern && d.border === edition.border);
   const linked = shared && designs.find(d => (d.wall.pattern === shared.layout || footprint(d.wall) === shared.layout) && d.wall.skin.slug === shared.moulding && String(d.border) === shared.border);
+  useEffect(() => {
+    if (!items.length && !history.length && !space) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [items.length, history.length, space]);
+
   const current = history[0] ?? linked ?? preset?.find(d => d.wall.skin.slug === edition?.finish) ?? preset?.[0] ?? designs[0];
   const wall = current?.wall;
   function show(design?: Design) {
@@ -355,7 +365,7 @@ function Workspace({ lastSpace, measure, space, setSpace, count, shared, pickerB
             setHistory(history.slice(1)); setSkin(""); setBorder(null); setLayout(""); setNotice("");
           }}>↶ Undo</button>
           <button aria-pressed={!!layout} onClick={() => { setLayout(layout ? "" : wall.pattern); setNotice(""); }}>
-            {layout ? "Unlock layout" : "Lock layout"}
+            {layout ? "Unlock layout" : "Lock arrangement only"}
           </button>
           <button aria-pressed={favorite >= 0} onClick={() => setSaved(favorite >= 0 ?
             saved.filter(d => d !== current) : [...saved, current])}>{favorite >= 0 ? "♥ Saved" : "♡ Save look"}</button>

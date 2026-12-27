@@ -1,5 +1,5 @@
 import { removeBagItem, type BagItem } from "@/lib/store";
-import BagPhoto from "./BagPhoto";
+import { BagThumbnail } from "./BagPhoto";
 
 export default function WallGroup({ first, items }: { first: BagItem; items: BagItem[] }) {
   const wall = first.composition!.wall!;
@@ -15,7 +15,7 @@ export default function WallGroup({ first, items }: { first: BagItem; items: Bag
     {lines.map(line => {
       const slot = line.composition!.wall!;
       return <div key={line.id} className="flex gap-3 items-center text-xs">
-        <div className="w-12 shrink-0"><BagPhoto src={line.artworkPreviewUrl!}
+        <div className="w-12 shrink-0"><BagThumbnail src={line.artworkPreviewUrl!}
           composition={line.composition} alt={"Frame " + slot.slot} /></div>
         <div>{slot.slot}. {line.mouldingName}<br/>{line.sizeCode} · {line.orientation}
           <br/>{slot.border} mm border · {slot.fit ? "Fit" : "Crop"}</div>

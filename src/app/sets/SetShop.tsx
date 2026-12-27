@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { createPortal } from "react-dom";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { type CatalogData, isSizeInStockForSkin } from "@/lib/frames";
-import { addBagSet, getBag } from "@/lib/store";
+import { addBagSet, getBag, hasBagSet, subscribeBag } from "@/lib/store";
 import { fits, type Space } from "@/lib/sets/dimensions";
 import type { Photo } from "@/lib/sets/analyze";
 import { borders, retained, minRetention, type Design } from "@/lib/sets/curator";
@@ -13,12 +14,12 @@ import styles from "./sets.module.css";
 const money = (price: number) => "PKR " + price.toLocaleString("en-US");
 const uploads = new WeakMap<File, Upload>();
 
-async function uploadPhoto(file: File) {
+async function uploadPhoto(file: File, signal: AbortSignal) {
   const cached = uploads.get(file);
   if (cached) return cached;
   const form = new FormData();
   form.set("photo", file);
-  const response = await fetch("/api/uploads", { method: "POST", body: form });
+  const response = await fetch("/api/uploads", { method: "POST", signal, body: form });
   const result = await response.json();
   if (!response.ok || !result.upload) throw Error(result.error || "Upload failed. Try again.");
   uploads.set(file, result.upload);
@@ -40,7 +41,10 @@ export default function SetShop({ space, pickerButton, selected, select, design,
     return next && fits(next.wall, space) ? next : null;
   }
   const [reviewed, setReviewed] = useState<Design>();
-  const [added, setAdded] = useState<Design>();
+  const [added, setAdded] = useState<{ design: Design; id: string }>();
+  const [job, setJob] = useState<AbortController>();
+  const inBag = useSyncExternalStore(subscribeBag, () =>
+    added?.design === design && hasBagSet(added.id, design.order.length), () => false);
   const [message, setMessage] = useState("");
   const { wall, order, fit } = design;
   const frame = wall.frames[index];
@@ -72,17 +76,22 @@ export default function SetShop({ space, pickerButton, selected, select, design,
   async function purchase() {
     if (busy || reviewed !== design || !ready) return;
     if (getBag().length + order.length > 20) return setMessage("Your bag can hold 20 lines. Remove some frames first.");
+    const controller = new AbortController();
+    const { signal } = controller;
+    setJob(controller);
     setBusy(true);
     try {
       const id = crypto.randomUUID();
       const lines = [];
       // Sequential uploads bound memory on mobile. Retry reuses completed uploads.
       for (const [i, photo] of order.entries()) {
-        setMessage("Preparing print " + (i + 1) + " of " + order.length + "…");
+        setMessage("Uploading photo " + (i + 1) + " of " + order.length + "…");
         const file = items[photo].file!;
-        const line = makeLine(design, i, id, await uploadPhoto(file), space);
+        const upload = await uploadPhoto(file, signal);
+        setMessage("Checking print " + (i + 1) + " of " + order.length + "…");
+        const line = makeLine(design, i, id, upload, space);
         const response = await fetch("/api/orders/print-approval", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          signal, method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(approvalInput(line)),
         });
         const result = await response.json();
@@ -92,12 +101,14 @@ export default function SetShop({ space, pickerButton, selected, select, design,
         }
         lines.push({ ...line, approval: result.approval });
       }
+      signal.throwIfAborted();
       if (!addBagSet(lines)) throw Error("Unable to save this set. Check bag space and browser storage.");
-      setAdded(design);
+      setAdded({ design, id });
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Please retry. Your set was not added.");
+      setMessage(signal.aborted ? "Cancelled. Your set was not added." : error instanceof Error ? error.message : "Please retry. Your set was not added.");
     } finally {
+      setJob(undefined);
       setBusy(false);
     }
   }
@@ -149,7 +160,7 @@ export default function SetShop({ space, pickerButton, selected, select, design,
       {selected < 0 && <>
       {!!heavyCrop && <p>Check tight crops before approving.</p>}
       {lowResolution.length > 0 && <p className="text-[var(--accent)]">Low resolution · Workshop review for {lowResolution.join(", ")}.</p>}
-      {added !== design &&
+      {!inBag &&
         <label><input type="checkbox" checked={reviewed === design}
           onChange={e => setReviewed(e.target.checked ? design : undefined)} />I approve all {order.length} placements, crops and borders.</label>}
       </>}
@@ -161,11 +172,15 @@ export default function SetShop({ space, pickerButton, selected, select, design,
       </div>
       {selected >= 0 ? <button className={styles.finish} onClick={() => select(-1)}>Done editing</button>
         : !items.length ? pickerButton
-        : added === design ? <Link href="/checkout">Set added · Go to checkout →</Link>
+        : inBag ? <Link href="/checkout">Set added · Go to checkout →</Link>
         : <button className={styles.buy} disabled={busy || !ready || reviewed !== design} onClick={purchase}>
           {busy ? "Preparing prints…" : "Add " + order.length + "-Frame Set to Bag"}
         </button>}
     </div>
-    {items.length > 0 && selected < 0 && <p role="status">{message}</p>}
+    {job && createPortal(<div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-white shadow-lg p-4 text-sm w-max max-w-[95vw]">
+      <span role="status">{message}</span>
+      <button type="button" className="ml-4 underline" onClick={() => job.abort()}>Cancel</button>
+    </div>, document.body)}
+    {!job && items.length > 0 && selected < 0 && <p role="status">{message}</p>}
   </div>;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach, afterEach } from "node:test";
 import { createCrop } from "../src/lib/crop";
-import { addBagItem, addBagSet, removeBagItem, updateBagQty, getBag, updateBagCrop, type BagItem } from "../src/lib/store";
+import { addBagItem, addBagSet, hasBagSet, subscribeBag, removeBagItem, updateBagQty, getBag, updateBagCrop, type BagItem } from "../src/lib/store";
 
 const storage = new Map<string, string>();
 beforeEach(() => {
@@ -77,7 +77,13 @@ test("wall slots stay atomic and separate from matching Studio prints", () => {
   assert.equal(updateBagCrop(first.id, composition(.2)), false);
   addBagItem({ ...frame, composition: composition(.5) });
   assert.equal(getBag().length, 3);
+  const states: boolean[] = [];
+  const unsubscribe = subscribeBag(() => states.push(hasBagSet(id, 2)));
+  assert.equal(hasBagSet(id, 2), true);
   removeBagItem(first.id);
   assert.equal(getBag().length, 1);
   assert.equal(getBag()[0].composition?.wall, undefined);
+  assert.equal(addBagSet(lines), true);
+  unsubscribe();
+  assert.deepEqual(states, [false, true]);
 });

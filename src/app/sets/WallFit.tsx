@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cm, dimensions, fits, fitted, hangingPlan, units, type Space, type Unit } from "@/lib/sets/dimensions";
+import { priceOf } from "@/lib/sets/shop";
+import { fits, fitted, hangingPlan, units, type Space, type Unit } from "@/lib/sets/dimensions";
 import type { Design } from "@/lib/sets/curator";
 import styles from "./fit.module.css";
 
@@ -30,6 +31,10 @@ export default function WallFit({ lastSpace, current, space, candidates, close, 
     (height != null && !(height > 0 && height <= 100000)) || (height != null && !width);
   const draft = width && !invalid ? { width, height } : undefined;
   const ranked = draft ? fitted(candidates, draft) : [];
+  const measure = (mm: number) => Number((mm / units[unit]).toFixed(2));
+  const dimensions = (s: Space) => measure(s.width) + (s.height ? " × " + measure(s.height) : "") + " " + unit;
+  const finishes = (d: Design) => [...new Set(d.wall.frames.map(f => (f.skin ?? d.wall.skin).name))].join(", ");
+  const total = (d: Design) => d.wall.frames.reduce((sum, f) => sum + priceOf(d, f), 0);
   const keep = current && fits(current.wall, draft);
   const preview = invalid ? undefined : keep ? current :
     ranked.find(d => d.wall.pattern === current?.wall.pattern && d.wall.skin === current.wall.skin && d.border === current.border)
@@ -89,17 +94,22 @@ export default function WallFit({ lastSpace, current, space, candidates, close, 
     {invalid ? <p role="alert">Enter a positive width and optional height up to 100 m.</p> : plan ? <>
       <div className={styles.summary} aria-live="polite"><strong>{plan.name}</strong>{dimensions(plan)} overall</div>
       {!keep && <p>New arrangement suggested. Applying replaces the current frame edits.</p>}
+      {!keep && current && preview && <p aria-live="polite">
+        {finishes(current)} → {finishes(preview)}<br />
+        Set total PKR {total(current).toLocaleString("en-US")} → PKR {total(preview).toLocaleString("en-US")}
+        {" "}({(total(preview) - total(current)).toLocaleString("en-US", { signDisplay: "exceptZero" })} PKR)
+      </p>}
       <svg className={styles.diagram} role="img" aria-label="Numbered hanging diagram" viewBox={`0 0 ${plan.width} ${plan.height}`}>
         {plan.frames.map(f => <g key={f.number}>
           <rect x={f.x+2} y={f.y+2} width={f.w-4} height={f.h-4} stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" fill="#f0eae1"/>
           <text x={f.x+f.w/2} y={f.y+f.h/2} fontSize={Math.min(f.w*.38,f.h*.38,Math.max(plan.height/10,plan.width/24))} textAnchor="middle" dominantBaseline="central">{f.number}</text>
         </g>)}
       </svg>
-      {plan.side != null && <p>Centred · {cm(plan.side)} cm each side{plan.above != null && " · " + cm(plan.above) + " cm above and below"}</p>}
-      <details><summary>Hanging guide · frame edges in cm</summary>
+      {plan.side != null && <p>Centred · {measure(plan.side)} {unit} each side{plan.above != null && " · " + measure(plan.above) + " " + unit + " above and below"}</p>}
+      <details><summary>Hanging guide · frame edges in {unit}</summary>
         <p>Measure from the arrangement’s top-left corner. Check actual hangers before drilling.</p>
         <table><thead><tr><th>Slot</th><th>Outer W × H</th><th>Left</th><th>Top</th></tr></thead>
-          <tbody>{plan.frames.map(f => <tr key={f.number}><td>{f.number}</td><td>{cm(f.w)} × {cm(f.h)}</td><td>{cm(f.x)}</td><td>{cm(f.y)}</td></tr>)}</tbody>
+          <tbody>{plan.frames.map(f => <tr key={f.number}><td>{f.number}</td><td>{measure(f.w)} × {measure(f.h)}</td><td>{measure(f.x)}</td><td>{measure(f.y)}</td></tr>)}</tbody>
         </table>
       </details>
       <button className={styles.download} disabled={exporting} onClick={download}>{exporting ? "Preparing…" : "Download hanging guide · PDF"}</button>

@@ -172,6 +172,19 @@ export function removeBagItem(id: string): BagItem[] {
   return next;
 }
 
+export function subscribeBag(sync: () => void) {
+  window.addEventListener(STORE_EVENT, sync);
+  window.addEventListener("storage", sync);
+  return () => {
+    window.removeEventListener(STORE_EVENT, sync);
+    window.removeEventListener("storage", sync);
+  };
+}
+
+export function hasBagSet(id: string, count: number) {
+  return count > 0 && getBag().filter(line => line.composition?.wall?.id === id).length === count;
+}
+
 export function addBagSet(lines: Omit<BagItem, "id" | "quantity">[]) {
   const bag = getBag();
   if (bag.length + lines.length > 20 || !lines.every(l => l.mode === "framed" && l.approval &&
