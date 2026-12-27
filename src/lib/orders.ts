@@ -3,6 +3,7 @@ import "server-only";
 import { preparePayment, sandbox, realOrders } from "./safepay";
 import crypto from "node:crypto";
 import { validWall, type Composition } from "./sets/line";
+import { mountsSchema, purchasedGuide, validMounts } from "./sets/purchased";
 import { supportsWallSet } from "./sets/layout";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -578,8 +579,9 @@ export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
 
 const updateOrderSchema = z.object({
   itemId: z.string().optional(),
+  hardware: z.strictObject({ setId: z.uuid(), confirmed: z.literal(true), mounts: mountsSchema.nullable(), revision: z.string().nullable() }).optional(),
   action: z
-    .enum(["verify_payment", "reject_payment", "set_status", "set_shipping", "approve_print", "request_frames", "receive_frames", "mark_printed"])
+    .enum(["verify_mounts", "verify_payment", "reject_payment", "set_status", "set_shipping", "approve_print", "request_frames", "receive_frames", "mark_printed"])
     .optional(),
   status: z
     .enum([
@@ -634,6 +636,25 @@ export async function updateAdminOrder(
       ? "set_shipping"
       : undefined);
 
+  if (action === "verify_mounts") {
+    checkJob(order);
+    const inputSet = input.hardware;
+    if (!inputSet || order.partnerSource) throw new ApiError("Select a storefront Wall Set.", 422);
+    const guide = purchasedGuide(order.items.map(i => ({
+      id: i.id, sizeLabel: i.sizeLabel ?? "", quantity: i.quantity, printSnapshot: readPrintSnapshot(i.cropJson),
+    })), inputSet.setId);
+    if (!guide || guide.items.some(line => !order.items.find(i => i.id === line.id)?.framesReceivedAt))
+      throw new ApiError("Confirm receipt of every frame in this set first.", 409);
+    const first = guide.items[0];
+    const snapshot = first.printSnapshot!;
+    if ((snapshot.hardware?.verifiedAt ?? null) !== inputSet.revision)
+      throw new ApiError("Measurements changed. Refresh this order.", 409);
+    if (inputSet.mounts && !validMounts(guide.plan, inputSet.mounts))
+      throw new ApiError("Check every slot and measure both points from the left edge in millimetres.", 422);
+    if (inputSet.mounts) snapshot.hardware = { verifiedAt: now.toISOString(), mounts: inputSet.mounts };
+    else delete snapshot.hardware;
+    data.items = { update: { where: { id: first.id }, data: { cropJson: snapshot } } };
+  }
   if (action && ["approve_print", "request_frames", "receive_frames", "mark_printed"].includes(action)) {
     const approval = action === "approve_print";
     checkJob(order, approval);
@@ -726,6 +747,7 @@ export async function updateAdminOrder(
   }
 
   const labels:string[] = [];
+  if (action === "verify_mounts" && input.hardware) labels.push((input.hardware.mounts ? "Mounts verified · " : "Mounts withdrawn · ") + input.hardware.setId);
   if (action==="reject_payment") labels.push("Payment proof rejected");
   if (action==="set_status" && input.status) labels.push(ORDER_STATUS_LABELS[input.status]);
   if (input.courierName && input.trackingCode &&

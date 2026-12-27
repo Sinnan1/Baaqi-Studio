@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import type { Branding } from "@/lib/studio-settings";
 import OrderDocuments from "@/components/admin/OrderDocuments";
 import AdminShell from "@/components/admin/AdminShell";
+import Hardware from "./Hardware";
+import OrderGuides from "@/components/OrderGuides";
 import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import {
@@ -761,6 +763,12 @@ function OrderDetail({
           <h3 className="font-sans-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)]">
             Items ({order.items.reduce((sum, item) => sum + item.quantity, 0)})
           </h3>
+          {!order.partnerSource && <OrderGuides code={order.orderCode} items={order.items} workshop={guide =>
+            <Hardware key={guide.id + guide.items[0].printSnapshot?.hardware?.verifiedAt} guide={guide}
+              enabled={!!order.paymentVerifiedAt && !order.reviewRequired && order.status !== "CANCELLED" &&
+                guide.items.every(line => order.items.find(i => i.id === line.id)?.framesReceived)}
+              save={hardware => runMutation({action:"verify_mounts",hardware},"Hanging guide updated.")} />
+          } />}
           {active && !order.reviewRequired && <button className="text-xs underline" onClick={frameRequest}>
             Download frame specifications without customer details
           </button>}

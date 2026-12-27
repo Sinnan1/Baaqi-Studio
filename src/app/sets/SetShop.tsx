@@ -80,7 +80,7 @@ export default function SetShop({ space, pickerButton, selected, select, design,
       for (const [i, photo] of order.entries()) {
         setMessage("Preparing print " + (i + 1) + " of " + order.length + "…");
         const file = items[photo].file!;
-        const line = makeLine(design, i, id, await uploadPhoto(file));
+        const line = makeLine(design, i, id, await uploadPhoto(file), space);
         const response = await fetch("/api/orders/print-approval", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(approvalInput(line)),

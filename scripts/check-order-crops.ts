@@ -5,7 +5,8 @@ import { POST as submitOrder } from "../src/app/api/orders/route";
 import { POST as approve } from "../src/app/api/orders/print-approval/route";
 import { createCrop, resolvePrintCrop } from "../src/lib/crop";
 import { prisma } from "../src/lib/db";
-import { getPublicOrderByCode, listAdminOrders } from "../src/lib/orders";
+import { purchasedGuide } from "../src/lib/sets/purchased";
+import { updateAdminOrder, getPublicOrderByCode, listAdminOrders } from "../src/lib/orders";
 
 function post(data: unknown) {
   return new Request("http://127.0.0.1:3101", {
@@ -21,7 +22,7 @@ export async function checkOrderCrops(uploadId: string, uploadToken: string) {
   const [moulding, alternative] = await prisma.frameMoulding.findMany({
     where: { isActive: true, isInStock: true, sizeRules: {
       some: { size: { code: "8x10" }, isAvailable: true, isInStock: true },
-    } }, take: 2,
+    } }, include: {sizeRules:{include:{size:true}}}, take: 2,
   });
   assert.ok(moulding && alternative, "Expected two available 8x10 test mouldings");
   const customer = { name: "Crop fixture", email: `crop-${randomUUID()}@shop.invalid`, phone: "03000000000" };
@@ -80,6 +81,50 @@ export async function checkOrderCrops(uploadId: string, uploadToken: string) {
         assert.equal(snapshot?.approvedAt, composition === left ? approval.approvedAt : null);
       }
     }
+
+    const rule = moulding.sizeRules.find(r => r.size.code === "8x10")!;
+    const price = rule.framedPricePkr ?? rule.size.framedPricePkr;
+    const ids = [randomUUID(), randomUUID()];
+    const sets = [];
+    for (const id of ids) for (const slot of [1,2]) {
+      const wall = { id, name:"The Pair", slot, count:2, x:700+(slot-1)*450, y:150,
+        face:moulding.faceWidthMm, price, border:0, fit:false,
+        ...(id === ids[0] && slot === 1 ? {guide:{version:1,space:{width:1200,height:550}}} : {}) };
+      const line = {...photo, composition:{...left,wall}};
+      const result = await approve(post({item:line,confirmed:true}));
+      assert.equal(result.status,200);
+      sets.push({...line,approval:(await result.json()).approval});
+    }
+    const mixed = await submit(empty,...sets);
+    assert.equal(mixed.status,201);
+    const placed = (await mixed.json()).order;
+    assert.equal(placed.subtotalPkr,emptyOrder.subtotalPkr+4*price);
+    const load = async () => (await getPublicOrderByCode(placed.orderCode))!.items;
+    const items = await load();
+    assert.equal(items.length,5);
+    for (const id of ids) {
+      const guide = purchasedGuide(items,id)!;
+      assert.equal(guide.plan.frames[0].w,203+2*moulding.faceWidthMm);
+      assert.deepEqual(guide.plan.frames.map(f=>f.number),["01","02"]);
+      for (const i of guide.items) assert.deepEqual(i.printSnapshot!.pixels,resolvePrintCrop(source,source,left.crop).pixels);
+    }
+    const orderId = (await listAdminOrders()).find(o=>o.orderCode===placed.orderCode)!.id;
+    const mounts = [{slot:1,kind:"Single",points:[{x:100,y:20}]},
+      {slot:2,kind:"Pair",points:[{x:30,y:30},{x:170,y:30}]}];
+    const verify = (revision:string|null, withdraw=false) => updateAdminOrder(orderId,{
+      action:"verify_mounts", hardware:{setId:ids[0],confirmed:true,revision,mounts:withdraw?null:mounts}
+    },"test@shop.invalid");
+    await assert.rejects(verify(null));
+    await prisma.order.update({where:{id:orderId},data:{status:"IN_FRAMING",paymentVerifiedAt:new Date(),
+      reviewRequired:false,items:{updateMany:{where:{},data:{reviewedAt:new Date(),framesReceivedAt:new Date()}}}}});
+    await verify(null);
+    const verified = await load();
+    const guide = purchasedGuide(verified,ids[0])!;
+    assert.deepEqual(guide.mounts,mounts);
+    assert.equal(purchasedGuide(verified,ids[1])!.mounts,undefined);
+    await assert.rejects(verify(null));
+    await verify(guide.items[0].printSnapshot!.hardware!.verifiedAt,true);
+    assert.equal(purchasedGuide(await load(),ids[0])!.mounts,undefined);
 
     const legacyResponse = await submit(photo);
     assert.equal(legacyResponse.status, 201);

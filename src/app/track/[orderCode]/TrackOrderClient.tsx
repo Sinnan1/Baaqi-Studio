@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import SandboxPayment from "@/components/SandboxPayment";
 import SiteHeader from "@/components/SiteHeader";
+import OrderGuides from "@/components/OrderGuides";
 import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
@@ -572,6 +573,7 @@ export default function TrackOrderClient({
           >
             Items ({unitCount})
           </h2>
+          <OrderGuides code={order.orderCode} items={order.items} />
           <ul className="divide-y divide-[var(--ink)]/10">
             {order.items.map((item) => (
               <li

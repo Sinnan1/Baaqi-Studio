@@ -1,3 +1,4 @@
+import type { Space } from "./dimensions";
 import { createCrop } from "../crop";
 import { getSkinSizePrice, isSizeInStockForSkin } from "../frames";
 import type { BagItem } from "../store";
@@ -43,7 +44,7 @@ export function editFrame(design: Design, index: number, patch: Partial<Placemen
 
 export type Upload = { id: string; previewUrl: string; width: number; height: number };
 
-export function makeLine(design: Design, index: number, id: string, upload: Upload) {
+export function makeLine(design: Design, index: number, id: string, upload: Upload, space?: Space) {
   const frame = design.wall.frames[index];
   const skin = frame.skin ?? design.wall.skin;
   const widthMm = frame.w - skin.faceWidthMm * 2;
@@ -52,6 +53,7 @@ export function makeLine(design: Design, index: number, id: string, upload: Uplo
   const border = borders.find(b => b === (frame.border ?? design.border));
   if (border == null) throw Error("Select a valid border.");
   const wall: WallLine = {
+    ...(index === 0 ? { guide: { version: 1 as const, space } } : {}),
     id, name: design.wall.name, slot: index + 1, count: design.order.length,
     x: frame.x, y: frame.y, face: skin.faceWidthMm, price, border, fit: design.fit[index],
   };

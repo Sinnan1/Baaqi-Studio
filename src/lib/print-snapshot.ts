@@ -1,4 +1,5 @@
 import "server-only";
+import { verificationSchema } from "./sets/purchased";
 import { resolveComposition, wallSchema } from "./sets/line";
 import { z } from "zod";
 import { hmacHex, safeEqualStrings, verifyUploadToken } from "./auth";
@@ -28,6 +29,7 @@ export const orderItemSchema = z.strictObject({
 
 type Line = z.infer<typeof orderItemSchema>;
 const snapshotSchema = z.strictObject({
+  hardware: verificationSchema.optional(),
   version: z.literal(1),
   composition: compositionSchema,
   pixels: z.strictObject({

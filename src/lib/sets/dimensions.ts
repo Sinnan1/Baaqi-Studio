@@ -20,7 +20,7 @@ export function fitted(designs: Design[], space: Space) {
   }).sort((a, b) => b.score - a.score);
 }
 
-export function hangingPlan(wall: Wall, space?: Space) {
+export function hangingPlan(wall: Pick<Wall, "name" | "width" | "height"> & { frames: { x: number; y: number; w: number; h: number; size: { label: string } }[] }, space?: Space) {
   const left = Math.min(...wall.frames.map(f => f.x));
   const top = Math.min(...wall.frames.map(f => f.y));
   const frames = wall.frames.map((f, index) => ({

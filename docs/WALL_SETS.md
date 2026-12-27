@@ -2,7 +2,7 @@
 
 Implementation through commit `5baa3c8` on `feature/yarrow-catalog`. The implementation is on GitHub. Live deployment and production checkout verification remain open.
 
-**Next milestone:** make the hanging guide available after purchase. The current PDF is a browser-generated preview. Customers can already order grouped sets.
+**Next milestone** — Validate a physical installation and check the deployed customer experience.
 
 ## Completed
 
@@ -23,20 +23,20 @@ Implementation through commit `5baa3c8` on `feature/yarrow-catalog`. The impleme
 
 **Coordinate convention:** stored slot coordinates are in room millimetres. The guide subtracts the minimum frame X and Y, then reports offsets in centimetres from the arrangement's top-left corner to each frame's outer top-left corner. Side clearance is half the unused width. Vertical clearance requires a supplied height. The diagram is proportional. It provides frame edges only and cannot be used as a drilling template.
 
-## Remaining work
-
 ### Phase 3 — Purchased guides
 
-- [ ] Audit the existing per-item print snapshots and reuse the set ID, slot, position, print dimensions and face width. Decide how to persist the optional available wall dimensions, guide version and any missing geometry once per purchased set.
-- [ ] Generate the guide from the validated purchase snapshot. Confirm a later catalog or layout change cannot alter a historical guide.
-- [ ] Add authorized downloads to confirmation, order tracking and Admin. Keep separate sets in the same order distinct. Handle older orders with incomplete geometry without inventing measurements.
-- [ ] Test a mixed Bag with a standalone frame and two sets through sandbox checkout. Reconcile totals, frame numbering, print files and PDF measurements after reopening the order.
+Confirmation, tracking and Admin offer a separate PDF for each complete set. [Purchased guides](../src/lib/sets/purchased.ts) reconstruct the arrangement from approved slot positions, paper sizes and moulding faces. The first slot holds version 1 and optional clear wall dimensions. Existing orders with complete geometry work without wall dimensions. Incomplete sets receive no estimated coordinates.
 
 ### Phase 4 — Workshop mounting and labels
 
-- [ ] Ask the workshop which sizes and orientations use a single hanger, paired rings or wire. Record actual offsets from the outer edges, spacing, tolerances and wire position under load where relevant.
-- [ ] Confirm hardware on each manufactured frame before adding mounting points. Keep the edge-only guide when measurements are missing.
-- [ ] Produce matching back labels with order reference, set ID, slot number, total count and top direction. Validate one physical installation against the PDF before releasing drilling coordinates.
+1. In Admin, open the order and print **Frame labels**. Match each back label to its order, set, numbered slot and top direction.
+2. After payment verification, print review and frame receipt, open **Verify hanging hardware**. Measure each support in mm from its frame’s outer top-left corner as viewed from the front. Enter paired rings left to right and measure wire under load.
+3. Test-hang the actual set before confirming. Publishing adds a second PDF page with support positions. Withdrawing removes that page from subsequent downloads after refreshing the order. Previously downloaded copies remain unchanged.
+
+## Remaining work
+
+- [ ] Confirm workshop hardware types and tolerances by size and orientation. Check a physical installation against the PDF and labels before customer use.
+- [ ] Check the complete browser flow with a mixed order, including actual print files and downloaded guides. The isolated API test checks a standalone frame and two sets, subtotal, saved crop pixels, numbering, verification, stale edits and withdrawal.
 
 ### Release checks
 
@@ -46,7 +46,7 @@ Implementation through commit `5baa3c8` on `feature/yarrow-catalog`. The impleme
 
 ## Verification recorded on the implementation branch
 
-TypeScript, targeted ESLint, production build and 15 Bag, crop and wall-fit tests passed. Chromium checks covered 360×740, 390×844, 1366×768 and 1440×900, 2–6 photos, constrained shuffles, a shared fitted layout, no-fit handling and opening the downloaded PDF.
+TypeScript, targeted ESLint, production build and 16 Bag, crop and wall-fit tests passed. Chromium checks covered 360×740, 390×844, 1366×768 and 1440×900, 2–6 photos, constrained shuffles, a shared fitted layout, no-fit handling and opening the downloaded PDF.
 
 At 5 Mbps and 100 ms simulated latency the local development wall render improved from 18.8 s to 4.2 s. The optimized local production build measured 1.77 s with about 108 KB of initial rail requests. These measurements do not establish live Vercel performance.
 
@@ -54,6 +54,7 @@ Run from the repository root with the project's isolated test settings.
 
 ```powershell
 node --import tsx --test scripts/bag.test.ts scripts/crop.test.ts scripts/wall-fit.test.ts
+npm run test:shop
 npm run typecheck
 npx eslint src/app/sets src/lib/sets scripts/wall-fit.test.ts
 npm run build

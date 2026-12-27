@@ -4,8 +4,9 @@ import { PDFDocument } from "pdf-lib";
 import { DEFAULT_FRAME_SKINS, FRAME_SIZES } from "../src/lib/frames";
 import { arrangements, room } from "../src/lib/sets/layout";
 import { fits, fitted, hangingPlan } from "../src/lib/sets/dimensions";
-import { guidePdf } from "../src/lib/sets/hanging-pdf";
-import { editFrame } from "../src/lib/sets/shop";
+import { purchasedGuide, validMounts, type Mounts } from "../src/lib/sets/purchased";
+import { labelPdf, guidePdf } from "../src/lib/sets/hanging-pdf";
+import { makeLine, editFrame } from "../src/lib/sets/shop";
 import type { Design } from "../src/lib/sets/curator";
 
 const skin = DEFAULT_FRAME_SKINS.find(s => s.slug === "rounded-walnut-brown")!;
@@ -62,4 +63,26 @@ test("edited layouts export the new frame edges in a readable A4 PDF", async () 
   assert.equal(pdf.getPageCount(), 1);
   assert.deepEqual(pdf.getPage(0).getSize(), { width: 595, height: 842 });
   assert.match(pdf.getTitle()!, /BAAQI/);
+});
+
+test("purchased guides keep set geometry and require complete hardware for page two", async () => {
+  const design = designs(6).at(-1)!;
+  const id = crypto.randomUUID();
+  const items = design.order.map((_,i)=>{
+    const line = makeLine(design,i,id,{id:"test",previewUrl:"test",width:2400,height:3000},{width:3000});
+    return {id:String(i),sizeLabel:line.sizeLabel,quantity:1,printSnapshot:{
+      version:1 as const,approvedAt:null,composition:line.composition,pixels:{left:0,top:0,width:1,height:1}
+    }};
+  });
+  assert.equal(purchasedGuide(items.slice(1),id),null);
+  assert.equal(purchasedGuide([...items.slice(1),items[1]],id),null);
+  const {plan} = purchasedGuide([...items].reverse(),id)!;
+  const mounts: Mounts = items.map((_,i)=>({slot:i+1,kind:"Wire",points:[{x:20,y:20}]}));
+  assert.ok(validMounts(plan,mounts));
+  const ref = {id,code:"BAAQI-TEST",mounts};
+  const pages = async (file:Promise<Uint8Array>) => (await PDFDocument.load(await file)).getPageCount();
+  assert.equal(await pages(labelPdf(plan,ref)),1);
+  assert.equal(await pages(guidePdf(plan,ref)),2);
+  mounts[0].points[0].x = plan.frames[0].w;
+  assert.equal(await pages(guidePdf(plan,ref)),1);
 });

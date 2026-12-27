@@ -9,6 +9,13 @@ export const wallSchema = z.strictObject({
   face: z.number().int().positive(), price: z.number().int().nonnegative(),
   border: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(25)]),
   fit: z.boolean(),
+  guide: z.strictObject({
+    version: z.literal(1),
+    space: z.strictObject({
+      width: z.number().positive().max(100000),
+      height: z.number().positive().max(100000).optional(),
+    }).optional(),
+  }).optional(),
 });
 export type WallLine = z.infer<typeof wallSchema>;
 export type Composition = {
@@ -54,6 +61,10 @@ export function validWall(lines: Composition[]) {
     }
     boxes.push({ x: w.x, y: w.y, right, bottom });
   }
+  if (lines.some(c => c.wall?.guide && c.wall.slot !== 1)) return false;
+  const space = lines.find(c => c.wall?.slot === 1)?.wall?.guide?.space;
+  if (space && (Math.max(...boxes.map(b => b.right)) - Math.min(...boxes.map(b => b.x)) > space.width ||
+      Math.max(...boxes.map(b => b.bottom)) - Math.min(...boxes.map(b => b.y)) > (space.height ?? Infinity))) return false;
   return true;
 }
 

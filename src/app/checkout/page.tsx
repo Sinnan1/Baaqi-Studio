@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import WallGroup from "@/components/WallGroup";
+import OrderGuides from "@/components/OrderGuides";
 import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
@@ -617,6 +618,7 @@ export default function CheckoutPage() {
                   </p>
                 </div>
 
+                <OrderGuides code={createdOrder.orderCode} items={createdOrder.items} />
                 <ul className="space-y-4">
                   {createdOrder.items.map((item) => (
                     <li
