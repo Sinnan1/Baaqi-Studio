@@ -70,9 +70,9 @@ export default async function HomePage() {
 
         <HomeShowcase catalog={catalog} />
 
-        <SherDivider sher={SHERS.home} className="pt-10 pb-8 md:pt-24 md:pb-12" />
+        <SherDivider sher={SHERS.home} className="pt-16 pb-12 md:pt-32 md:pb-16" />
 
-        <section id="collection" className="px-[7vw] pt-10 pb-20 md:pt-12 md:pb-28 space-y-12 md:space-y-16">
+        <section id="collection" className="px-[7vw] pt-12 pb-28 md:pt-16 md:pb-36 space-y-14 md:space-y-20">
           <div className="grid md:grid-cols-2 items-end gap-8 md:gap-[7vw]">
             <h2 className="text-[clamp(2.6rem,5vw,5rem)] leading-none tracking-tight">
               The Moulding Library

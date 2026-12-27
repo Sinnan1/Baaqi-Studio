@@ -23,7 +23,7 @@ export default async function FramesPage() {
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <SiteHeader variant="solid" sectionLabel="Moulding Library" />
 
-      <main className="flex-1 px-[7vw] pt-16 pb-12 md:pt-24 md:pb-16 space-y-16 md:space-y-24">
+      <main className="flex-1 px-[7vw] pt-16 pb-16 md:pt-24 md:pb-20 space-y-16 md:space-y-24">
         <header className="max-w-3xl space-y-6">
           <p className="font-sans-ui text-xs uppercase tracking-[0.2em] text-[var(--accent)]">
             The Collection
@@ -119,7 +119,7 @@ export default async function FramesPage() {
         </section>
       </main>
 
-      <SherDivider sher={SHERS.frames} className="pt-4 pb-20 md:pt-8 md:pb-24" />
+      <SherDivider sher={SHERS.frames} className="pt-8 pb-24 md:pt-12 md:pb-32" />
 
       <SiteFooter />
     </div>

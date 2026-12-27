@@ -26,7 +26,7 @@ export default async function GuidePage() {
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col">
       <SiteHeader variant="solid" sectionLabel="Sizing Guide" />
 
-      <main className="flex-1 px-[7vw] pt-16 pb-12 md:pt-24 md:pb-16 space-y-20">
+      <main className="flex-1 px-[7vw] pt-16 pb-16 md:pt-24 md:pb-20 space-y-20">
         <header className="grid lg:grid-cols-[1.2fr_0.8fr] gap-12 items-end">
           <div className="space-y-6">
             <p className="font-sans-ui text-xs uppercase tracking-[0.2em] text-[var(--accent)]">
@@ -157,7 +157,7 @@ export default async function GuidePage() {
         </div>
       </main>
 
-      <SherDivider sher={SHERS.guide} className="pt-4 pb-20 md:pt-8 md:pb-24" />
+      <SherDivider sher={SHERS.guide} className="pt-8 pb-24 md:pt-12 md:pb-32" />
 
       <SiteFooter />
     </div>
