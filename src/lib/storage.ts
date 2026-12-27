@@ -44,7 +44,7 @@ export function isLocalStorageDriver(): boolean {
   return getStorageDriver() === "local";
 }
 
-function useLocalStorage(key: string) {
+function usesLocalStorage(key: string) {
   return isLocalStorageDriver() || key.startsWith("private/yarrow/pilot/");
 }
 
@@ -154,7 +154,7 @@ export async function putObject(
   contentType: string
 ): Promise<void> {
   assertSafeKey(key);
-  if (!useLocalStorage(key)) {
+  if (!usesLocalStorage(key)) {
     await getS3Client().send(
       new PutObjectCommand({
         Bucket: getBucket(),
@@ -179,7 +179,7 @@ export interface StoredObject {
 
 export async function getObject(key: string): Promise<StoredObject | null> {
   assertSafeKey(key);
-  if (!useLocalStorage(key)) {
+  if (!usesLocalStorage(key)) {
     try {
       const res = await getS3Client().send(
         new GetObjectCommand({ Bucket: getBucket(), Key: key })
@@ -226,7 +226,7 @@ export async function readObjectBuffer(key: string): Promise<Buffer | null> {
 
 export async function deleteObject(key: string): Promise<void> {
   assertSafeKey(key);
-  if (!useLocalStorage(key)) {
+  if (!usesLocalStorage(key)) {
     // A normal B2 delete hides the current key. Retention rules govern prior versions.
     await getS3Client().send(
       new DeleteObjectCommand({ Bucket: getBucket(), Key: key })
@@ -243,7 +243,8 @@ export async function deleteObject(key: string): Promise<void> {
 export async function createPresignedPutUrl(
   key: string,
   contentType: string,
-  expiresInSeconds = 300
+  expiresInSeconds = 300,
+  contentLength?: number
 ): Promise<string> {
   assertSafeKey(key);
   return getSignedUrl(
@@ -252,6 +253,7 @@ export async function createPresignedPutUrl(
       Bucket: getBucket(),
       Key: key,
       ContentType: contentType,
+      ContentLength: contentLength,
       CacheControl: cacheControl(key),
     }),
     { expiresIn: expiresInSeconds, signableHeaders: new Set(["content-type", "cache-control"]) }

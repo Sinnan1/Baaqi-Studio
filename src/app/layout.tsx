@@ -1,3 +1,4 @@
+import SetTransfer from "@/components/SetTransfer";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -33,6 +34,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         {children}
+        <SetTransfer />
       </body>
     </html>
   );

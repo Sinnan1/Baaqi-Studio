@@ -57,13 +57,7 @@ export async function processArtworkUpload(buffer: Buffer): Promise<ProcessedIma
   }
 
   const pipeline = sharp(buffer, { limitInputPixels: 80_000_000 })
-    .rotate()
-    .resize({
-      width: 5000,
-      height: 5000,
-      fit: "inside",
-      withoutEnlargement: true,
-    });
+    .rotate();
 
   const keepPng = (format === "png" || format === "webp") && meta.hasAlpha;
 

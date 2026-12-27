@@ -90,16 +90,16 @@ test("resolution uses cropped pixels and the weaker axis at both thresholds", ()
   }
 });
 
-test("EXIF rotation and the upload cap are applied before cropping", async () => {
+test("EXIF rotation preserves original pixels before cropping", async () => {
   const original = await sharp({
     create: { width: 6000, height: 300, channels: 3, background: "#602b28" },
   }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
   const saved = await processArtworkUpload(original);
-  assert.deepEqual([saved.width, saved.height], [250, 5000]);
+  assert.deepEqual([saved.width, saved.height], [300, 6000]);
   const { pixels } = resolvePrintCrop(saved, landscape);
-  assert.deepEqual(pixels, { left: 0, top: 2406, width: 250, height: 188 });
+  assert.deepEqual(pixels, { left: 0, top: 2888, width: 300, height: 225 });
   const extracted = await sharp(saved.buffer).extract(pixels).toBuffer({ resolveWithObject: true });
-  assert.deepEqual([extracted.info.width, extracted.info.height], [250, 188]);
+  assert.deepEqual([extracted.info.width, extracted.info.height], [300, 225]);
 });
 
 test("invalid source, opening, focus, zoom and serialized crops fail closed", () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { cache } from "@/lib/photo-cache";
+import { useQueue } from "@/lib/set-queue";
 import WallFit from "./WallFit";
 import { dimensions, fits, fitted, type Space } from "@/lib/sets/dimensions";
 import SetShop from "./SetShop";
@@ -142,8 +144,17 @@ export function LinkedWall(props: Props) {
   return <WallSets {...props} key={JSON.stringify(shared)} shared={shared} />;
 }
 
+type Draft = { items: Photo[]; design: Design; space?: Space };
+
 export default function WallSets(props: Props) {
-  const [collection, setCollection] = useState<{ items: Photo[]; revision: number }>({ items: [], revision: 0 });
+  const [collection, setCollection] = useState<{ items: Photo[]; restored?: Design; revision: number }>({ items: [], revision: 0 });
+  const [draftMessage, setDraftMessage] = useState("");
+  const [hasDraft, setHasDraft] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void cache<Draft>("draft").then(d => { if (live) setHasDraft(!!d); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
 
@@ -157,7 +168,7 @@ export default function WallSets(props: Props) {
     } catch { /* Storage is optional. */ }
   }
   const [edition, setEdition] = useState<Edition>();
-  const [busy, setBusy] = useState(false);
+  const busy = useQueue().phase === "active";
   // Changing editions remounts the workspace. Preserve the strip offset
   // and reveal only the clipped portion without scrolling the page.
   const stripOffset = useRef(0);
@@ -189,6 +200,7 @@ export default function WallSets(props: Props) {
     setError("");
     if (next.length && next.length !== edition?.count) setEdition(undefined);
     setShowShared(false);
+    setDraftMessage("");
     setCollection({ items: next, revision: collection.revision + 1 });
   }
   async function select(files: File[]) {
@@ -211,6 +223,17 @@ export default function WallSets(props: Props) {
     }
   }
 
+  async function restoreDraft() {
+    try {
+      const draft = await cache<Draft>("draft");
+      if (!draft) throw Error();
+      setEdition(undefined);
+      setShowShared(false);
+      setSpace(draft.space);
+      setCollection({ items: draft.items, restored: draft.design, revision: collection.revision + 1 });
+      setError("");
+    } catch { setError("Could not open the draft on this device."); }
+  }
   const controls = (active: number, pick: (photo: number) => void, shuffle: React.ReactNode) => <div className={styles.upload}>
     {!items.length && <fieldset><legend>Set size · {edition ? edition.count + " photos" : "Auto fits your photo count"}</legend>
       <div className={styles.editions} ref={editionStrip} onScroll={event => { stripOffset.current = event.currentTarget.scrollLeft; }}>
@@ -249,11 +272,25 @@ export default function WallSets(props: Props) {
       {!!items.length && <button disabled={!!progress} onClick={() => update([])}>Use samples</button>}
     </div>
     <p className={!progress && !items.length ? styles.formats : undefined} role="status">{progress || (items.length === 1 ? "Add one more photo to curate your wall." :
-      items.length ? "Photos upload at Add to Bag." : "JPG, PNG or WebP · Up to 30 MB each")}</p>
+      items.length ? "Add to Bag uploads photos and temporarily saves them here for retries." : "JPG, PNG or WebP · Up to 30 MB each")}</p>
+    {draftMessage && <p role="status">{draftMessage}</p>}
+    {hasDraft && <p className="flex gap-4">
+      {!items.length && <button disabled={!!progress} className="underline" onClick={restoreDraft}>Open saved wall</button>}
+      <button className="underline" onClick={async () => {
+        try { await cache("draft", null); setHasDraft(false); setDraftMessage(""); }
+        catch { setError("Could not delete the saved wall."); }
+      }}>Delete saved wall</button>
+    </p>}
     {error && <p role="alert">{error}</p>}
   </div>;
 
-  return <Workspace lastSpace={lastSpace} measure={measure} space={space} setSpace={next => {
+  return <Workspace restored={collection.restored} saveDraft={async design => {
+    try {
+      await cache<Draft>("draft", { items, design, space });
+      setHasDraft(true); setDraftMessage("Wall saved on this device.");
+      setError("");
+    } catch { setError("Could not save photos. Check available browser storage."); }
+  }} hasDraft={hasDraft} lastSpace={lastSpace} measure={measure} space={space} setSpace={next => {
     setSpace(next);
     remember(next);
     try {
@@ -262,14 +299,15 @@ export default function WallSets(props: Props) {
     } catch { /* Keep the constraint in memory. */ }
   }} count={items.length || count} shared={showShared ? shared : undefined} pickerButton={<button className={styles.buy} disabled={!!progress} onClick={() => picker.current?.click()}><span className="hidden md:inline">Choose {edition?.count ?? "2–6"} Photos to Order</span><span className="md:hidden">Choose Photos</span></button>}
     key={String(showShared) + collection.revision + "-" + count + "-" + edition?.name} edition={edition}
-    busy={busy} setBusy={setBusy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={previewWalls ?? []}
+    busy={busy} reading={!!progress} skins={props.skins} sizes={props.sizes} walls={previewWalls ?? []}
     items={items} photos={props.photos} controls={controls} />;
 }
 
-function Workspace({ lastSpace, measure, space, setSpace, count, shared, pickerButton, walls, items, photos, controls, edition, busy, setBusy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"|"shared"> & {
+function Workspace({ restored, saveDraft, hasDraft, lastSpace, measure, space, setSpace, count, shared, pickerButton, walls, items, photos, controls, edition, busy, reading, sizes, skins }: Pick<Props,"sizes"|"skins"|"shared"> & {
+  restored?: Design; saveDraft: (design: Design) => Promise<void>; hasDraft: boolean;
   lastSpace?: Space; measure: () => void; space?: Space; setSpace: (value?: Space) => void; count: number;
   pickerButton: React.ReactNode;
-  edition?: Edition; busy: boolean; setBusy: (v: boolean) => void; reading: boolean;
+  edition?: Edition; busy: boolean; reading: boolean;
   walls: Wall[]; items: Photo[]; photos: string[]; controls: (active: number, pick: (photo: number) => void, shuffle: React.ReactNode) => React.ReactNode;
 }) {
   const sources = useMemo(() => items.length ? items.map(p => p.src) : photos, [items, photos]);
@@ -284,7 +322,7 @@ function Workspace({ lastSpace, measure, space, setSpace, count, shared, pickerB
   const standard = useMemo(() => items.length ? curate(walls, items) : samples(walls), [walls, items]);
   const designs = useMemo(() => space ? fitted(candidates, space) : standard, [space, candidates, standard]);
   const [selected, select] = useState(-1);
-  const [history, setHistory] = useState<Design[]>([]);
+  const [history, setHistory] = useState<Design[]>(restored ? [restored] : []);
   const [saved, setSaved] = useState<Design[]>([]);
   const [skin, setSkin] = useState(shared?.moulding ?? "");
   const [border, setBorder] = useState<number | null>(shared ? Number(shared.border) : null);
@@ -433,7 +471,12 @@ function Workspace({ lastSpace, measure, space, setSpace, count, shared, pickerB
 
         </fieldset>
         </>}
-        <SetShop space={space} pickerButton={pickerButton} selected={selected} select={select} design={current} items={items} busy={busy} setBusy={setBusy}
+        {!!items.length && <p className="text-xs">
+          <button disabled={reading} className="underline" onClick={async () => {
+            await saveDraft(current);
+          }}>{hasDraft ? "Replace saved wall" : "Save draft"} including photos on this device</button>
+        </p>}
+        <SetShop space={space} pickerButton={pickerButton} selected={selected} select={select} design={current} items={items} busy={busy}
           ready={!reading && rendered === current} sizes={sizes} skins={skins} change={show} />
         <Link prefetch={false} href={"/studio?moulding=" + encodeURIComponent(wall.skin.slug)}>Try this moulding in Studio →</Link>
       </>}

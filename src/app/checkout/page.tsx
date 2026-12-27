@@ -1,6 +1,7 @@
 "use client";
 
 import { finishBackground } from "@/lib/finish-background";
+import { useQueue } from "@/lib/set-queue";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -139,6 +140,8 @@ export default function CheckoutPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sandbox, setSandbox] = useState(false);
   const [method, setMethod] = useState("");
+  const { phase } = useQueue();
+  const waiting = phase !== "idle" && phase !== "done";
   const [submitting, setSubmitting] = useState(false);
 
   const [createdOrder, setCreatedOrder] = useState<PublicOrder | null>(null);
@@ -337,7 +340,7 @@ export default function CheckoutPage() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting || createdOrder) return;
+    if (waiting || submitting || createdOrder) return;
     setSubmitError(null);
 
     const errors = validate();
@@ -985,6 +988,7 @@ export default function CheckoutPage() {
             ))}
           </section>
 
+          {waiting && <p role="status">Finish or cancel pending uploads before checkout.</p>}
           {submitError && (
             <div
               role="alert"
@@ -996,7 +1000,7 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            disabled={submitting || items.length === 0}
+            disabled={waiting || submitting || items.length === 0}
             className="w-full min-h-12 py-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
           >
             {submitting

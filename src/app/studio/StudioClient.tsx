@@ -1,5 +1,6 @@
 "use client";
 
+import { transfer, type Transfer } from "@/lib/photo-transfer";
 import { finishBackground } from "@/lib/finish-background";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import NextImage from "next/image";
@@ -146,6 +147,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     }
   };
 
+  const pendingPhoto = useRef<{ file: File; state: Transfer } | null>(null);
   const handleUpload = async (file: File) => {
     if (uploading) return;
     if (!file.type.startsWith("image/")) {
@@ -166,54 +168,16 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
     });
 
     try {
-      const form = new FormData();
-      form.append("photo", file);
-      const { status, payload } = await new Promise<{
-        status: number;
-        payload: {
-          ok?: boolean;
-          upload?: UploadedPhoto;
-          error?: string;
-        };
-      }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", "/api/uploads");
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable && event.total > 0) {
-            setUploadProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
-          }
-        };
-        xhr.onload = () => {
-          let parsed: { ok?: boolean; upload?: UploadedPhoto; error?: string } = {};
-          try {
-            parsed = JSON.parse(xhr.responseText || "{}");
-          } catch {
-            parsed = {};
-          }
-          resolve({ status: xhr.status, payload: parsed });
-        };
-        xhr.onerror = () => reject(new Error("network"));
-        xhr.send(form);
-      });
-
-      if (status < 200 || status >= 300 || !payload.ok || !payload.upload) {
-        setUploadError(
-          payload.error || "Upload failed. Please try another photograph."
-        );
-        setLocalPreviewUrl((prev) => {
-          if (prev === objectUrl) {
-            URL.revokeObjectURL(objectUrl);
-            return null;
-          }
-          return prev;
-        });
-        return;
-      }
-      setUpload(payload.upload);
+      if (pendingPhoto.current?.file !== file) pendingPhoto.current = { file, state: {} };
+      // Studio allows changing the opening and crop later. Retain full source resolution.
+      const uploaded = await transfer(file, pendingPhoto.current.state,
+        n => setUploadProgress(Math.round(100 * n / file.size)), new AbortController().signal, async () => {});
+      pendingPhoto.current = null;
+      setUpload(uploaded);
       setAdjustment(undefined);
       trackEvent("upload_photo", {
-        width: payload.upload.width,
-        height: payload.upload.height,
+        width: uploaded.width,
+        height: uploaded.height,
         sizeCode: size.code,
       });
       setLocalPreviewUrl((prev) => {
@@ -224,11 +188,9 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
         return prev;
       });
       // The server normalizes EXIF orientation before returning pixel dimensions.
-      setOrientation(payload.upload.width > payload.upload.height ? "landscape" : "portrait");
-    } catch {
-      setUploadError(
-        "Network error while uploading. Please check your connection and try again."
-      );
+      setOrientation(uploaded.width > uploaded.height ? "landscape" : "portrait");
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Photo upload interrupted.");
       setLocalPreviewUrl((prev) => {
         if (prev === objectUrl) {
           URL.revokeObjectURL(objectUrl);
@@ -546,6 +508,7 @@ export default function StudioClient({ catalog }: { catalog: CatalogData }) {
             </svg>
           )}
           <span className="min-w-0">{uploadError || quality}</span>
+          {uploadError && <button className="underline" onClick={() => { if (pendingPhoto.current) void handleUpload(pendingPhoto.current.file); else photoPicker.current?.click(); }}>Retry</button>}
         </span>
       )}
       {upload && !uploading && (
