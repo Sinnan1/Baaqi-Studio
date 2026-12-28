@@ -37,6 +37,97 @@ body {
   font-family: var(--font-ui);
 }
 
+/* Keep native form handling, keyboard navigation and picker positioning. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (forced-colors: none) {
+    select:not([multiple], [size]),
+    select:not([multiple], [size])::picker(select) {
+      appearance: base-select;
+    }
+
+    select:not([multiple], [size]) {
+      align-items: center;
+      cursor: pointer;
+      text-overflow: ellipsis;
+    }
+
+    select:not([multiple], [size]):disabled { cursor: not-allowed; }
+    select:not([multiple], [size]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    select:not([multiple], [size])::picker-icon {
+      content: "";
+      flex: none;
+      width: 8px;
+      height: 8px;
+      margin: 0 4px 4px 10px;
+      border: solid var(--accent);
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+    }
+    select:not([multiple], [size]):open::picker-icon {
+      transform: translateY(4px) rotate(225deg);
+    }
+
+    select:not([multiple], [size])::picker(select) {
+      width: max-content;
+      min-width: min(100vw - 1rem, max(anchor-size(width), 12rem));
+      max-width: min(24rem, 100vw - 1rem);
+      max-height: min(23rem, 50dvh);
+      margin-block: 5px;
+      padding: 4px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--stone-deep);
+      border-radius: 4px;
+      box-shadow: 0 8px 24px #271b101a;
+      font: 400 14px/1.4 var(--font-ui);
+      scrollbar-width: thin;
+      scrollbar-color: var(--stone-deep) transparent;
+    }
+
+    select:not([multiple], [size]) option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+      padding: 8px 12px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    select:not([multiple], [size]) option::checkmark { display: none; }
+    select:not([multiple], [size]) option:checked {
+      background: var(--stone);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    select:not([multiple], [size]) option:checked::after {
+      content: "";
+      margin-inline-start: auto;
+      flex: none;
+      width: 7px;
+      height: 7px;
+      transform: rotate(45deg);
+      background: currentColor;
+    }
+    select:not([multiple], [size]) option:enabled:is(:hover, :focus-visible) {
+      background: var(--accent);
+      color: var(--paper);
+      outline: none;
+    }
+    select:not([multiple], [size]) option:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+  }
+}
+
 .font-urdu {
   font-family: var(--font-urdu);
   line-height: 2.05;
@@ -372,16 +463,6 @@ body {
   pointer-events: none;
   background: url("/brand/baaqi-signature.svg") center / 133% auto no-repeat;
   opacity: .06;
-}
-
-#showcase button[aria-pressed="true"].border-b::before {
-  content: "";
-  display: inline-block;
-  width: .45rem;
-  height: .45rem;
-  margin: 0 .65rem .1rem 0;
-  background: var(--accent);
-  transform: rotate(45deg);
 }
 
 @media (max-width: 800px) {
