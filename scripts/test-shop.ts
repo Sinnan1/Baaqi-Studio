@@ -74,6 +74,7 @@ async function checkUpload(testOrders: boolean) {
     } finally {
       await prisma.uploadedArtwork.delete({ where: { id: row.id } });
       await deleteObject(row.key);
+      if (row.thumbKey) await deleteObject(row.thumbKey);
     }
   } finally {
     await prisma.$disconnect();

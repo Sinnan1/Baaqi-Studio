@@ -5,16 +5,16 @@ export const WHATSAPP_NUMBER = (
   process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || ""
 ).replace(/[^\d]/g, "");
 
-export function getWhatsAppUrl(message?: string): string | null {
-  if (!WHATSAPP_NUMBER) return null;
+export function getWhatsAppUrl(message?: string, number = WHATSAPP_NUMBER): string | null {
+  if (!number) return null;
   const query = message ? `?text=${encodeURIComponent(message)}` : "";
-  return `https://wa.me/${WHATSAPP_NUMBER}${query}`;
+  return `https://wa.me/${number.replace(/[^0-9]/g,"")}${query}`;
 }
 
-export function getMailtoUrl(subject?: string, body?: string): string {
+export function getMailtoUrl(subject?: string, body?: string, email = SUPPORT_EMAIL): string {
   const params = new URLSearchParams();
   if (subject) params.set("subject", subject);
   if (body) params.set("body", body);
   const query = params.toString();
-  return `mailto:${SUPPORT_EMAIL}${query ? `?${query}` : ""}`;
+  return `mailto:${email}${query ? `?${query}` : ""}`;
 }

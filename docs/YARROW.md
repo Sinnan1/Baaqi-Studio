@@ -2,7 +2,18 @@
 
 [README](../README.md) · [Current application](ARCHITECTURE.md) · [Project handoff](HANDOFF.md)
 
-**Paused before implementation.** The interactive mockup simulated payments, file transfer, emails and order tracking. Its layout, examples and amounts are illustrative. The choices below describe the intended product. No changes were made to the live Yarrow gallery.
+**Historical proposal.** See [pilot progress and Phase 7 TODO](YARROW_PROGRESS.md) for the implementation through Phase 6. The walkthrough below is illustrative. Live rollout remains pending.
+
+## Yarrow first pilot
+
+Open the [local lightbox walkthrough](yarrow-preview.html) in a browser. Try Like or Star, frame the photo, add it to the bag and move to another photo. The walkthrough uses local samples and illustrative prices. It stops at bag review. Refresh to reset.
+
+The supplied gallery redirected to photographer sign-in. The layout reference is the local Yarrow component `frontend/components/photo/photo-lightbox.tsx`. Verify against the signed-in desktop and mobile portal before shipping.
+
+1. **Start with the lightbox.** Place Frame this photo beside PhotoActions below the filmstrip. Keep it independent of the proofing lock and check ordering eligibility separately. Preserve each studio's labels and shortcuts. Never open a sales prompt on Like or Star. Show Framing by BAAQI inside the configurator. On narrow screens keep the actions visible and put the bag in the header.
+2. **Test one complete selection.** Behind a gallery flag, open a native panel with the current preview and photo ID. Pause gallery gestures and shortcuts while open. Close or add to return to that exact image. Verify this with two photos, different crops, a locked proofing session and a guest. If framing fails, browsing must still work.
+3. **Connect the server SDK.** Use the private transfer rules below. Recheck photo access and price at submission. Test revoked access, expired grants and duplicate retries before enabling checkout.
+4. **Pilot checkout in sandbox.** Verify one payment for two prints, cancellation and return, print review, attribution and one order in BAAQI admin. Confirm the payment domain and run a physical test order before rollout.
 
 ## Customer experience
 

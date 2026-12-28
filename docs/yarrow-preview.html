@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yarrow Weddings · Framing concept</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050505;color:white;font:14px system-ui;height:100dvh;display:flex;flex-direction:column}
+header,footer,nav,main,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header,footer{padding:14px 2vw;flex-wrap:wrap}small{color:#aaa}header b{font:17px Georgia;letter-spacing:2px}
+button,select{font:inherit;color:inherit;background:#181818;border:1px solid #444;border-radius:12px;padding:10px 14px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#fff;color:#111}
+main{flex:1;min-height:0;padding:1vw}main button{border-radius:50%;font-size:24px}
+#photo{width:75%;height:100%;object-fit:contain;min-width:0}
+nav{justify-content:center}nav button{padding:3px;border-radius:7px}nav img{display:block;width:48px;height:48px;object-fit:cover;border-radius:4px}
+dialog{background:#f7f5ef;color:#27221d;border:0;border-radius:18px;width:min(920px,96vw);padding:0}
+dialog::backdrop{background:#000c}section{display:grid;grid-template-columns:1.3fr 1fr}
+aside{padding:clamp(18px,3vw,36px)}h1{font:32px Georgia;margin:12px 0 24px}
+dialog button,select{background:transparent;border-color:#cbc6be}label,select,aside>button{display:block;width:100%;margin:9px 0 16px}
+.primary{background:#302922;color:white}figure{margin:0;background:#eae6de;display:grid;place-items:center;min-height:300px}
+#art{width:min(70%,32vh);aspect-ratio:210/297;background:white;border:14px ridge #714629;box-shadow:6px 12px 24px #39251355;object-fit:cover;height:auto}
+article{padding:24px}article img{width:48px;height:60px;object-fit:cover}article .row{padding:12px 0;border-bottom:1px solid #ccc}
+@media(max-width:700px){section{display:block}figure{min-height:0;padding:20px}#art{width:17vh;border-width:8px}footer small,header small{display:none}footer{justify-content:center}button{font-size:13px;padding:10px 8px}header b{font-size:14px}main button{padding:4px 10px}}
+</style>
+<header><b>YARROW</b><small>LIGHTBOX CONCEPT &nbsp; / &nbsp; LOCAL SAMPLES</small><span id="count"></span><button id="bag">Bag (0)</button></header>
+<main><button aria-label="Previous photo" onclick="show(i-1)">‹</button><img id="photo" alt="Current gallery sample"><button aria-label="Next photo" onclick="show(i+1)">›</button></main>
+<nav aria-label="Filmstrip"></nav>
+<footer><div class="row"><button id="like">♡ Like</button><button id="star">☆ Star</button><button id="frame">▣ Frame this photo</button></div><small>← → Navigate · Q Like · W Star</small></footer>
+<dialog id="panel" aria-label="Frame this photo"><section>
+<figure><img id="art" alt="Illustrative framed print"></figure>
+<aside><div class="row">Framing by BAAQI<button onclick="panel.close()" aria-label="Close preview">×</button></div>
+<h1>Frame this photo</h1>
+<label>Finish<select id="finish"><option value="#714629">Walnut</option><option value="#272522">Black</option><option value="#c69b52">Antique gold</option></select></label>
+<label>Print size<select id="size"><option value="5800">A4</option><option value="8900">A3</option><option value="5200">8 × 10 in</option></select></label>
+<label>Composition<select id="crop"><option value="cover">Fill · crop to frame</option><option value="contain">Fit · keep entire photo</option></select></label>
+<button class="primary" id="add"></button>Sample prices · No files transferred
+</aside></section></dialog>
+<dialog id="review" aria-label="Bag"><article><h1>Your framed prints</h1><div id="items"></div><p id="subtotal"></p><p>Preview only · Delivery and payment would follow here.</p><button class="primary" onclick="review.close()">Continue browsing</button></article></dialog>
+<script>
+const photos=['portrait.jpg','lahore.jpg','floral.webp'].map(x=>'../public/samples/'+x)
+const actions=[like,star], cart=[], money=n=>'PKR '+n.toLocaleString('en-US')
+let i=0
+const thumbs=photos.map((src,k)=>{
+ const b=document.createElement('button')
+ b.innerHTML='<img alt="Photo '+(k+1)+'" src="'+src+'">'
+ b.onclick=()=>show(k)
+ document.querySelector('nav').append(b)
+ return b
+})
+function show(k){
+ i=(k+photos.length)%photos.length
+ photo.src=photos[i]
+ count.textContent=(i+1)+' / '+photos.length
+ thumbs.forEach((b,j)=>b.ariaPressed=String(j===i))
+ actions.forEach(b=>b.ariaPressed=String(b.ids.has(i)))
+}
+actions.forEach(b=>{
+ b.ids=new Set()
+ b.onclick=()=>{b.ids.has(i)?b.ids.delete(i):b.ids.add(i);show(i)}
+})
+function preview(){
+ art.style.borderColor=finish.value
+ art.style.objectFit=crop.value
+ art.style.aspectRatio=size.selectedIndex===2?'4/5':'210/297'
+ add.textContent='Add to bag · '+money(+size.value)
+}
+panel.onchange=preview
+frame.onclick=()=>{art.src=photos[i];preview();panel.showModal()}
+add.onclick=()=>{
+ cart.push({src:photos[i],label:[finish,size,crop].map(s=>s.selectedOptions[0].text).join(' · '),price:+size.value})
+ bag.textContent='Bag ('+cart.length+')'
+ panel.close()
+}
+bag.onclick=()=>{
+ items.replaceChildren()
+ cart.forEach((item,j)=>{
+ const row=document.createElement('div')
+ row.className='row'
+ row.innerHTML='<img alt="" src="'+item.src+'"><span>'+item.label+'<br>'+money(item.price)+'</span><button>Remove</button>'
+ row.querySelector('button').onclick=()=>{cart.splice(j,1);bag.textContent='Bag ('+cart.length+')';bag.click()}
+ items.append(row)
+ })
+ subtotal.textContent=cart.length?'Subtotal · '+money(cart.reduce((s,x)=>s+x.price,0)):'Your bag is empty.'
+ if(!review.open)review.showModal()
+}
+document.onkeydown=e=>{
+ if(panel.open||review.open||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key==='ArrowLeft')show(i-1)
+ if(e.key==='ArrowRight')show(i+1)
+ if(e.key==='q')like.click()
+ if(e.key==='w')star.click()
+}
+show(0)
+</script></html>

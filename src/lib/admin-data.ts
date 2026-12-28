@@ -94,6 +94,7 @@ export function mapAdminMoulding(
     rabbetDepthMm: moulding.rabbetDepthMm,
     profileDepthMm: moulding.profileDepthMm ?? null,
     accentHex: moulding.accentHex,
+    secondaryAccentHex: moulding.secondaryAccentHex,
     isActive: moulding.isActive,
     isInStock: moulding.isInStock,
     sortOrder: moulding.sortOrder,
@@ -181,6 +182,7 @@ const mouldingBaseSchema = z.object({
   faceWidthMm: z.number().int().min(5).max(300),
   rabbetDepthMm: z.number().int().min(1).max(200),
   profileDepthMm: z.number().int().min(1).max(200).nullable().optional(),
+  secondaryAccentHex: z.string().trim().regex(/^#[0-9a-f]{6}$/i).nullable().optional(),
   accentHex: z
     .string()
     .trim()
@@ -257,6 +259,7 @@ export async function createMoulding(raw: unknown): Promise<AdminFramesData> {
       faceWidthMm,
       rabbetDepthMm,
       profileDepthMm: input.profileDepthMm ?? null,
+      secondaryAccentHex: input.secondaryAccentHex,
       accentHex: input.accentHex || "#7b5a34",
       isActive: input.isActive ?? true,
       isInStock: input.isInStock ?? true,
@@ -298,6 +301,7 @@ export async function updateMoulding(
   if (input.faceWidthMm !== undefined) data.faceWidthMm = input.faceWidthMm;
   if (input.rabbetDepthMm !== undefined) data.rabbetDepthMm = input.rabbetDepthMm;
   if (input.profileDepthMm !== undefined) data.profileDepthMm = input.profileDepthMm;
+  if (input.secondaryAccentHex !== undefined) data.secondaryAccentHex = input.secondaryAccentHex;
   if (input.accentHex !== undefined) data.accentHex = input.accentHex;
   if (input.isActive !== undefined) data.isActive = input.isActive;
   if (input.isInStock !== undefined) data.isInStock = input.isInStock;
@@ -314,32 +318,18 @@ export async function updateMoulding(
     }
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.frameMoulding.update({ where: { id }, data });
-    for (const rule of input.sizeRules ?? []) {
-      await tx.mouldingSizeRule.upsert({
-        where: { mouldingId_sizeId: { mouldingId: id, sizeId: rule.sizeId } },
-        create: {
-          mouldingId: id,
-          sizeId: rule.sizeId,
-          isAvailable: rule.isAvailable ?? true,
-          isInStock: rule.isInStock ?? true,
-          emptyPricePkr: rule.emptyPricePkr ?? null,
-          framedPricePkr: rule.framedPricePkr ?? null,
-        },
-        update: {
-          ...(rule.isAvailable !== undefined ? { isAvailable: rule.isAvailable } : {}),
-          ...(rule.isInStock !== undefined ? { isInStock: rule.isInStock } : {}),
-          ...(rule.emptyPricePkr !== undefined
-            ? { emptyPricePkr: rule.emptyPricePkr }
-            : {}),
-          ...(rule.framedPricePkr !== undefined
-            ? { framedPricePkr: rule.framedPricePkr }
-            : {}),
-        },
-      });
-    }
-  });
+  // A nested write is atomic without holding an interactive transaction
+  // open across a round trip for every size.
+  if (input.sizeRules?.length) {
+    data.sizeRules = {
+      upsert: input.sizeRules.map(({ sizeId, ...values }) => ({
+        where: { mouldingId_sizeId: { mouldingId: id, sizeId } },
+        create: { sizeId, ...values },
+        update: values,
+      })),
+    };
+  }
+  await prisma.frameMoulding.update({ where: { id }, data });
 
   return getAdminFramesData();
 }
@@ -643,11 +633,23 @@ export async function deleteSampleArtwork(id: string): Promise<AdminSampleDTO[]>
 }
 
 export async function listAdminMedia(): Promise<AdminMediaDTO[]> {
-  const assets = await prisma.mediaAsset.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 300,
-  });
+  const [assets,frames,samples] = await prisma.$transaction([
+    prisma.mediaAsset.findMany({orderBy:{createdAt:"desc"}}),
+    prisma.frameMoulding.findMany({select:{name:true,railKey:true,depthKey:true,cornerKey:true}}),
+    prisma.sampleArtwork.findMany({select:{label:true,key:true}}),
+  ]);
+  const references = new Map<string,string[]>();
+  function add(key:string|null,label:string) {
+    if (key) references.set(key,[...(references.get(key) ?? []),label]);
+  }
+  for (const frame of frames) {
+    add(frame.railKey,frame.name+" · Rail");
+    add(frame.depthKey,frame.name+" · Depth");
+    add(frame.cornerKey,frame.name+" · Corner");
+  }
+  for (const sample of samples) add(sample.key,"Sample · "+sample.label);
   return assets.map((a) => ({
+    usedBy: references.get(a.key) ?? [],
     id: a.id,
     key: a.key,
     kind: a.kind,

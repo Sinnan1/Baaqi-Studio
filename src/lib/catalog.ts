@@ -94,6 +94,7 @@ export function mapMouldingToSkin(
     rabbetDepthMm: moulding.rabbetDepthMm,
     profileDepthMm: moulding.profileDepthMm ?? undefined,
     accentHex: moulding.accentHex,
+    secondaryAccentHex: moulding.secondaryAccentHex,
     inStock: moulding.isInStock,
     availableSizes,
     inStockSizes,
@@ -120,7 +121,7 @@ export function fallbackCatalog(): CatalogData {
   };
 }
 
-export async function getCatalog(): Promise<CatalogData> {
+export async function getCatalog({ allowDefaults = true } = {}): Promise<CatalogData> {
   const [families, sizeRows, sampleRows] = await Promise.all([
     prisma.frameFamily.findMany({
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -154,10 +155,17 @@ export async function getCatalog(): Promise<CatalogData> {
   const samples = sampleRows.map(mapSample);
 
   return {
-    skins: skins.length > 0 ? skins : DEFAULT_FRAME_SKINS,
-    sizes: sizes.length > 0 ? sizes : FRAME_SIZES,
+    skins: skins.length > 0 || !allowDefaults ? skins : DEFAULT_FRAME_SKINS,
+    sizes: sizes.length > 0 || !allowDefaults ? sizes : FRAME_SIZES,
     samples: samples.length > 0 ? samples : SAMPLE_ARTWORKS,
   };
+}
+
+export async function getPartnerCatalog() {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife({ stale: 0, revalidate: 30, expire: 120 });
+  return getCatalog({ allowDefaults: false });
 }
 
 async function getCatalogCached(): Promise<CatalogData> {

@@ -1,0 +1,43 @@
+.sheet {
+  width: min(510px, 94vw);
+  max-height: 91dvh;
+  margin: auto;
+  padding: 22px 26px 0;
+  background: #f6f5f1;
+  color: var(--ink);
+  font: 14px/1.45 var(--font-ui);
+  overscroll-behavior: contain;
+}
+.sheet::backdrop { background: #24181066; }
+.sheet button, .sheet summary { color: var(--accent); cursor: pointer; }
+.sheet button:disabled { opacity: .45; cursor: default; }
+.sheet p { font-size: 13px; color: var(--ink-soft); margin: 5px 0; }
+.head, .inputs, .quick, .summary, .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.head h2 { font: 500 38px/1.15 var(--font-display); }
+.head button { font-size: 25px; width: 38px; }
+.inputs { margin: 16px 0 8px; font-size: 12px; }
+.inputs label { flex: 1; min-width: 0; }
+.inputs label:last-child { flex: 0 0 65px; }
+.inputs input, .inputs select {
+  width: 100%; display: block; height: 41px; padding: 6px; margin-top: 4px;
+  border: 1px solid var(--stone-deep); font-size: 16px;
+}
+.quick button { flex: 1; font-size: 12px; height: 35px; border: 1px solid var(--stone-deep); }
+.quick button[aria-pressed=true] { border-color: var(--accent); background: #e7ded2; }
+.summary { margin-top: 18px; border-top: 1px solid var(--stone-deep); padding-top: 12px; font-size: 13px; }
+.diagram { display: block; width: 100%; height: clamp(110px, 21dvh, 200px); margin: 12px 0; color: var(--accent); }
+.sheet details { padding: 8px 0; font-size: 13px; }
+.sheet table { width: 100%; text-align: left; }
+.sheet td, .sheet th { padding: 4px 0; border-bottom: 1px solid var(--stone-deep); }
+.download { min-height: 38px; text-decoration: underline; text-underline-offset: 4px; }
+.footer {
+  position: sticky; bottom: 0; background: #f6f5f1; padding: 12px 0 max(16px,env(safe-area-inset-bottom));
+  margin-top: 8px; border-top: 1px solid var(--stone-deep);
+}
+.footer button { min-height: 44px; padding: 0 12px; }
+.footer button:last-child { background: var(--accent); color: white; width: 70%; }
+@media (width < 48rem) {
+  .sheet { width: 100%; max-width: 100%; margin: auto 0 0; padding: 16px 5vw 0; border-radius: 16px 16px 0 0; }
+  .head h2 { font-size: 32px; }
+  .inputs { align-items: end; }
+}

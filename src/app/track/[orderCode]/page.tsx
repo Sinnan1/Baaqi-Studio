@@ -1,3 +1,4 @@
+import { readSettings } from "@/lib/studio-settings";
 import { Suspense } from "react";
 import { getPublicOrderByCode } from "@/lib/orders";
 import TrackOrderClient from "./TrackOrderClient";
@@ -16,8 +17,8 @@ async function TrackOrderContent({
   params: Promise<{ orderCode: string }>;
 }) {
   const { orderCode } = await params;
-  const initialOrder = await getPublicOrderByCode(orderCode);
-  return <TrackOrderClient orderCode={orderCode} initialOrder={initialOrder} />;
+  const [initialOrder,{values:{business}}] = await Promise.all([getPublicOrderByCode(orderCode),readSettings()]);
+  return <TrackOrderClient business={business} orderCode={orderCode} initialOrder={initialOrder} />;
 }
 
 export default function TrackOrderPage({

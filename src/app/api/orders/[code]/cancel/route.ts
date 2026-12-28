@@ -14,8 +14,8 @@ export async function POST(
       throw new ApiError("Order code is required.", 400);
     }
 
-    const existing = await prisma.order.findUnique({
-      where: { orderCode },
+    const existing = await prisma.order.findFirst({
+      where: { orderCode, partnerCheckoutHash: null },
       select: { id: true, status: true, paymentScreenshotKey: true },
     });
 
@@ -32,7 +32,7 @@ export async function POST(
 
     await prisma.order.update({
       where: { id: existing.id },
-      data: { status: "CANCELLED" },
+      data: { status: "CANCELLED", events: { create: { label: "Cancelled by customer" } } },
     });
 
     return NextResponse.json({

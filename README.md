@@ -4,17 +4,18 @@
 
 BAAQI is a custom frame storefront and studio dashboard. Customers can preview a photo, select a frame and size, place an order, submit payment proof and track fulfilment. Staff manage the catalog, verify transfers and update order status.
 
-**Local app, live services.** The original checkout connects to **production** Neon in Singapore and a private [Backblaze B2 bucket](docs/OPERATIONS.md#connect-backblaze-b2). All 28 catalog files were copied and verified. Use isolated settings for experiments. Public deployment and the Yarrow integration remain pending.
+**Local app, live services.** The original checkout connects to **production** Neon in Singapore and a private [Backblaze B2 bucket](docs/OPERATIONS.md#connect-backblaze-b2). All 28 catalog files were copied and verified. Use isolated settings for experiments. The Yarrow pilot is implemented through Phase 6 on separate branches. Public deployment remains pending.
 
 ## Start here
 
 | Goal | Read |
 | --- | --- |
 | Pick up where work stopped | [Handoff, verified results and pending decisions](docs/HANDOFF.md) |
+| Continue Wall Sets | [Completed features, verification and remaining guide work](docs/WALL_SETS.md) |
 | Run the app without touching production | [Local setup and environment reference](docs/SETUP.md) |
 | Understand the application and its endpoints | [Architecture and API](docs/ARCHITECTURE.md) |
 | Manage orders, test, back up or recover data | [Operations and recovery](docs/OPERATIONS.md) |
-| Revisit the proposed wedding gallery integration | [Yarrow product and implementation plan](docs/YARROW.md) |
+| Resume the wedding gallery pilot | [Yarrow implementation record and Phase 7 TODO](docs/YARROW_PROGRESS.md) |
 
 ## Run a local preview
 

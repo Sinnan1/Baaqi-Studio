@@ -1,5 +1,6 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import FrameCanvas from "@/components/FrameCanvas";
@@ -177,7 +178,7 @@ export default function HomeShowcase({ catalog }: { catalog: CatalogData }) {
                                 ? "border-[var(--ink)] scale-110 ring-2 ring-[var(--ink)]/20"
                                 : "border-white shadow-sm hover:scale-105"
                             }`}
-                            style={{ backgroundColor: v.accentHex }}
+                            style={{ background: finishBackground(v) }}
                           />
                         );
                       })}

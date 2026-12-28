@@ -1,6 +1,8 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import AdminShell from "@/components/admin/AdminShell";
 import type {
@@ -34,10 +36,21 @@ async function fetchInventory(): Promise<{
 }
 
 export default function AdminInventoryPage() {
+  return <React.Suspense fallback="Loading inventory…"><Inventory /></React.Suspense>;
+}
+
+function Inventory() {
+  const [query,setQuery] = useState("");
+  const [familyFilter,setFamilyFilter] = useState("");
+  const [selected,setSelected] = useState<string[]>([]);
+  const [sizeId,setSizeId] = useState("");
+  const [action,setAction] = useState("in");
+  const soldOut = useSearchParams().get("stock") === "out";
   const [data, setData] = useState<AdminFramesData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [undo,setUndo] = useState<{id:string; body:Record<string,unknown>; key:string} | null>(null);
   const [pending, setPending] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -76,13 +89,15 @@ export default function AdminInventoryPage() {
       id: string,
       body: Record<string, unknown>,
       pendingKey: string,
-      message: string
+      message: string,
+      previous?: Record<string,unknown>
     ) => {
       setPending(pendingKey);
+      setUndo(null);
       setError(null);
       setNotice(null);
       try {
-        const res = await fetch(`/api/admin/frames/${id}`, {
+        const res = await fetch(id ? `/api/admin/frames/${id}` : "/api/admin/inventory", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -97,10 +112,12 @@ export default function AdminInventoryPage() {
           return;
         }
         setData(payload.data);
+        if (!id) setSelected([]);
+        if (previous) setUndo({id,body:previous,key:pendingKey});
         setNotice(message);
         window.setTimeout(() => {
           setNotice((current) => (current === message ? null : current));
-        }, 2400);
+        }, 8000);
       } catch {
         setError("Network error while saving. Please try again.");
       } finally {
@@ -113,12 +130,13 @@ export default function AdminInventoryPage() {
   const grouped = useMemo(() => {
     if (!data) return [];
     return data.families
+      .filter(f=>!familyFilter || f.id===familyFilter)
       .map((family) => ({
         family,
-        mouldings: data.mouldings.filter((m) => m.familyId === family.id),
+        mouldings: data.mouldings.filter((m) => m.familyId === family.id && (!soldOut || !m.isInStock) && [m.name,m.finishTag,m.sku,family.name].join(" ").toLowerCase().includes(query.trim().toLowerCase())),
       }))
       .filter((group) => group.mouldings.length > 0);
-  }, [data]);
+  }, [data, soldOut, query, familyFilter]);
 
   const sizes: FrameSizeSpec[] = data?.sizes ?? [];
 
@@ -145,13 +163,31 @@ export default function AdminInventoryPage() {
     };
   }, [data, sizes.length]);
 
+  const visible = grouped.flatMap(group=>group.mouldings);
+  const chosen = new Set(selected);
+  const field = action==="offer" || action==="hide" ? "isAvailable" : "isInStock";
+  const value = action==="in" || action==="offer";
+  const changes = visible.filter(m=>{
+    if (!chosen.has(m.id)) return false;
+    const current = sizeId ? m.sizeRules.find(r=>r.sizeId===sizeId)?.[field] ?? true : m.isInStock;
+    return current!==value;
+  });
+  const applyBulk = ()=>{
+    const target = sizes.find(s=>s.id===sizeId)?.code || "Colour stock";
+    const label = {in:"In stock",out:"Sold out",offer:"Offered",hide:"Not offered"}[action];
+    if (!window.confirm(target+" → "+label+" for "+changes.length+" colours? This updates the storefront immediately.")) return;
+    const body = {ids:changes.map(m=>m.id),sizeId:sizeId || undefined,field,value};
+    void patchMoulding("",body,"bulk",changes.length+" colours updated.",{...body,value:!value});
+  };
+
   const handleColourStock = (m: AdminMoulding) => {
     const next = !m.isInStock;
     void patchMoulding(
       m.id,
       { isInStock: next },
       `m:${m.id}`,
-      `${m.name} marked ${next ? "in stock" : "out of stock"}.`
+      `${m.name} marked ${next ? "in stock" : "out of stock"}.`,
+      {isInStock:m.isInStock}
     );
   };
 
@@ -165,7 +201,8 @@ export default function AdminInventoryPage() {
       m.id,
       { sizeRules: [{ sizeId, isAvailable: next }] },
       `r:${m.id}:${sizeId}`,
-      `${m.name} · ${sizeLabel} ${next ? "is now offered" : "is no longer offered"}.`
+      `${m.name} · ${sizeLabel} ${next ? "is now offered" : "is no longer offered"}.`,
+      {sizeRules:[{sizeId,isAvailable:!next}]}
     );
   };
 
@@ -179,7 +216,8 @@ export default function AdminInventoryPage() {
       m.id,
       { sizeRules: [{ sizeId, isInStock: next }] },
       `r:${m.id}:${sizeId}`,
-      `${m.name} · ${sizeLabel} marked ${next ? "in stock" : "out of stock"}.`
+      `${m.name} · ${sizeLabel} marked ${next ? "in stock" : "out of stock"}.`,
+      {sizeRules:[{sizeId,isInStock:!next}]}
     );
   };
 
@@ -232,8 +270,9 @@ export default function AdminInventoryPage() {
           </div>
         )}
         {notice && !error && (
-          <div className="px-4 py-3 bg-[#e7efe9] border border-[#1d4e31]/20 text-[#1d4e31]">
+          <div role="status" className="fixed bottom-5 right-5 z-40 max-w-[90vw] shadow-lg rounded-lg px-4 py-3 bg-[#e7efe9] border border-[#1d4e31]/20 text-[#1d4e31]">
             {notice}
+            {undo && <button className="ml-4 min-h-10 underline" onClick={()=>void patchMoulding(undo.id,undo.body,undo.key,"Change undone.")}>Undo</button>}
           </div>
         )}
       </div>
@@ -276,6 +315,36 @@ export default function AdminInventoryPage() {
           </dl>
 
           <div className="space-y-6">
+            <div className="flex flex-wrap gap-3 items-center">
+              <input type="search" aria-label="Search inventory" value={query} onChange={e=>setQuery(e.target.value)} className="bg-white min-h-11 px-3 border border-black/15 w-full sm:w-64" placeholder="Name, finish or SKU"/>
+              <select aria-label="Filter by family" className="max-w-full border border-black/15 bg-white" value={familyFilter} onChange={e=>setFamilyFilter(e.target.value)}>
+                <option value="">All families</option>
+                {data.families.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+              </select>
+              <Link className="inline-block underline py-3" href={soldOut ? "/admin/inventory" : "/admin/inventory?stock=out"}>
+              {soldOut ? "Showing sold-out colours · Show all" : "Show sold-out colours only"}
+            </Link>
+            </div>
+            {visible.length>0 && <fieldset disabled={!!pending} className="bg-white border border-black/10 rounded-xl flex flex-wrap gap-3 items-center p-4">
+              <label className="flex gap-2 items-center min-h-11">
+                <input type="checkbox" checked={visible.every(m=>chosen.has(m.id))} onChange={e=>setSelected(e.target.checked ? visible.map(m=>m.id) : [])}/>
+                Select all {visible.length} results
+              </label>
+              <select aria-label="Inventory target" className="bg-white border border-black/15 max-w-full" value={sizeId} onChange={e=>{setSizeId(e.target.value);setAction("in")}}>
+                <option value="">Colour stock</option>
+                {sizes.map(s=><option key={s.id} value={s.id}>{s.code}</option>)}
+              </select>
+              <select aria-label="Bulk action" className="bg-white border border-black/15 max-w-full" value={action} onChange={e=>setAction(e.target.value)}>
+                <option value="in">Mark in stock</option><option value="out">Mark sold out</option>
+                {sizeId && <><option value="offer">Offer size</option><option value="hide">Stop offering size</option></>}
+              </select>
+              <button className="bg-[#25372f] px-4 min-h-11 text-white disabled:opacity-50" disabled={!changes.length || changes.length>500} onClick={applyBulk}>
+                {pending==="bulk"?"Saving…":"Update "+changes.length+" colours"}
+              </button>
+              <span className="text-xs">{visible.filter(m=>chosen.has(m.id)).length} visible selected · Only changed rows apply{changes.length>500 && " · Select up to 500 changes"}</span>
+              {!!selected.length && <button className="underline min-h-10" onClick={()=>setSelected([])}>Clear selection</button>}
+            </fieldset>}
+            {!grouped.length && <p>No matching colours.</p>}
             {grouped.map(({ family, mouldings }) => (
               <section
                 key={family.id}
@@ -306,8 +375,8 @@ export default function AdminInventoryPage() {
                   </span>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs font-sans-ui min-w-[680px]">
+                <div className="overflow-auto max-h-[65vh]">
+                  <table className="stock-table w-full text-left text-xs font-sans-ui min-w-[680px]">
                     <thead>
                       <tr className="border-b border-[var(--ink)]/10 text-[var(--ink-soft)] uppercase tracking-wider">
                         <th scope="col" className="py-3 px-5">
@@ -346,10 +415,12 @@ export default function AdminInventoryPage() {
                           >
                             <td className="py-3.5 px-5">
                               <div className="flex items-center gap-3">
+                                <input type="checkbox" aria-label={"Select "+m.name} disabled={!!pending} checked={chosen.has(m.id)}
+                                  onChange={e=>setSelected(e.target.checked ? [...selected,m.id] : selected.filter(id=>id!==m.id))}/>
                                 <span
                                   aria-hidden="true"
                                   className="w-5 h-5 rounded-full border border-black/15 shrink-0"
-                                  style={{ backgroundColor: m.accentHex }}
+                                  style={{ background: finishBackground(m) }}
                                 />
                                 <div className="min-w-0">
                                   <p className="font-semibold text-sm text-[var(--ink)]">
@@ -366,7 +437,7 @@ export default function AdminInventoryPage() {
                               <button
                                 type="button"
                                 onClick={() => handleColourStock(m)}
-                                disabled={colourPending}
+                                disabled={!!pending}
                                 aria-pressed={colourOn}
                                 aria-label={`Colour stock for ${m.name}: ${
                                   colourOn ? "in stock" : "sold out"
@@ -400,7 +471,7 @@ export default function AdminInventoryPage() {
                                       <input
                                         type="checkbox"
                                         checked={isAvailable}
-                                        disabled={rowPending}
+                                        disabled={!!pending}
                                         onChange={(e) =>
                                           handleSizeAvailable(
                                             m,
@@ -427,7 +498,7 @@ export default function AdminInventoryPage() {
                                             !isInStock
                                           )
                                         }
-                                        disabled={rowPending}
+                                        disabled={!!pending}
                                         aria-pressed={isInStock}
                                         aria-label={`${size.label} stock for ${
                                           m.name

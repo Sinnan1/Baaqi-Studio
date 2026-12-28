@@ -19,17 +19,18 @@ export async function GET(
   const upload = await prisma.uploadedArtwork.findUnique({ where: { id } });
   if (!upload) return new Response("Not found", { status: 404 });
 
-  const buffer = await readObjectBuffer(upload.key);
+  const thumb = request.nextUrl.searchParams.get("variant") === "thumb" && upload.thumbKey;
+  const buffer = await readObjectBuffer(thumb || upload.key);
   if (!buffer) return new Response("Not found", { status: 404 });
 
   return new Response(new Uint8Array(buffer), {
     status: 200,
     headers: {
-      "Content-Type": upload.mime || "application/octet-stream",
+      "Content-Type": thumb ? "image/webp" : upload.mime || "application/octet-stream",
       "Content-Length": String(buffer.byteLength),
       "Cache-Control": "private, max-age=3600",
       "Content-Disposition": `inline; filename="${encodeURIComponent(
-        upload.originalName || "photo"
+        thumb ? "preview.webp" : upload.originalName || "photo"
       )}"`,
     },
   });

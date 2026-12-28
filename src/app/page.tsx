@@ -1,3 +1,4 @@
+import { finishBackground } from "@/lib/finish-background";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import HomeShowcase from "@/components/HomeShowcase";
@@ -125,7 +126,7 @@ export default async function HomePage() {
                           <span
                             key={v.id}
                             className="size-2 rotate-45 border border-black/10"
-                            style={{ backgroundColor: v.accentHex }}
+                            style={{ background: finishBackground(v) }}
                             title={v.finishTag}
                           />
                         ))}

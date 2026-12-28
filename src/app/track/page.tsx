@@ -1,24 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useTransition, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 
 export default function TrackLookupPage() {
+  const [pending, startTransition] = useTransition();
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (pending) return;
     const normalized = code.trim().toUpperCase();
     if (normalized.length < 4) {
       setError("Enter the order code from your confirmation, e.g. BQ-2026-ABC123.");
       return;
     }
     setError(null);
-    router.push(`/track/${encodeURIComponent(normalized)}`);
+    startTransition(() => router.push(`/track/${encodeURIComponent(normalized)}`));
   };
 
   return (
@@ -94,10 +96,10 @@ export default function TrackLookupPage() {
             )}
           </div>
           <button
-            type="submit"
+            type="submit" disabled={pending}
             className="w-full min-h-12 py-3.5 bg-[var(--accent)] text-[var(--paper)] text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] transition-colors"
           >
-            Track Order
+            {pending ? "Looking up order…" : "Track Order"}
           </button>
         </form>
 

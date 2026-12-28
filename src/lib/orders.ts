@@ -1,6 +1,10 @@
+import { checkJob, checkTransition, printPlan, needsReview } from "./fulfilment";
 import "server-only";
 import { preparePayment, sandbox, realOrders } from "./safepay";
 import crypto from "node:crypto";
+import { validWall, type Composition } from "./sets/line";
+import { mountsSchema, purchasedGuide, validMounts } from "./sets/purchased";
+import { supportsWallSet } from "./sets/layout";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -11,13 +15,9 @@ import {
 } from "@/lib/print-snapshot";
 import { putObject, deleteObject } from "@/lib/storage";
 import { calculatePromoDiscount } from "@/lib/promos";
-import {
-  getDefaultPaymentProvider,
-  instructionsToConfig,
-  shippingRates,
-  shippingTierForCity,
-  type PaymentInstructions,
-} from "@/lib/payments";
+import { getDefaultPaymentProvider, shippingTierForCity } from "@/lib/payments";
+import { manualConfig, manualSchema, readSettings } from "./studio-settings";
+import { ORDER_STATUS_LABELS } from "./order-types";
 import type {
   AdminOrderDTO,
   AdminOrderItemDTO,
@@ -30,7 +30,7 @@ import type {
 
 const ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
-function generateOrderCode(): string {
+export function generateOrderCode(): string {
   const year = new Date().getFullYear();
   const bytes = crypto.randomBytes(8);
   let code = "";
@@ -45,6 +45,7 @@ export function normalizeOrderCode(code: string): string {
 }
 
 const createOrderSchema = z.object({
+  expectedShippingPkr: z.number().int().nonnegative().optional(),
   sandboxMethod: z.enum(["RAAST", "CYBERSOURCE"]).optional(),
   promoCode: z.string().trim().max(40).optional().default(""),
   orderNote: z.string().trim().max(400).optional().default(""),
@@ -83,23 +84,22 @@ export function previewUrlForUpload(
   return `/api/uploads/${uploadId}/preview?token=${signUploadToken(uploadId)}`;
 }
 
+function groupPrints(items: Pick<PublicOrderItem, "printSnapshot">[]) {
+  // Prisma does not guarantee relation order. Keep standalone lines stable.
+  items.sort((a, b) => {
+    const x = a.printSnapshot?.composition.wall, y = b.printSnapshot?.composition.wall;
+    if (!x || !y) return Number(!!y) - Number(!!x);
+    return x.id.localeCompare(y.id) || x.slot - y.slot;
+  });
+}
+
 function serializePublicOrder(
   order: OrderWithRelations,
-  includeConfig: boolean
+  config: PaymentConfig | null
 ): PublicOrder {
   const latestPayment = order.payments[0] ?? null;
-  const provider = getDefaultPaymentProvider();
   const status = order.status as OrderStatusValue;
   const showConfig = status === "PENDING_PAYMENT" || status === "AWAITING_VERIFICATION";
-  const config: PaymentConfig | null = includeConfig
-    ? instructionsToConfig(
-        provider.getInstructions({
-          orderCode: order.orderCode,
-          amountPkr: order.totalPkr,
-        })
-      )
-    : null;
-
   const items: PublicOrderItem[] = order.items.map((it) => ({
     id: it.id,
     mouldingName: it.mouldingName ?? "Frame moulding",
@@ -116,6 +116,7 @@ function serializePublicOrder(
     artworkPreviewUrl: previewUrlForUpload(it.uploadedArtworkId),
     printSnapshot: readPrintSnapshot(it.cropJson),
   }));
+  groupPrints(items);
 
   return {
     orderCode: order.orderCode,
@@ -180,6 +181,9 @@ async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
         409
       );
     }
+    if (item.composition?.wall && !supportsWallSet(moulding)) {
+      throw new ApiError(`${moulding.name} is too wide for Wall Sets. Please recreate the set with a narrower finish.`, 409);
+    }
     const size = sizeByCode.get(item.sizeCode);
     if (!size) {
       throw new ApiError(
@@ -188,7 +192,7 @@ async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
       );
     }
     const rule = moulding.sizeRules.find((r) => r.sizeId === size.id);
-    if (rule && !rule.isAvailable) {
+    if ((rule && !rule.isAvailable) || (item.composition?.wall && moulding.sizeRules.length && !rule)) {
       throw new ApiError(
         `${moulding.name} is not offered in ${size.label}. Please update your bag.`,
         409
@@ -206,6 +210,11 @@ async function prepareOrderItems(items: z.infer<typeof orderItemSchema>[]) {
         ? rule?.framedPricePkr ?? size.framedPricePkr
         : rule?.emptyPricePkr ?? size.emptyPricePkr;
 
+    const wall = item.composition?.wall;
+    if (wall && (item.quantity !== 1 || item.mode !== "framed" ||
+      wall.face !== moulding.faceWidthMm || wall.price !== unitPricePkr)) {
+      throw new ApiError("This wall set changed. Review the current sizes and prices in Wall Sets.", 409);
+    }
     const upload = item.uploadId ? uploadById.get(item.uploadId) : undefined;
     if (item.mode === "framed" && !upload) {
       throw new ApiError(
@@ -256,6 +265,18 @@ export async function createOrderFromBag(
   raw: unknown
 ): Promise<CreateOrderResponse> {
   const input = createOrderSchema.parse(raw);
+  const groups = new Map<string, Composition[]>();
+  for (const item of input.items) {
+    const c = item.composition;
+    if (!c?.wall) continue;
+    if (!item.approval) throw new ApiError("Review every wall set print before checkout.", 422);
+    const group = groups.get(c.wall.id) ?? [];
+    group.push(c);
+    groups.set(c.wall.id, group);
+  }
+  for (const group of groups.values()) {
+    if (!validWall(group)) throw new ApiError("Incomplete or overlapping wall set. Please rebuild it in Wall Sets.", 422);
+  }
   const lineItems = await prepareOrderItems(input.items);
 
   const subtotalPkr = lineItems.reduce(
@@ -269,7 +290,11 @@ export async function createOrderFromBag(
     throw new ApiError(promo.error, 400);
   }
   const shippingTier = shippingTierForCity(input.shipping.city);
-  const shippingPkr = shippingRates()[shippingTier];
+  const {values} = await readSettings();
+  const shippingPkr = values.shipping[shippingTier];
+  if (input.expectedShippingPkr !== undefined && input.expectedShippingPkr !== shippingPkr) {
+    throw new ApiError("Shipping rates changed. Refresh checkout to review the new total.",409);
+  }
   const totalPkr = Math.max(0, subtotalPkr - promo.discountPkr + shippingPkr);
 
   const provider = getDefaultPaymentProvider();
@@ -278,10 +303,21 @@ export async function createOrderFromBag(
   for (let attempt = 0; attempt < 6 && !created; attempt += 1) {
     const orderCode = generateOrderCode();
     const test = input.sandboxMethod
-      ? await preparePayment(input.sandboxMethod, orderCode, totalPkr)
+      ? await preparePayment(input.sandboxMethod, orderCode, totalPkr,
+          input.sandboxMethod === "CYBERSOURCE" ? input.customer : undefined)
       : null;
     try {
       created = await prisma.$transaction(async (tx) => {
+        const ids = [...new Set(input.items.flatMap(item => item.uploadId ? [item.uploadId] : []))];
+        if (ids.length) {
+          // Claim before connecting. An expired row may already be undergoing storage cleanup.
+          const claimed = await tx.uploadedArtwork.updateMany({
+            where: { id: { in: ids }, OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }] },
+            data: { expiresAt: null },
+          });
+          if (claimed.count !== ids.length)
+            throw new ApiError("A photograph expired. Upload it again before ordering.", 409);
+        }
         const order = await tx.order.create({
           data: {
             orderCode,
@@ -296,6 +332,7 @@ export async function createOrderFromBag(
             subtotalPkr,
             shippingPkr,
             totalPkr,
+            manualInstructions: test ? undefined : values.payment,
             paymentMethod: input.sandboxMethod ?? provider.id,
             paymentProvider: test ? sandbox : provider.id,
             items: { create: lineItems },
@@ -324,14 +361,9 @@ export async function createOrderFromBag(
     throw new ApiError("Could not reserve an order code. Please retry.", 500);
   }
 
-  const instructions: PaymentInstructions = provider.getInstructions({
-    orderCode: created.orderCode,
-    amountPkr: created.totalPkr,
-  });
-
   return {
-    order: serializePublicOrder(created, false),
-    instructions: input.sandboxMethod ? null : instructionsToConfig(instructions),
+    order: serializePublicOrder(created, null),
+    instructions: input.sandboxMethod ? null : manualConfig(values.payment),
   };
 }
 
@@ -347,8 +379,10 @@ export async function getPublicOrderByCode(
       payments: { orderBy: { createdAt: "desc" } },
     },
   });
-  if (!order) return null;
-  return serializePublicOrder(order, true);
+  if (!order || order.partnerCheckoutHash) return null;
+  const manual = order.paymentProvider!==sandbox && ["PENDING_PAYMENT","AWAITING_VERIFICATION"].includes(order.status);
+  const payment = manual ? manualSchema.parse(order.manualInstructions ?? (await readSettings()).values.payment) : null;
+  return serializePublicOrder(order, payment ? manualConfig(payment) : null);
 }
 
 export async function attachPaymentProof(
@@ -390,6 +424,7 @@ export async function attachPaymentProof(
     await tx.order.update({
       where: { id: order.id },
       data: {
+        events: { create: { label: "Payment proof submitted" } },
         paymentScreenshotKey: key,
         paymentRef: paymentRef ?? order.paymentRef,
         status: "AWAITING_VERIFICATION",
@@ -440,12 +475,41 @@ function serializeAdminOrder(
   order: Prisma.OrderGetPayload<{
     include: {
       items: true;
+      events: true;
       payments: { orderBy: { createdAt: "desc" } };
     };
   }>
 ): AdminOrderDTO {
   const latest = order.payments[0] ?? null;
-  const items: AdminOrderItemDTO[] = order.items.map((it) => ({
+  const history: AdminOrderDTO["history"] = [
+    { at: order.createdAt.toISOString(), label: "Order placed" },
+    ...order.events.map(e=>({at:e.createdAt.toISOString(),label:e.label,actor:e.actor})),
+  ];
+  if (order.paymentVerifiedAt) history.push({
+    at: order.paymentVerifiedAt.toISOString(), label: "Payment verified", actor: order.paymentVerifiedBy,
+  });
+  for (const item of order.items) {
+    const title = [item.mouldingName,item.sizeCode,item.finishTag].filter(Boolean).join(" · ");
+    for (const [date,label,actor] of [
+      [item.reviewedAt,"Print approved",item.reviewedBy],
+      [item.framesRequestedAt,"Frames requested",null],
+      [item.framesReceivedAt,"Frames received",null],
+      [item.printedAt,"Printing confirmed",null],
+    ] as const) {
+      if (date) history.push({at:date.toISOString(),label:label+" · "+title,actor});
+    }
+  }
+  history.sort((a,b)=>a.at.localeCompare(b.at));
+  const items: AdminOrderItemDTO[] = order.items.map((it) => {
+    const plan = printPlan(it);
+    return {
+    quality: plan ? { ppi: Math.floor(plan.ppi), fit: plan.fit } : null,
+    needsReview: needsReview(it),
+    reviewedBy: it.reviewedBy,
+    framesRequested: !!it.framesRequestedAt,
+    framesReceived: !!it.framesReceivedAt,
+    printed: !!it.printedAt,
+    fileReady: !!it.printFileKey,
     id: it.id,
     mouldingName: it.mouldingName ?? "Frame moulding",
     finishTag: it.finishTag,
@@ -462,8 +526,13 @@ function serializeAdminOrder(
     artworkUrl: it.uploadedArtworkId
       ? `/api/admin/uploads/${it.uploadedArtworkId}`
       : null,
-  }));
+    };
+  });
+  groupPrints(items);
   return {
+    history,
+    reviewRequired: order.reviewRequired || items.some(i => i.needsReview),
+    partnerSource: order.partnerSource,
     id: order.id,
     orderCode: order.orderCode,
     status: order.status as OrderStatusValue,
@@ -512,6 +581,7 @@ export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
+      events: true,
       payments: { orderBy: { createdAt: "desc" } },
     },
   });
@@ -519,8 +589,10 @@ export async function listAdminOrders(): Promise<AdminOrderDTO[]> {
 }
 
 const updateOrderSchema = z.object({
+  itemId: z.string().optional(),
+  hardware: z.strictObject({ setId: z.uuid(), confirmed: z.literal(true), mounts: mountsSchema.nullable(), revision: z.string().nullable() }).optional(),
   action: z
-    .enum(["verify_payment", "reject_payment", "set_status", "set_shipping"])
+    .enum(["verify_mounts", "verify_payment", "reject_payment", "set_status", "set_shipping", "approve_print", "request_frames", "receive_frames", "mark_printed"])
     .optional(),
   status: z
     .enum([
@@ -555,7 +627,7 @@ export async function updateAdminOrder(
   const input = updateOrderSchema.parse(raw);
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { payments: { orderBy: { createdAt: "desc" } } },
+    include: { items: true, payments: { orderBy: { createdAt: "desc" } } },
   });
   if (!order) throw new ApiError("Order not found.", 404);
   if (order.paymentProvider === sandbox) throw new ApiError("Sandbox orders are test only.", 409);
@@ -575,6 +647,43 @@ export async function updateAdminOrder(
       ? "set_shipping"
       : undefined);
 
+  if (action === "verify_mounts") {
+    checkJob(order);
+    const inputSet = input.hardware;
+    if (!inputSet || order.partnerSource) throw new ApiError("Select a storefront Wall Set.", 422);
+    const guide = purchasedGuide(order.items.map(i => ({
+      id: i.id, sizeLabel: i.sizeLabel ?? "", quantity: i.quantity, printSnapshot: readPrintSnapshot(i.cropJson),
+    })), inputSet.setId);
+    if (!guide || guide.items.some(line => !order.items.find(i => i.id === line.id)?.framesReceivedAt))
+      throw new ApiError("Confirm receipt of every frame in this set first.", 409);
+    const first = guide.items[0];
+    const snapshot = first.printSnapshot!;
+    if ((snapshot.hardware?.verifiedAt ?? null) !== inputSet.revision)
+      throw new ApiError("Measurements changed. Refresh this order.", 409);
+    if (inputSet.mounts && !validMounts(guide.plan, inputSet.mounts))
+      throw new ApiError("Check every slot and measure both points from the left edge in millimetres.", 422);
+    if (inputSet.mounts) snapshot.hardware = { verifiedAt: now.toISOString(), mounts: inputSet.mounts };
+    else delete snapshot.hardware;
+    data.items = { update: { where: { id: first.id }, data: { cropJson: snapshot } } };
+  }
+  if (action && ["approve_print", "request_frames", "receive_frames", "mark_printed"].includes(action)) {
+    const approval = action === "approve_print";
+    checkJob(order, approval);
+    const item = order.items.find(i => i.id === input.itemId);
+    if (!item || !["PAID", "PRINT_READY"].includes(order.status)) throw new ApiError("Inactive order item.", 409);
+    const patch = approval && needsReview(item) && printPlan(item)
+      ? { reviewedAt: now, reviewedBy: adminEmail }
+      : action === "request_frames" && !item.framesRequestedAt ? { framesRequestedAt: now }
+      : action === "receive_frames" && item.framesRequestedAt && !item.framesReceivedAt ? { framesReceivedAt: now }
+      : action === "mark_printed" && item.printFileKey && !item.printedAt ? { printedAt: now }
+      : null;
+    if (!patch) throw new ApiError("Check the previous production step first.", 409);
+    data.items = { update: { where: { id: item.id }, data: patch } };
+    if (approval) data.reviewRequired = order.items.some(i => i.id !== item.id && needsReview(i));
+  }
+  if (order.partnerSource && (action === "verify_payment" || action === "reject_payment")) {
+    throw new ApiError("Partner payments require provider verification.", 409);
+  }
   if (action === "verify_payment") {
     if (order.status !== "AWAITING_VERIFICATION" && order.status !== "PENDING_PAYMENT") {
       throw new ApiError(
@@ -622,19 +731,10 @@ export async function updateAdminOrder(
   } else if (action === "set_status") {
     const next = input.status;
     if (!next) throw new ApiError("Choose a status.", 400);
-    if (next !== "CANCELLED" && next !== "PENDING_PAYMENT") {
-      const alreadyVerified =
-        Boolean(order.paymentVerifiedAt) || order.status === "PAID" ||
-        PRODUCTION_STATUSES.includes(order.status as OrderStatusValue);
-      if (!alreadyVerified && next !== "AWAITING_VERIFICATION") {
-        throw new ApiError(
-          "Verify the customer's payment before moving this order into production.",
-          409
-        );
-      }
-    }
-    if (next === "AWAITING_VERIFICATION" && !order.paymentScreenshotKey) {
-      throw new ApiError("The customer has not uploaded a payment screenshot yet.", 409);
+    if (next === "CANCELLED") {
+      if (PRODUCTION_STATUSES.includes(order.status as OrderStatusValue)) throw new ApiError("Already in production.", 409);
+    } else {
+      checkTransition(order, next, input.courierName ?? order.courierName ?? "", input.trackingCode ?? order.trackingCode ?? "");
     }
     data.status = next;
     if (next === "CANCELLED" && latestPayment && latestPayment.status !== "PAID") {
@@ -642,6 +742,10 @@ export async function updateAdminOrder(
     }
   }
 
+  if (input.courierName !== undefined || input.trackingCode !== undefined) {
+    checkJob(order);
+    if (!input.courierName || !input.trackingCode) throw new ApiError("Enter courier and tracking together.", 409);
+  }
   if (input.courierName !== undefined) {
     data.courierName = input.courierName.trim() || null;
   }
@@ -653,6 +757,16 @@ export async function updateAdminOrder(
     throw new ApiError("Nothing to update.", 400);
   }
 
+  const labels:string[] = [];
+  if (action === "verify_mounts" && input.hardware) labels.push((input.hardware.mounts ? "Mounts verified · " : "Mounts withdrawn · ") + input.hardware.setId);
+  if (action==="reject_payment") labels.push("Payment proof rejected");
+  if (action==="set_status" && input.status) labels.push(ORDER_STATUS_LABELS[input.status]);
+  if (input.courierName && input.trackingCode &&
+      (input.courierName!==order.courierName || input.trackingCode!==order.trackingCode)) {
+    labels.push("Shipping saved · "+input.courierName+" · "+input.trackingCode);
+  }
+  if (labels.length) data.events = {create:labels.map(label=>({label,actor:adminEmail,createdAt:now}))};
+
   const updated = await prisma.$transaction(async (tx) => {
     if (latestPayment && paymentUpdates.length > 0) {
       await tx.payment.update({
@@ -661,10 +775,11 @@ export async function updateAdminOrder(
       });
     }
     return tx.order.update({
-      where: { id: order.id },
-      data,
+      where: { id: order.id, updatedAt: order.updatedAt },
+      data: { ...data, updatedAt: now },
       include: {
         items: true,
+        events: true,
         payments: { orderBy: { createdAt: "desc" } },
       },
     });

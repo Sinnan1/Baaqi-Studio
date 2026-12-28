@@ -1,15 +1,20 @@
 "use client";
 
+import { finishBackground } from "@/lib/finish-background";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
+import WallGroup, { SetStatus } from "@/components/WallGroup";
+import OrderGuides from "@/components/OrderGuides";
+import { slotLabel } from "@/lib/sets/line";
 import BagPhoto from "@/components/BagPhoto";
 import PaymentInstructions from "@/components/PaymentInstructions";
 import PaymentProofUpload from "@/components/PaymentProofUpload";
 import { PaymentOptionLogos } from "@/components/PaymentLogos";
 import {
   clearBag,
+  pendingWall,
   getBag,
   removeBagItem,
   updateBagQty,
@@ -20,7 +25,7 @@ import type {
   PublicOrder,
 } from "@/lib/order-types";
 import { calculatePromoDiscount, normalizePromoCode } from "@/lib/promos";
-import { SUPPORT_EMAIL, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
+import { SUPPORT_EMAIL, WHATSAPP_NUMBER, getMailtoUrl, getWhatsAppUrl } from "@/lib/contact";
 import { trackEvent } from "@/lib/analytics";
 
 type FieldName = "name" | "email" | "phone" | "line1" | "city";
@@ -135,11 +140,13 @@ export default function CheckoutPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sandbox, setSandbox] = useState(false);
   const [method, setMethod] = useState("");
+  const waiting = items.some(pendingWall);
   const [submitting, setSubmitting] = useState(false);
 
   const [createdOrder, setCreatedOrder] = useState<PublicOrder | null>(null);
   const [instructions, setInstructions] = useState<PaymentConfig | null>(null);
 
+  const [business,setBusiness] = useState({email:SUPPORT_EMAIL,whatsapp:WHATSAPP_NUMBER});
   const [rates, setRates] = useState<{ LAHORE: number; NATIONWIDE: number }>({
     LAHORE: DEFAULT_RATES.LAHORE,
     NATIONWIDE: DEFAULT_RATES.NATIONWIDE,
@@ -234,9 +241,11 @@ export default function CheckoutPage() {
         (payload: {
           ok?: boolean;
           sandbox?: boolean;
+          business?: {email:string;whatsapp:string};
           shipping?: { LAHORE?: number; NATIONWIDE?: number };
         } | null) => {
           if (cancelled || !payload?.ok || !payload.shipping) return;
+          if (payload.business) setBusiness(payload.business);
           setSandbox(Boolean(payload.sandbox));
           const nextLahore = payload.shipping.LAHORE;
           const nextNationwide = payload.shipping.NATIONWIDE;
@@ -330,7 +339,7 @@ export default function CheckoutPage() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting || createdOrder) return;
+    if (waiting || getBag().some(pendingWall) || submitting || createdOrder) return;
     setSubmitError(null);
 
     const errors = validate();
@@ -364,6 +373,7 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          expectedShippingPkr: shipping,
           sandboxMethod: method || undefined,
           promoCode: appliedPromo || undefined,
           orderNote: orderNote.trim() || undefined,
@@ -383,6 +393,7 @@ export default function CheckoutPage() {
             mode: item.mode,
             orientation: item.orientation,
             quantity: item.quantity,
+            approval: item.approval,
             uploadId: item.mode === "framed" ? item.uploadId ?? null : null,
             uploadToken: item.mode === "framed"
               ? new URLSearchParams(item.artworkPreviewUrl?.split("?")[1]).get("token") ?? undefined
@@ -577,14 +588,14 @@ export default function CheckoutPage() {
                   Edit details or add another frame
                 </button>
                 <a
-                  href={getMailtoUrl(`Help with order ${createdOrder.orderCode}`)}
+                  href={getMailtoUrl(`Help with order ${createdOrder.orderCode}`,undefined,business.email)}
                   className="underline underline-offset-2 text-[var(--ink-soft)] hover:text-[var(--accent)]"
                 >
-                  Need help? Email {SUPPORT_EMAIL}
+                  Need help? Email {business.email}
                 </a>
-                {getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`) && (
+                {getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`,business.whatsapp) && (
                   <a
-                    href={getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`)!}
+                    href={getWhatsAppUrl(`Hi BAAQI, I need help with order ${createdOrder.orderCode}.`,business.whatsapp)!}
                     target="_blank"
                     rel="noreferrer"
                     className="underline underline-offset-2 text-[var(--accent)] hover:opacity-80"
@@ -609,6 +620,7 @@ export default function CheckoutPage() {
                   </p>
                 </div>
 
+                <OrderGuides code={createdOrder.orderCode} items={createdOrder.items} />
                 <ul className="space-y-4">
                   {createdOrder.items.map((item) => (
                     <li
@@ -617,7 +629,7 @@ export default function CheckoutPage() {
                     >
                       <div className="w-16 h-20 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-1">
                         {item.mode === "framed" && item.artworkPreviewUrl ? (
-                          <BagPhoto
+                          <BagPhoto thumbnail
                             src={item.artworkPreviewUrl}
                             alt={`Uploaded photograph for ${item.mouldingName}`}
                             composition={item.printSnapshot?.composition}
@@ -639,6 +651,7 @@ export default function CheckoutPage() {
                           </p>
                         </div>
                         <p className="text-xs text-[var(--ink-soft)]">
+                          {item.printSnapshot?.composition.wall && <strong className="block">{slotLabel(item.printSnapshot.composition.wall)}</strong>}
                           {item.mode === "framed" ? "Framed Print" : "Empty Frame"}{" "}
                           · {item.sizeCode} · Qty {item.quantity}
                         </p>
@@ -974,6 +987,8 @@ export default function CheckoutPage() {
             ))}
           </section>
 
+          {waiting && Array.from(new Set(items.filter(pendingWall).map(l => l.transferJobId ?? l.composition?.wall?.id))).map(id =>
+            <SetStatus key={id} checkout lines={items.filter(l => (l.transferJobId ?? l.composition?.wall?.id) === id)} />)}
           {submitError && (
             <div
               role="alert"
@@ -985,7 +1000,7 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            disabled={submitting || items.length === 0}
+            disabled={waiting || submitting || items.length === 0}
             className="w-full min-h-12 py-4 bg-[var(--accent)] text-[var(--paper)] font-sans-ui text-sm font-medium tracking-wide hover:bg-[var(--accent-soft)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
           >
             {submitting
@@ -1020,7 +1035,8 @@ export default function CheckoutPage() {
               </p>
             ) : (
               <ul className="divide-y divide-[var(--ink)]/10">
-                {items.map((item) => (
+                {items.map((item) => item.composition?.wall ? (items.find(i => i.composition?.wall?.id === item.composition?.wall?.id) === item ?
+                  <li key={item.id}><WallGroup hideStatus first={item} items={items} /></li> : null) : (
                   <li key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="w-12 h-14 shrink-0 bg-[var(--stone)] border border-[var(--ink)]/10 overflow-hidden flex items-center justify-center p-0.5">
                       {item.mode === "framed" && item.artworkPreviewUrl ? (
@@ -1032,7 +1048,7 @@ export default function CheckoutPage() {
                             Re-upload
                           </Link>
                         ) : (
-                          <BagPhoto
+                          <BagPhoto thumbnail
                             src={item.artworkPreviewUrl}
                             alt={`Uploaded photograph for ${item.mouldingName}`}
                             onError={() =>
@@ -1049,7 +1065,7 @@ export default function CheckoutPage() {
                           aria-hidden="true"
                           className="w-6 h-6 rounded-full border border-white/70"
                           style={{
-                            backgroundColor: item.accentHex || "#7b5a34",
+                            background: finishBackground(item),
                           }}
                         />
                       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   NANO_BANANA_URL,
   UNIVERSAL_PIPELINE_PROMPTS,
@@ -12,7 +12,7 @@ import {
   extractDominantHex,
   processRailWhiteBackground,
 } from "@/lib/image-client";
-import type { AdminFamily } from "@/lib/admin-client-types";
+import type { AdminFamily, AdminMoulding } from "@/lib/admin-client-types";
 
 export interface SpriteAssetState {
   originalFile: File;
@@ -167,6 +167,8 @@ function CompactPromptCard({
 export interface NanoBananaPipelineProps {
   mode?: "create" | "edit";
   families: AdminFamily[];
+  mouldings: AdminMoulding[];
+  editingId?: string;
   lockedFamily?: AdminFamily | null;
   railAsset: SpriteAssetState | null;
   depthAsset: SpriteAssetState | null;
@@ -184,6 +186,8 @@ export interface NanoBananaPipelineProps {
 export default function NanoBananaPipeline({
   mode = "create",
   families,
+  mouldings,
+  editingId,
   lockedFamily = null,
   railAsset,
   depthAsset,
@@ -202,11 +206,12 @@ export default function NanoBananaPipeline({
     UNIVERSAL_PIPELINE_PROMPTS.depth
   );
   const [metaPrompt, setMetaPrompt] = useState(() =>
-    buildMetadataPrompt(families, lockedFamily)
+    buildMetadataPrompt(families, lockedFamily, mouldings, editingId)
   );
   const [copied, setCopied] = useState<string | null>(null);
   const [processingRail, setProcessingRail] = useState(false);
 
+  const hasJsonAccent = useRef(false);
   const [metaText, setMetaText] = useState("");
   const [metaResult, setMetaResult] = useState<{
     ok: boolean;
@@ -215,8 +220,8 @@ export default function NanoBananaPipeline({
   const [showMetaInEdit, setShowMetaInEdit] = useState(false);
 
   useEffect(() => {
-    setMetaPrompt(buildMetadataPrompt(families, lockedFamily));
-  }, [families, lockedFamily]);
+    setMetaPrompt(buildMetadataPrompt(families, lockedFamily, mouldings, editingId));
+  }, [families, lockedFamily, mouldings, editingId]);
 
   useEffect(() => {
     return () => {
@@ -262,7 +267,7 @@ export default function NanoBananaPipeline({
 
       if (onExtractAccentHex) {
         const hex = await extractDominantHex(processedFile);
-        if (hex) onExtractAccentHex(hex);
+        if (hex && !hasJsonAccent.current) onExtractAccentHex(hex);
       }
     } finally {
       setProcessingRail(false);
@@ -315,12 +320,15 @@ export default function NanoBananaPipeline({
       ? families.find((f) => f.name.trim().toLowerCase() === famLower) ?? null
       : null;
 
+    if (md.accentHex) hasJsonAccent.current = true;
     onApplyMetadata?.(md, { ignored: result.ignored, matchedFamily });
 
     const parts: string[] = [];
     if (md.name) parts.push("name");
     if (md.finishTag) parts.push("finish");
     if (md.nameUrdu) parts.push("Urdu");
+    if (md.secondaryAccentHex) parts.push("second colour");
+    if (md.accentHex) parts.push("accent colour");
     if (md.sku) parts.push("SKU");
     if (md.faceWidthMm) parts.push("face width");
     if (md.profileDepthMm) parts.push("profile depth");
@@ -547,7 +555,7 @@ export default function NanoBananaPipeline({
           title="Names & details JSON"
           subtitle={
             lockedFamily
-              ? `Family locked to "${lockedFamily.name}" — AI returns 7 finish fields only`
+              ? `Family locked to "${lockedFamily.name}" — AI returns 9 finish fields including accent colours`
               : "Creating new family — AI suggests name, Urdu, family & dimensions"
           }
           promptValue={metaPrompt}

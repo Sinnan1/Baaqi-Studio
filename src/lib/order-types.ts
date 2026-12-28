@@ -126,6 +126,7 @@ export interface AdminMoulding {
   rabbetDepthMm: number;
   profileDepthMm: number | null;
   accentHex: string;
+  secondaryAccentHex?: string | null;
   isActive: boolean;
   isInStock: boolean;
   sortOrder: number;
@@ -142,6 +143,13 @@ export interface AdminFramesData {
 }
 
 export interface AdminOrderItemDTO {
+  quality: { ppi: number; fit: boolean } | null;
+  needsReview: boolean;
+  reviewedBy: string | null;
+  framesRequested: boolean;
+  framesReceived: boolean;
+  printed: boolean;
+  fileReady: boolean;
   printSnapshot: PrintSnapshot | null;
   id: string;
   mouldingName: string;
@@ -159,6 +167,9 @@ export interface AdminOrderItemDTO {
 }
 
 export interface AdminOrderDTO {
+  history: { at: string; label: string; actor?: string | null }[];
+  reviewRequired: boolean;
+  partnerSource: string | null;
   id: string;
   orderCode: string;
   status: OrderStatusValue;
@@ -210,6 +221,7 @@ export interface AdminSampleDTO {
 }
 
 export interface AdminMediaDTO {
+  usedBy: string[];
   id: string;
   key: string;
   kind: string;

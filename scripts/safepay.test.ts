@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { checkReport, validSignature } from "../src/lib/safepay-validation";
-import { preparePayment, receiveWebhook, configured } from "../src/lib/safepay";
+import { preparePayment, receiveWebhook, configured, hostedCardUrl } from "../src/lib/safepay";
 
 const expected = { tracker: "track_fixture", merchant: "test", method: "CYBERSOURCE", amountPkr: 500 };
 const report = {
@@ -28,6 +28,30 @@ test("webhooks authenticate the exact raw bytes", async () => {
   assert.ok(validSignature(body, signature, "secret"));
   assert.ok(!validSignature(Buffer.from(body.toString().replace(" ", "")), signature, "secret"));
   for (const invalid of [null, "x", "f".repeat(128)]) assert.ok(!validSignature(body, invalid, "secret"));
+});
+
+test("hosted card checkout links delivery contacts through a guest token", async t => {
+  Object.assign(process.env, { SAFEPAY_ENVIRONMENT: "sandbox", SAFEPAY_PUBLIC_KEY: "test",
+    SAFEPAY_SECRET_KEY: "dummy", SAFEPAY_WEBHOOK_SECRET: "fixture" });
+  const email = "buyer@example.test";
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    if (url.endsWith("/user/customers/v1/")) {
+      assert.deepEqual(body, { first_name: "Test", last_name: "Buyer", email,
+        phone_number: "3000000000", country: "PK", is_guest: true });
+      return Response.json({ data: { token: "cus_fixture" } });
+    }
+    assert.equal(body.user_id, "cus_fixture");
+    return Response.json({ data: { tracker: report, capabilities: { CYBERSOURCE: true } } });
+  });
+  for (const phone of ["03000000000", "+92 300 0000000", "923000000000", "0092-300-0000000"]) {
+    const payment = await preparePayment("CYBERSOURCE", "test", 500, { name: "Test Buyer", email, phone });
+    const guest = payment.rawPayload;
+    assert.ok(guest && "customer" in guest);
+    const url = await hostedCardUrl("test", payment.providerRef, "http://localhost:3047", false, guest.customer, "dummy");
+    assert.equal(new URL(url).searchParams.get("user_id"), "cus_fixture");
+    assert.ok(!decodeURIComponent(url).includes(email) && !url.includes("3000000000"));
+  }
 });
 
 test("sandbox gate, server pricing, Raast capability and dynamic QR", async (t) => {

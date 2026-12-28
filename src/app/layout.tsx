@@ -1,8 +1,9 @@
+import SetTransfer from "@/components/SetTransfer";
 import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BAAQI · باقی — Bespoke Framing & Archival Prints, Lahore",
+  title: "BAAQI · باقی — Custom Framing",
   description:
     "Custom frames and archival prints for photographs, artwork and keepsakes. Handcrafted in Lahore and delivered across Pakistan.",
 };
@@ -33,6 +34,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         {children}
+        <SetTransfer />
       </body>
     </html>
   );

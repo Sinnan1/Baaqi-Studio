@@ -123,6 +123,7 @@ model FrameMoulding {
   rabbetDepthMm  Int             @default(18)
   /// Optional outer moulding profile thickness / height off wall (mm) for realistic shadow projection
   profileDepthMm Int?
+  secondaryAccentHex String?
   accentHex      String          @default("#7b5a34")
   isActive      Boolean         @default(true)
   isInStock     Boolean         @default(true)
@@ -189,7 +190,27 @@ model SampleArtwork {
   updatedAt DateTime @updatedAt
 }
 
+// Private partner files never enter consumer uploads or their preview routes.
+model YarrowArtwork {
+  id          String   @id @default(cuid())
+  reference   String   @unique
+  key         String   @unique
+  width       Int
+  height      Int
+  bytes       Int
+  state       String   @default("STAGING")
+  expiresAt   DateTime
+  // Checkout must reserve the row before starting payment.
+  reservedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([state, expiresAt])
+}
+
 model UploadedArtwork {
+  thumbKey     String?
+  transferId   String?    @unique
+  expiresAt    DateTime?  @default(dbgenerated("((CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text) + '72:00:00'::interval)"))
   id           String     @id @default(cuid())
   key          String     @unique
   mime         String
@@ -199,6 +220,8 @@ model UploadedArtwork {
   originalName String?
   createdAt    DateTime   @default(now())
   orderItems   OrderItem[]
+
+  @@index([expiresAt])
 }
 
 model Order {
@@ -208,6 +231,10 @@ model Order {
   user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   status              OrderStatus       @default(PENDING_PAYMENT)
   partnerSource       String? // e.g. "yarrowweddings"
+  partnerCheckoutHash String? @unique
+  partnerQuoteHash    String?
+  reviewRequired      Boolean @default(false)
+  confirmationQueuedAt DateTime?
   customerName        String
   customerEmail       String
   customerPhone       String
@@ -221,6 +248,7 @@ model Order {
   paymentMethod       String?
   paymentProvider     String?
   paymentRef          String?
+  manualInstructions  Json?
   paymentScreenshotKey String?
   paymentVerifiedAt   DateTime?
   paymentVerifiedBy   String?
@@ -231,6 +259,18 @@ model Order {
   updatedAt           DateTime          @updatedAt
   items               OrderItem[]
   payments            Payment[]
+  events              OrderEvent[]
+}
+
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  label     String
+  actor     String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 model Payment {
@@ -274,6 +314,11 @@ model OrderItem {
   sourcePhotoKey      String? // Private object-storage key
   cropJson            Json?
   printFileKey        String? // Processed print-ready PNG
+  reviewedAt          DateTime?
+  reviewedBy          String?
+  framesRequestedAt   DateTime?
+  framesReceivedAt    DateTime?
+  printedAt           DateTime?
   uploadedArtworkId   String?
   uploadedArtwork     UploadedArtwork? @relation(fields: [uploadedArtworkId], references: [id], onDelete: SetNull)
   createdAt           DateTime         @default(now())
@@ -290,4 +335,44 @@ model CatalogProduct {
   mediaJson   Json?
   isActive    Boolean  @default(false)
   createdAt   DateTime @default(now())
+}
+
+// PartnerSession is a read-only SQL view over events and verified orders.
+model PartnerEvent {
+  partner String
+  id String @db.Uuid
+  session_id String
+  account_ref String?
+  gallery_ref String?
+  creator_ref String?
+  photo_ref String?
+  event String
+  device String?
+  moulding String?
+  size String?
+  quantity Int?
+  environment String @default("unknown")
+  estimate_pkr Int?
+  checkout_hash String?
+  occurred_at DateTime @db.Timestamptz(6)
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([partner, id])
+  @@index([partner, session_id, occurred_at], map: "partner_session_time")
+  @@index([partner, event, received_at], map: "partner_event_time")
+}
+
+model PartnerAccount {
+  partner String
+  account_ref String
+  display_name String @db.VarChar(120)
+
+  @@id([partner, account_ref])
+}
+
+model StudioSettings {
+  id        String   @id
+  revision  Int      @default(1)
+  values    Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
 }
