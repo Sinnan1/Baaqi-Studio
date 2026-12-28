@@ -1,6 +1,12 @@
 import Link from "next/link";
 
-export default function SiteFooter() {
+const DEFAULT_SIZE_LINE = "5 × 7 · 8 × 10 · A4 · A3";
+
+export default function SiteFooter({
+  sizeLine = DEFAULT_SIZE_LINE,
+}: {
+  sizeLine?: string;
+} = {}) {
   return (
     <footer className="bg-[var(--ink)] text-[var(--paper)] px-[7vw] pt-20 md:pt-24 pb-12">
       <div className="flex flex-wrap gap-9 justify-between items-center border-b border-white/15 pb-12 mb-12 md:pb-16 md:mb-16">
@@ -28,6 +34,9 @@ export default function SiteFooter() {
           <Link href="/frames" className="block text-[#a8a194] hover:text-[var(--paper)]">
             Moulding Library
           </Link>
+          <Link href="/sets" className="block text-[#a8a194] hover:text-[var(--paper)]">
+            Wall Sets
+          </Link>
           <Link href="/guide" className="block text-[#a8a194] hover:text-[var(--paper)]">
             Size &amp; Framing Guide
           </Link>
@@ -51,6 +60,9 @@ export default function SiteFooter() {
           <p className="font-semibold text-[var(--paper)]">Payment</p>
           <p className="text-[#a8a194]">100% Prepaid Only</p>
           <p className="text-[#a8a194]">Raast · Bank Transfer</p>
+          {sizeLine && (
+            <p className="text-[#a8a194] text-xs pt-1">{sizeLine}</p>
+          )}
         </div>
       </div>
       <p className="font-sans-ui text-xs tracking-widest text-[#a8a194]">© 2026 BAAQI</p>
